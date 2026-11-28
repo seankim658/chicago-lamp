@@ -207,15 +207,19 @@ These steps use Cloudflare R2. Any S3-compatible service works the same way.
 ## Updating
 
 ```bash
+sudo systemctl stop chicago-lamp-uploader.timer chicago-lamp-uploader
 cd /opt/chicago-lamp
 git pull
 UV_PYTHON_DOWNLOADS=never UV_LINK_MODE=copy \
     uv sync --locked --no-dev --package lamp-collector --no-editable --python /usr/bin/python3.12 \
     --reinstall-package lamp-collector --reinstall-package lamp-storage
+sudo systemctl start chicago-lamp-uploader.timer
 sudo systemctl restart chicago-lamp-collector
 ```
 
 The project's own packages keep version 0.0.0, so without `--reinstall-package` uv sees them as already installed and keeps the old code. The `uv sync` output must list both packages with a `~` in front.
+
+An upload run keeps the code it started with, and a long one can run for hours, so the first line stops the uploader and its timer until the new code is in place. Stopping it mid-run loses nothing, since the next run carries on where it stopped. Skip the uploader lines until step 11 is done.
 
 A restart misses a poll or two of each feed, so update only when there is something to ship. If a unit file changed, install it again as in step 7, 10 or 11 and run `sudo systemctl daemon-reload` before restarting. The health check and the uploader run the new code on their next run, with nothing to restart. When only their code changed, skip restarting the collector.
 
