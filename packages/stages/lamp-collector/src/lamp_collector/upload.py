@@ -1,10 +1,9 @@
 """One pass of copying buffered files to object storage.
 
-Raw files are uploaded as soon as they are seen, since the collector writes
-each one whole and never changes it. A journal file is uploaded once 5 minutes
-have passed since its hour ended and it ends in a whole row. Every upload is
-create-only, so an identical object already there counts as uploaded, and a
-different one is reported and never replaced. Buffered files are never removed.
+A file is uploaded once it is due, and a journal file also waits until it ends
+in a whole row. Every upload is create-only, so an identical object already
+there counts as uploaded, and a different one is reported and never replaced.
+Buffered files are never removed.
 
 Uploads go out a batch at a time, since each one mostly waits on the network.
 Every upload is logged from one thread, in the order the files were listed.
@@ -14,7 +13,7 @@ import logging
 from collections.abc import Iterable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+from datetime import datetime
 from itertools import batched
 from typing import Protocol
 
@@ -22,15 +21,12 @@ from lamp_storage import LocalStore, ObjectConflictError, StorageError
 
 from .journal import JOURNAL_PREFIX
 from .upload_log import UploadLog, upload_entry
+from .upload_rules import UPLOADED_PREFIXES, UnexpectedFileNameError, is_due
 
 logger = logging.getLogger(__name__)
 
-UPLOADED_PREFIXES = ("raw/", JOURNAL_PREFIX)
-JOURNAL_DELAY = timedelta(minutes=5)
 MAX_FAILURES_IN_A_ROW = 3
 UPLOAD_WORKERS = 8
-
-_JOURNAL_NAME = "%Y%m%dT%HZ.jsonl"
 
 
 class Archive(Protocol):
@@ -120,8 +116,8 @@ class Uploader:
         """Read each file that is due, counting the rest as waiting or failed."""
         for key in keys:
             try:
-                due = _is_due(key, now)
-            except ValueError as error:
+                due = is_due(key, now)
+            except UnexpectedFileNameError as error:
                 logger.error("%s", error)
                 tally.failed += 1
                 continue
@@ -170,18 +166,6 @@ class Uploader:
             report.failed,
         )
         return report
-
-
-def _is_due(key: str, now: datetime) -> bool:
-    """Raise ValueError for a journal file whose name gives no hour."""
-    if not key.startswith(JOURNAL_PREFIX):
-        return True
-    name = key.rsplit("/", 1)[-1]
-    try:
-        hour = datetime.strptime(name, _JOURNAL_NAME).replace(tzinfo=UTC)
-    except ValueError:
-        raise ValueError(f"journal file {key!r} is not named for a UTC hour") from None
-    return now >= hour + timedelta(hours=1) + JOURNAL_DELAY
 
 
 def _is_whole(key: str, data: bytes) -> bool:
