@@ -99,10 +99,13 @@ class LocalStore:
         # Only the folder named by the prefix's whole segments can hold a match.
         start = self._root.joinpath(*prefix.split("/")[:-1])
         keys: list[str] = []
-        for folder, subfolders, files in start.walk():
+        # Keys are built as strings, since a Path per file makes a large folder
+        # many times slower to list.
+        for folder, subfolders, files in os.walk(start):
             subfolders[:] = [name for name in subfolders if not name.startswith(".")]
+            folder_key = self._folder_key(folder)
             for name in files:
-                key = (folder / name).relative_to(self._root).as_posix()
+                key = folder_key + name
                 if not name.startswith(".") and key.startswith(prefix):
                     keys.append(key)
         return iter(sorted(keys))
@@ -111,6 +114,11 @@ class LocalStore:
         path = self._path(key)
         path.unlink(missing_ok=True)
         self._remove_empty_folders(path.parent)
+
+    def _folder_key(self, folder: str) -> str:
+        """The start of every key in a folder, ending in "/" unless it is the root."""
+        relative = Path(folder).relative_to(self._root).as_posix()
+        return "" if relative == "." else f"{relative}/"
 
     def _path(self, key: str) -> Path:
         return self._root.joinpath(*validate_key(key).split("/"))

@@ -89,6 +89,15 @@ def test_list_keys_returns_sorted_keys_under_the_prefix(store: Store) -> None:
     ]
 
 
+def test_list_keys_returns_keys_at_every_depth(store: Store) -> None:
+    for key in ["top", "a/b", "a/b2/c", "a/b2/c2/d"]:
+        store.put(key, b"x")
+
+    assert list(store.list_keys()) == ["a/b", "a/b2/c", "a/b2/c2/d", "top"]
+    assert list(store.list_keys("a/b2/")) == ["a/b2/c", "a/b2/c2/d"]
+    assert list(store.list_keys("t")) == ["top"]
+
+
 def test_list_keys_with_a_deep_prefix_returns_only_keys_under_it(store: Store) -> None:
     for key in ["raw/b/2", "raw/a/1", "raw/b/1", "raw/bb/3"]:
         store.put(key, b"x")

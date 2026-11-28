@@ -53,6 +53,16 @@ def test_local_list_skips_dot_files(tmp_path: Path) -> None:
     assert list(store.list_keys()) == ["a/b"]
 
 
+def test_local_list_skips_dot_folders(tmp_path: Path) -> None:
+    store = LocalStore(tmp_path)
+    store.put("a/b", b"x")
+    (tmp_path / "a" / ".hidden").mkdir()
+    (tmp_path / "a" / ".hidden" / "c").write_bytes(b"not a key")
+
+    assert list(store.list_keys()) == ["a/b"]
+    assert list(store.list_keys("a/")) == ["a/b"]
+
+
 def test_local_put_under_a_file_raises_storage_error(tmp_path: Path) -> None:
     store = LocalStore(tmp_path)
     store.put("a", b"x")
