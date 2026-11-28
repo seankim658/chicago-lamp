@@ -108,6 +108,19 @@ def test_feeds_outside_the_expected_set_are_not_checked(store: LocalStore, tmp_p
     assert problems == []
 
 
+def test_a_file_waiting_over_2_hours_for_upload_is_reported(
+    store: LocalStore, tmp_path: Path
+) -> None:
+    both_feeds_ok(store, timedelta(seconds=45))
+    old_raw = "raw/bus_vehicles/2026-11-26/20261127T030000Z-00-1.json.gz"
+    store.put(old_raw, b"raw body")
+
+    problems = check(store, tmp_path)
+
+    assert len(problems) == 1
+    assert problems[0].startswith("upload: 1 file has waited over 2 hours")
+
+
 def test_low_free_disk_space_is_reported(store: LocalStore, tmp_path: Path) -> None:
     both_feeds_ok(store, timedelta(seconds=45))
 

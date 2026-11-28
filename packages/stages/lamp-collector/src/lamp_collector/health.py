@@ -1,8 +1,9 @@
-"""A check of the buffer for gaps in collection and for the disk filling up.
+"""A check of the buffer for gaps in collection, overdue uploads and the disk filling up.
 
-It only reads files, so it runs beside the collector without touching it. A
-feed is healthy while its newest successful poll is under 10 minutes old. A
-poll succeeds when every one of its calls ended ok, on either attempt.
+It only reads files, so it runs beside the collector and the uploader without
+touching either. A feed is healthy while its newest successful poll is under 10
+minutes old. A poll succeeds when every one of its calls ended ok, on either
+attempt.
 """
 
 import json
@@ -18,6 +19,7 @@ from lamp_storage import LocalStore
 from .feeds import Feed
 from .journal import journal_key
 from .responses import Status
+from .upload_overdue import upload_problems
 
 MAX_GAP = timedelta(minutes=10)
 MIN_FREE_BYTES = 10 * 10**9
@@ -54,6 +56,7 @@ class HealthCheck:
         if not self._buffer_dir.is_dir():
             return [f"buffer: {self._buffer_dir} does not exist"]
         problems = self._feed_problems(now)
+        problems.extend(upload_problems(self._store, now))
         disk = self._disk_problem()
         if disk is not None:
             problems.append(disk)

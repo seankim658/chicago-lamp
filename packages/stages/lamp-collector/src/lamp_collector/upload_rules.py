@@ -1,9 +1,9 @@
-"""Which buffered files are uploaded, and when each one may be.
+"""Which buffered files are uploaded, and when each one is due.
 
-A raw file may be uploaded as soon as it is seen, since the collector writes
-each one whole and never changes it. A journal file may be uploaded once 5
-minutes have passed since its hour ended, since a retry or a slow call from the
-hour's last polls can still add a row just after the hour.
+A raw file is due from its poll time, since the collector writes each one whole
+and never changes it. A journal file is due once 5 minutes have passed since
+its hour ended, since a retry or a slow call from the hour's last polls can
+still add a row just after the hour.
 """
 
 from datetime import UTC, datetime, timedelta
@@ -14,21 +14,30 @@ UPLOADED_PREFIXES = ("raw/", JOURNAL_PREFIX)
 JOURNAL_DELAY = timedelta(minutes=5)
 
 _JOURNAL_NAME = "%Y%m%dT%HZ.jsonl"
+_RAW_POLL_TIME = "%Y%m%dT%H%M%SZ"
 
 
 class UnexpectedFileNameError(ValueError):
-    """A journal file's name gives no UTC hour, so when it may be uploaded is unknown."""
+    """A file's name gives no time, so when it is due is unknown."""
 
 
 def is_due(key: str, now: datetime) -> bool:
+    """A raw file is always due, so its name is never read."""
     if not key.startswith(JOURNAL_PREFIX):
         return True
-    return now >= _journal_hour(key) + timedelta(hours=1) + JOURNAL_DELAY
+    return now >= due_time(key)
 
 
-def _journal_hour(key: str) -> datetime:
+def due_time(key: str) -> datetime:
     name = key.rsplit("/", 1)[-1]
+    if key.startswith(JOURNAL_PREFIX):
+        hour = _parse_time(key, name, _JOURNAL_NAME, "a UTC hour")
+        return hour + timedelta(hours=1) + JOURNAL_DELAY
+    return _parse_time(key, name.split("-", 1)[0], _RAW_POLL_TIME, "a UTC poll time")
+
+
+def _parse_time(key: str, text: str, pattern: str, meaning: str) -> datetime:
     try:
-        return datetime.strptime(name, _JOURNAL_NAME).replace(tzinfo=UTC)
+        return datetime.strptime(text, pattern).replace(tzinfo=UTC)
     except ValueError:
-        raise UnexpectedFileNameError(f"journal file {key!r} is not named for a UTC hour") from None
+        raise UnexpectedFileNameError(f"file {key!r} is not named for {meaning}") from None

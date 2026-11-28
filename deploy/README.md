@@ -109,7 +109,7 @@ These show the buffer's size, the free disk space, and how many call attempts we
 
 ## 10. Turn on alerts
 
-Every 2 minutes, a health check reads the buffer and reports to [Healthchecks.io](https://healthchecks.io), which emails you when something is wrong. The check fails when a feed has had no successful poll for 10 minutes, or when less than 10 GB of disk is free. If the reports stop coming, because the server is down or offline, Healthchecks.io emails you too. The free plan is enough.
+Every 2 minutes, a health check reads the buffer and reports to [Healthchecks.io](https://healthchecks.io), which emails you when something is wrong. The check fails when a feed has had no successful poll for 10 minutes, when a file is still not uploaded 2 hours after it was due, or when less than 10 GB of disk is free. Until step 11 is done nothing is uploaded, so finish it within 2 hours of starting the collector or expect an alert. If the reports stop coming, because the server is down or offline, Healthchecks.io emails you too. The free plan is enough.
 
 1. Sign up at Healthchecks.io and add a check named `Chicago LAMP collector`. Set its period to 2 minutes and its grace time to 5 minutes. The Integrations page should list your email address. If it doesn't, add an email integration and turn it on for the check.
 2. Copy the check's ping URL into the settings.
@@ -137,7 +137,7 @@ Every 2 minutes, a health check reads the buffer and reports to [Healthchecks.io
    systemctl list-timers chicago-lamp-health.timer --no-pager
    ```
 
-   The log must end with `every feed polled successfully in the last 10 minutes`, and the check on Healthchecks.io must show as up. The timer list shows when the next run is due.
+   The log must end with `every feed polled successfully in the last 10 minutes, and every file due over 2 hours ago is uploaded`, and the check on Healthchecks.io must show as up. The timer list shows when the next run is due.
 
 5. Send a test alert. This marks the check as down without stopping collection, and the next run, at most 2 minutes later, marks it up again.
 
@@ -230,4 +230,5 @@ A restart misses a poll or two of each feed, so update only when there is someth
 - **Stopping takes a while.** Polls in progress finish first, which takes up to about 20 seconds.
 - **An alert says a feed has no successful poll.** Run `sudo journalctl -u chicago-lamp-collector --since '-20min' --no-pager` and look at the warnings for that feed. If the collector is running and every call fails, CTA's side or the key is the likely cause.
 - **An alert says the check is down, with no failure message.** The reports stopped. Check that the server is up, then run `systemctl status chicago-lamp-health.timer` and `sudo journalctl -u chicago-lamp-health -n 20 --no-pager`. Exit status 3 means the report could not reach Healthchecks.io, and exit status 2 means a setting is wrong, often the ping URL, which must start with `https://`.
+- **An alert says files have waited over 2 hours to upload.** The uploader has stopped or keeps failing. Run `systemctl list-timers chicago-lamp-uploader.timer --no-pager` to check its timer is on, then read the uploader's log as in the next item. The alert names the oldest file waiting. Once the uploader catches up, the next check clears it.
 - **The uploader failed.** `systemctl status chicago-lamp-uploader` shows the last run, and `sudo journalctl -u chicago-lamp-uploader -n 20 --no-pager` says why. Files that failed stay in the buffer, and the next run tries them again. Exit status 2 means a setting in `/etc/chicago-lamp/uploader.env` is wrong. `stopped after 3 failed uploads in a row` means the bucket can't be reached, often because the server's IP address changed and the token no longer allows it. `a different object already exists` means the bucket holds another file under the same name. The uploader never replaces it, so compare the two before deciding what to do.

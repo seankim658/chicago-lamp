@@ -46,9 +46,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     commands.add_parser(
         "health",
-        help="Check LAMP_BUFFER_DIR for a feed with no successful poll in 10 minutes and "
-        "for under 10 GB of free disk, and report the result to LAMP_HEALTH_PING_URL "
-        "when it is set. Exit 1 when a problem is found.",
+        help="Check LAMP_BUFFER_DIR for a feed with no successful poll in 10 minutes, "
+        "for a file still not uploaded 2 hours after it was due, and for under 10 GB of "
+        "free disk, and report the result to LAMP_HEALTH_PING_URL when it is set. "
+        "Exit 1 when a problem is found.",
     )
     commands.add_parser(
         "upload",
@@ -123,7 +124,10 @@ def check_buffer(settings: HealthSettings) -> list[str]:
     for problem in problems:
         logger.warning("%s", problem)
     if not problems:
-        logger.info("every feed polled successfully in the last 10 minutes")
+        logger.info(
+            "every feed polled successfully in the last 10 minutes, "
+            "and every file due over 2 hours ago is uploaded"
+        )
     return problems
 
 
