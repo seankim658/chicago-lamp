@@ -1,0 +1,15 @@
+# Runs the GTFS fetch every 6 hours. deploy/README.md says how to install it.
+# CTA keeps only its current zip online, so a run missed while the server was
+# off runs as soon as it is back.
+
+[Unit]
+Description=Fetch the CTA GTFS schedule every 6 hours
+Documentation=file:/opt/chicago-lamp/deploy/README.md
+
+[Timer]
+OnCalendar=00/6:17
+Persistent=true
+AccuracySec=1min
+
+[Install]
+WantedBy=timers.target

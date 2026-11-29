@@ -1,0 +1,47 @@
+# Fetches CTA's GTFS schedule into the archive, started by
+# chicago-lamp-gtfs.timer. deploy/README.md says how to install it.
+
+[Unit]
+Description=Chicago LAMP GTFS fetch
+Documentation=file:/opt/chicago-lamp/deploy/README.md
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=chicago-lamp
+Group=chicago-lamp
+ExecStart=/opt/chicago-lamp/.venv/bin/lamp-gtfs fetch
+# Only the fetch's own settings, so it never sees the CTA keys.
+EnvironmentFile=/etc/chicago-lamp/gtfs.env
+
+# systemd creates /var/lib/chicago-lamp/gtfs, owned by the service user, for
+# what the last fetch found. The health check reads it there.
+StateDirectory=chicago-lamp/gtfs
+StateDirectoryMode=0700
+# The collector's own folder, which nobody else can write, so no stray .env
+# can override the settings.
+WorkingDirectory=/var/lib/chicago-lamp
+UMask=0077
+# The collector comes first on a one-CPU host.
+Nice=10
+IOSchedulingClass=idle
+# The zip is about 50 MB and is held in memory. This cap keeps a far larger
+# answer from crowding out the collector.
+MemoryMax=768M
+# A run usually takes under a minute.
+TimeoutStartSec=15min
+
+# The fetch writes only its state folder, and makes outgoing HTTPS calls.
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+CapabilityBoundingSet=
+LockPersonality=yes
