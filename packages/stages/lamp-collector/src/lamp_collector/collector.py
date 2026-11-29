@@ -13,10 +13,11 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import timedelta
 
+from lamp_schemas import Feed
 from lamp_storage import LocalStore
 
 from .budget import CallBudget
-from .feeds import Feed, FeedRequest, bus_routes, gtfs_realtime, train_positions
+from .feeds import FeedRequest, bus_routes, gtfs_realtime, key_kind, train_positions
 from .journal import JournalWriter
 from .keys import GTFSRT_KEY_VARIABLE, ApiKeys, KeyKind
 from .patterns import PatternTracker
@@ -38,7 +39,7 @@ INTERVALS: Mapping[Feed, timedelta] = {
     Feed.BUS_ROUTES: timedelta(hours=6),
     Feed.BUS_PATTERNS: timedelta(seconds=30),
 }
-GTFS_REALTIME_FEEDS = tuple(feed for feed in Feed if feed.key_kind is KeyKind.GTFSRT)
+GTFS_REALTIME_FEEDS = tuple(feed for feed in Feed if key_kind(feed) is KeyKind.GTFSRT)
 # Feeds polled only now and then, which a 10 minute window often misses.
 _OCCASIONAL_FEEDS = frozenset({Feed.BUS_ROUTES, Feed.BUS_PATTERNS})
 # How often the main thread looks up from waiting, so it can handle signals.
@@ -47,7 +48,7 @@ _WAKE_SECONDS = 1.0
 
 def polled_feeds(keys: ApiKeys) -> tuple[Feed, ...]:
     """The feeds a collector with these keys polls."""
-    return tuple(feed for feed in INTERVALS if keys.has(feed.key_kind))
+    return tuple(feed for feed in INTERVALS if keys.has(key_kind(feed)))
 
 
 def steady_feeds(keys: ApiKeys) -> frozenset[Feed]:
@@ -82,7 +83,7 @@ class Collector:
         """Poll until stop is called. Return False when a feed's thread died."""
         self._prepare()
         for feed in self._feeds:
-            if feed.key_kind is not KeyKind.BUS:
+            if key_kind(feed) is not KeyKind.BUS:
                 self._start(feed.value, self._loop(feed).run)
         self._start("bus", self._run_bus)
         while not self._services.pacer.wait_stopped(_WAKE_SECONDS):

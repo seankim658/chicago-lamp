@@ -10,8 +10,10 @@ from collections import Counter
 from collections.abc import Mapping
 from datetime import date
 
+from lamp_schemas import collection_date
+
+from .feeds import key_kind
 from .keys import KeyKind
-from .raw import collection_date
 from .schedule import PollReport
 
 logger = logging.getLogger(__name__)
@@ -35,7 +37,7 @@ class CallBudget:
         self._warned: set[KeyKind] = set()
 
     def __call__(self, report: PollReport) -> None:
-        kind = report.feed.key_kind
+        kind = key_kind(report.feed)
         calls = sum(len(outcome.attempts) for outcome in report.outcomes)
         with self._lock:
             self._start_day(collection_date(report.poll_time_utc))

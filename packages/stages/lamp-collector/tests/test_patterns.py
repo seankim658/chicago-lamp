@@ -3,14 +3,15 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
-from lamp_collector.feeds import Feed, FeedRequest, bus_patterns, bus_vehicles
+from lamp_collector.feeds import FeedRequest, bus_patterns, bus_vehicles
 from lamp_collector.fetch import FetchResult
 from lamp_collector.journal import CallRecord
 from lamp_collector.patterns import PatternTracker
 from lamp_collector.poll import CallOutcome
-from lamp_collector.raw import CallId, RawWriter
-from lamp_collector.responses import Reading, Status, read_response
+from lamp_collector.raw import RawWriter
+from lamp_collector.responses import Reading, read_response
 from lamp_collector.schedule import PollReport
+from lamp_schemas import CallId, Feed, Status
 from lamp_storage import LocalStore
 
 POLL_TIME = datetime(2026, 11, 25, 4, 30, tzinfo=UTC)

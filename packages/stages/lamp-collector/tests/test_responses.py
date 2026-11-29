@@ -4,7 +4,6 @@ from datetime import UTC, datetime
 import pytest
 from google.transit import gtfs_realtime_pb2
 from lamp_collector.feeds import (
-    Feed,
     FeedRequest,
     bus_patterns,
     bus_routes,
@@ -13,7 +12,8 @@ from lamp_collector.feeds import (
     train_positions,
 )
 from lamp_collector.fetch import Failure, FetchResult
-from lamp_collector.responses import Reading, Status, read_response
+from lamp_collector.responses import Reading, read_response
+from lamp_schemas import Feed, Status
 
 NOW = datetime(2026, 11, 23, 15, 0, 0, tzinfo=UTC)
 NO_DATA = {"rt": "N5", "msg": "No data found for parameter"}

@@ -10,13 +10,13 @@ import httpx
 import pytest
 from google.transit import gtfs_realtime_pb2
 from lamp_collector.collector import Collector, Services, polled_feeds, steady_feeds
-from lamp_collector.feeds import Feed
 from lamp_collector.fetch import Fetcher
 from lamp_collector.journal import JournalWriter
 from lamp_collector.keys import ApiKeys
 from lamp_collector.poll import PollRunner, Recorder
 from lamp_collector.raw import RawWriter
 from lamp_collector.schedule import Pacer
+from lamp_schemas import Feed
 from lamp_storage import LocalStore
 
 KEYS = ApiKeys(bus="Bus0Key0Bus0Key0Bus0Key0B", train="train0key0train0key0train0key012")

@@ -5,11 +5,13 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import datetime
 
+from lamp_schemas import CallId, Status
+
 from .feeds import FeedRequest
 from .fetch import Clock, Fetcher, FetchResult, utc_now
 from .journal import CallRecord, JournalWriter
-from .raw import CallId, RawWriter
-from .responses import Status, read_response
+from .raw import RawWriter
+from .responses import read_response
 
 logger = logging.getLogger(__name__)
 

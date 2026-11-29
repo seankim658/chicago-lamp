@@ -6,6 +6,7 @@ requires-python = ">=3.12"
 dependencies = [
     "gtfs-realtime-bindings>=3.0.0",
     "httpx>=0.28.1",
+    "lamp-schemas",
     "lamp-storage",
     "pydantic>=2.14.4",
     "pydantic-settings>=2.16.3",
@@ -15,6 +16,7 @@ dependencies = [
 lamp-collector = "lamp_collector.cli:main"
 
 [tool.uv.sources]
+lamp-schemas = { workspace = true }
 lamp-storage = { workspace = true }
 
 [build-system]

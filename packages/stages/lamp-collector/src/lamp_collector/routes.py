@@ -9,12 +9,12 @@ import logging
 import threading
 from datetime import timedelta
 
+from lamp_schemas import Feed, Status
 from lamp_storage import Store
 
-from .feeds import MAX_IDS_PER_CALL, Feed, FeedRequest, bus_routes, bus_vehicles
+from .feeds import MAX_IDS_PER_CALL, FeedRequest, bus_routes, bus_vehicles
 from .poll import Poll, PollRunner
 from .raw import read_saved
-from .responses import Status
 from .schedule import Pacer, PollReport, next_poll_time, retry_deadline
 
 logger = logging.getLogger(__name__)

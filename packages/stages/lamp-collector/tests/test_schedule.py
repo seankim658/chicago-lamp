@@ -4,7 +4,7 @@ import time
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from lamp_collector.feeds import Feed, FeedRequest, train_positions
+from lamp_collector.feeds import FeedRequest, train_positions
 from lamp_collector.poll import CallOutcome, Poll, PollRunner
 from lamp_collector.schedule import (
     FeedLoop,
@@ -14,6 +14,7 @@ from lamp_collector.schedule import (
     PollReport,
     next_poll_time,
 )
+from lamp_schemas import Feed
 
 START = datetime(2026, 11, 25, 4, 30, 7, tzinfo=UTC)
 FIRST_POLL = datetime(2026, 11, 25, 4, 30, 30, tzinfo=UTC)

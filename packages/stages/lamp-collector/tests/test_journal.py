@@ -3,11 +3,12 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
-from lamp_collector.feeds import Feed, FeedRequest, bus_vehicles, train_positions
+from lamp_collector.feeds import FeedRequest, bus_vehicles, train_positions
 from lamp_collector.fetch import Failure, FetchResult
-from lamp_collector.journal import CallRecord, JournalWriter, journal_key, journal_row
-from lamp_collector.raw import CallId, RawWriter
-from lamp_collector.responses import Reading, Status, read_response
+from lamp_collector.journal import CallRecord, JournalWriter, journal_row
+from lamp_collector.raw import RawWriter
+from lamp_collector.responses import Reading, read_response
+from lamp_schemas import JOURNAL_COLUMNS, CallId, Feed, Status, journal_key
 from lamp_storage import LocalStore
 
 # 10:30 pm on 24 November in Chicago.
@@ -31,32 +32,6 @@ def rows(store: LocalStore, key: str) -> list[dict[str, object]]:
     return [json.loads(line) for line in store.get(key).splitlines()]
 
 
-@pytest.mark.parametrize(
-    ("poll_time", "key"),
-    [
-        (POLL, "coverage/journal/2026-11-24/20261125T04Z.jsonl"),
-        (
-            datetime(2026, 11, 25, 5, 59, 59, tzinfo=UTC),
-            "coverage/journal/2026-11-24/20261125T05Z.jsonl",
-        ),
-        (
-            datetime(2026, 11, 25, 6, 0, 0, tzinfo=UTC),
-            "coverage/journal/2026-11-25/20261125T06Z.jsonl",
-        ),
-        (
-            datetime(2026, 11, 1, 6, 30, tzinfo=UTC),
-            "coverage/journal/2026-11-01/20261101T06Z.jsonl",
-        ),
-        (
-            datetime(2026, 11, 1, 7, 30, tzinfo=UTC),
-            "coverage/journal/2026-11-01/20261101T07Z.jsonl",
-        ),
-    ],
-)
-def test_the_file_is_the_polls_utc_hour_in_its_chicago_date(poll_time: datetime, key: str) -> None:
-    assert journal_key(poll_time) == key
-
-
 def test_a_row_for_an_answered_call_holds_every_column_in_order() -> None:
     reading = Reading(Status.OK, vehicle_count=42, pattern_ids=("1",))
     record = CallRecord(CALL, answered(bus_vehicles(["22"])), reading, RAW_PATH)
@@ -75,6 +50,12 @@ def test_a_row_for_an_answered_call_holds_every_column_in_order() -> None:
         "vehicle_count": 42,
         "raw_path": RAW_PATH,
     }
+
+
+def test_a_row_holds_the_shared_journal_columns_in_their_order() -> None:
+    record = CallRecord(CALL, answered(bus_vehicles(["22"])), Reading(Status.OK), RAW_PATH)
+
+    assert list(journal_row(record)) == [column.name for column in JOURNAL_COLUMNS]
 
 
 def test_a_row_for_a_call_with_no_response_has_no_response_fields() -> None:

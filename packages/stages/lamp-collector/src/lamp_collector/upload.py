@@ -17,9 +17,9 @@ from datetime import datetime
 from itertools import batched
 from typing import Protocol
 
+from lamp_schemas import JOURNAL_PREFIX
 from lamp_storage import LocalStore, ObjectConflictError, StorageError
 
-from .journal import JOURNAL_PREFIX
 from .upload_log import UploadLog, upload_entry
 from .upload_rules import UPLOADED_PREFIXES, UnexpectedFileNameError, is_due
 

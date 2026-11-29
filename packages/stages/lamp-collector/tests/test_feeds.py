@@ -3,16 +3,17 @@ from urllib.parse import parse_qsl, urlsplit
 import pytest
 from lamp_collector.feeds import (
     TRAIN_LINES,
-    Feed,
     FeedRequest,
     InvalidRequestError,
     bus_patterns,
     bus_routes,
     bus_vehicles,
     gtfs_realtime,
+    key_kind,
     train_positions,
 )
 from lamp_collector.keys import ApiKeys, KeyKind
+from lamp_schemas import Feed
 
 BUS_KEY = "Bus0Key0Bus0Key0Bus0Key0B"
 TRAIN_KEY = "train0key0train0key0train0key012"
@@ -36,21 +37,7 @@ GTFS_RT = "https://transitdata.transitchicago.com/GtfsRealtime"
     ],
 )
 def test_each_feed_uses_its_own_key(feed: Feed, kind: KeyKind) -> None:
-    assert feed.key_kind is kind
-
-
-def test_gtfs_realtime_feeds_are_protobuf_and_the_rest_json() -> None:
-    extensions = {feed: feed.extension for feed in Feed}
-
-    assert extensions == {
-        Feed.BUS_VEHICLES: "json",
-        Feed.BUS_ROUTES: "json",
-        Feed.BUS_PATTERNS: "json",
-        Feed.TRAIN_POSITIONS: "json",
-        Feed.GTFSRT_VEHICLE_POSITIONS: "pb",
-        Feed.GTFSRT_TRIP_UPDATES: "pb",
-        Feed.GTFSRT_SERVICE_ALERTS: "pb",
-    }
+    assert key_kind(feed) is kind
 
 
 def test_bus_vehicles_asks_for_seconds_and_json() -> None:
@@ -116,7 +103,7 @@ def test_public_url_is_the_sent_url_without_its_key(feed_request: FeedRequest) -
     public = urlsplit(feed_request.public_url)
     sent_query = parse_qsl(sent.query)
 
-    assert ("key", KEYS.for_kind(feed_request.feed.key_kind)) in sent_query
+    assert ("key", KEYS.for_kind(key_kind(feed_request.feed))) in sent_query
     assert public.path == sent.path
     assert parse_qsl(public.query) == [pair for pair in sent_query if pair[0] != "key"]
 

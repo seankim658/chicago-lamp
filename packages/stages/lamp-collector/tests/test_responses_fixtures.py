@@ -5,9 +5,10 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
-from lamp_collector.feeds import Feed, FeedRequest
+from lamp_collector.feeds import FeedRequest
 from lamp_collector.fetch import FetchResult
-from lamp_collector.responses import Reading, Status, read_response
+from lamp_collector.responses import Reading, read_response
+from lamp_schemas import Feed, Status
 
 NOW = datetime(2026, 11, 23, 15, 0, 0, tzinfo=UTC)
 CTA_ERROR_MARK = b"<errCd>"

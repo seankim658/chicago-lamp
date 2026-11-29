@@ -12,7 +12,7 @@ from lamp_collector.journal import JournalWriter
 from lamp_collector.keys import ApiKeys
 from lamp_collector.poll import CallOutcome, Poll, PollRunner, Recorder
 from lamp_collector.raw import RawWriter
-from lamp_collector.responses import Status
+from lamp_schemas import Status
 from lamp_storage import LocalStore, StorageError
 
 KEYS = ApiKeys(bus="Bus0Key0Bus0Key0Bus0Key0B", train="train0key0train0key0train0key012")

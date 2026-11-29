@@ -12,7 +12,9 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
-from .feeds import Feed, FeedRequest
+from lamp_schemas import Feed
+
+from .feeds import FeedRequest
 from .fetch import TIMEOUT_SECONDS, Clock, utc_now
 from .poll import CallOutcome, Poll, PollRunner
 

@@ -12,8 +12,8 @@ from collections.abc import Collection
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 
-from .feeds import Feed
-from .responses import Status
+from lamp_schemas import Feed, Status
+
 from .schedule import PollReport, next_poll_time
 
 logger = logging.getLogger(__name__)

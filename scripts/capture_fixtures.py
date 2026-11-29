@@ -23,7 +23,6 @@ from pathlib import Path
 from lamp_collector.feeds import (
     MAX_IDS_PER_CALL,
     TRAIN_LINES,
-    Feed,
     FeedRequest,
     bus_patterns,
     bus_routes,
@@ -33,8 +32,9 @@ from lamp_collector.feeds import (
 )
 from lamp_collector.fetch import Fetcher, FetchResult, cta_client
 from lamp_collector.keys import ApiKeys, KeyKind
-from lamp_collector.responses import Status, read_response
+from lamp_collector.responses import read_response
 from lamp_collector.settings import Settings
+from lamp_schemas import Feed, Status
 from pydantic import ValidationError
 
 INDEX_NAME = "calls.jsonl"

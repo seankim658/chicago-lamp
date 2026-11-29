@@ -2,12 +2,12 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
-from lamp_collector.feeds import Feed, FeedRequest, bus_vehicles, train_positions
+from lamp_collector.feeds import FeedRequest, bus_vehicles, train_positions
 from lamp_collector.fetch import FetchResult
 from lamp_collector.health import HealthCheck
-from lamp_collector.journal import CallRecord, JournalWriter, journal_key
-from lamp_collector.raw import CallId
-from lamp_collector.responses import Reading, Status
+from lamp_collector.journal import CallRecord, JournalWriter
+from lamp_collector.responses import Reading
+from lamp_schemas import CallId, Feed, Status, journal_key
 from lamp_storage import LocalStore
 
 NOW = datetime(2026, 11, 27, 6, 3, 15, tzinfo=UTC)

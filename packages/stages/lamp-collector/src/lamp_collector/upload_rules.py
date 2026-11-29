@@ -8,13 +8,10 @@ still add a row just after the hour.
 
 from datetime import UTC, datetime, timedelta
 
-from .journal import JOURNAL_PREFIX
+from lamp_schemas import JOURNAL_NAME_FORMAT, JOURNAL_PREFIX, RAW_PREFIX, RAW_TIME_FORMAT
 
-UPLOADED_PREFIXES = ("raw/", JOURNAL_PREFIX)
+UPLOADED_PREFIXES = (RAW_PREFIX, JOURNAL_PREFIX)
 JOURNAL_DELAY = timedelta(minutes=5)
-
-_JOURNAL_NAME = "%Y%m%dT%HZ.jsonl"
-_RAW_POLL_TIME = "%Y%m%dT%H%M%SZ"
 
 
 class UnexpectedFileNameError(ValueError):
@@ -38,8 +35,8 @@ def name_time(key: str) -> datetime:
     """The poll time a raw file is named for, or the start of a journal file's hour."""
     name = key.rsplit("/", 1)[-1]
     if key.startswith(JOURNAL_PREFIX):
-        return _parse_time(key, name, _JOURNAL_NAME, "a UTC hour")
-    return _parse_time(key, name.split("-", 1)[0], _RAW_POLL_TIME, "a UTC poll time")
+        return _parse_time(key, name, JOURNAL_NAME_FORMAT, "a UTC hour")
+    return _parse_time(key, name.split("-", 1)[0], RAW_TIME_FORMAT, "a UTC poll time")
 
 
 def _parse_time(key: str, text: str, pattern: str, meaning: str) -> datetime:

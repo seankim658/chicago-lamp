@@ -1,13 +1,13 @@
 import gzip
 import json
-import re
-from datetime import UTC, date, datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
-from lamp_collector.feeds import Feed, FeedRequest, bus_vehicles, gtfs_realtime, train_positions
+from lamp_collector.feeds import FeedRequest, bus_vehicles, gtfs_realtime, train_positions
 from lamp_collector.fetch import Failure, FetchResult
-from lamp_collector.raw import CallId, InvalidCallError, RawWriter, collection_date, raw_key
+from lamp_collector.raw import RawWriter
+from lamp_schemas import CallId, Feed, raw_key
 from lamp_storage import LocalStore, ObjectConflictError
 
 # 10:30 pm on 24 November in Chicago.
@@ -27,45 +27,6 @@ def store(tmp_path: Path) -> LocalStore:
 
 def stored(store: LocalStore, key: str) -> bytes:
     return gzip.decompress(store.get(key))
-
-
-def test_key_puts_the_chicago_date_in_the_folder_and_the_utc_time_in_the_name() -> None:
-    assert raw_key(Feed.BUS_VEHICLES, CALL) == (
-        "raw/bus_vehicles/2026-11-24/20261125T043000Z-03-1.json.gz"
-    )
-
-
-def test_gtfs_realtime_keys_end_in_pb() -> None:
-    key = raw_key(Feed.GTFSRT_SERVICE_ALERTS, CallId(POLL, 0, 2))
-
-    assert key == "raw/gtfsrt_service_alerts/2026-11-24/20261125T043000Z-00-2.pb.gz"
-
-
-def test_the_repeated_hour_when_daylight_saving_ends_gets_distinct_names() -> None:
-    first = CallId(datetime(2026, 11, 1, 6, 30, tzinfo=UTC), 0, 1)
-    second = CallId(datetime(2026, 11, 1, 7, 30, tzinfo=UTC), 0, 1)
-
-    assert collection_date(first.poll_time_utc) == date(2026, 11, 1)
-    assert collection_date(second.poll_time_utc) == date(2026, 11, 1)
-    assert raw_key(Feed.TRAIN_POSITIONS, first) != raw_key(Feed.TRAIN_POSITIONS, second)
-
-
-@pytest.mark.parametrize(
-    ("poll_time", "call_index", "attempt", "message"),
-    [
-        (datetime(2026, 11, 25, 4, 30), 0, 1, "must be in UTC"),
-        (datetime(2026, 11, 25, 4, 30, tzinfo=timezone(timedelta(hours=-6))), 0, 1, "in UTC"),
-        (POLL.replace(microsecond=500), 0, 1, "whole second"),
-        (POLL, -1, 1, "call index must be 0 to 99, got -1"),
-        (POLL, 100, 1, "call index must be 0 to 99, got 100"),
-        (POLL, 0, 3, "attempt must be one of (1, 2), got 3"),
-    ],
-)
-def test_a_call_no_file_name_can_hold_is_refused(
-    poll_time: datetime, call_index: int, attempt: int, message: str
-) -> None:
-    with pytest.raises(InvalidCallError, match=re.escape(message)):
-        CallId(poll_time, call_index, attempt)
 
 
 def test_writing_a_response_stores_its_body_gzipped(store: LocalStore) -> None:

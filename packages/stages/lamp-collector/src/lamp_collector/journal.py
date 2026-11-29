@@ -9,13 +9,11 @@ import json
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
+from lamp_schemas import JOURNAL_PREFIX, CallId, journal_key
 from lamp_storage import LocalStore
 
 from .fetch import FetchResult
-from .raw import CallId, collection_date
 from .responses import Reading
-
-JOURNAL_PREFIX = "coverage/journal/"
 
 
 @dataclass(frozen=True)
@@ -26,15 +24,6 @@ class CallRecord:
     result: FetchResult
     reading: Reading
     raw_path: str | None
-
-
-def journal_key(poll_time_utc: datetime) -> str:
-    """The journal file for a poll, named by the poll's hour, not the time of the call.
-
-    A retry sent just after the hour still joins its poll's file.
-    """
-    folder = f"{JOURNAL_PREFIX}{collection_date(poll_time_utc).isoformat()}"
-    return f"{folder}/{poll_time_utc.strftime('%Y%m%dT%HZ')}.jsonl"
 
 
 def journal_row(record: CallRecord) -> dict[str, object]:

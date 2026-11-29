@@ -9,12 +9,11 @@ import json
 import re
 from collections.abc import Callable
 from dataclasses import dataclass
-from enum import StrEnum
 
 from google.protobuf.message import DecodeError
 from google.transit import gtfs_realtime_pb2
+from lamp_schemas import Feed, Status
 
-from .feeds import Feed
 from .fetch import Failure, FetchResult
 
 # Bus Tracker's answer for a route or pattern with nothing to report. It is a
@@ -24,15 +23,6 @@ NO_DATA_MESSAGE = "No data found for parameter"
 _XML_ERROR_CODE = re.compile(rb"<errCd>([^<]*)</errCd>")
 _XML_ERROR_NAME = re.compile(rb"<errNm>([^<]*)</errNm>")
 _SHOWN_VALUE_LENGTH = 80
-
-
-class Status(StrEnum):
-    OK = "ok"
-    API_ERROR = "api_error"
-    HTTP_ERROR = "http_error"
-    TIMEOUT = "timeout"
-    CONNECTION_ERROR = "connection_error"
-    PARSE_ERROR = "parse_error"
 
 
 @dataclass(frozen=True)

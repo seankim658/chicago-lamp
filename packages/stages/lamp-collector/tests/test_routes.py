@@ -4,15 +4,16 @@ from pathlib import Path
 
 import httpx
 import pytest
-from lamp_collector.feeds import Feed, FeedRequest, bus_routes, bus_vehicles
+from lamp_collector.feeds import FeedRequest, bus_routes, bus_vehicles
 from lamp_collector.fetch import Fetcher, FetchResult
 from lamp_collector.journal import CallRecord, JournalWriter
 from lamp_collector.keys import ApiKeys
 from lamp_collector.poll import CallOutcome, PollRunner, Recorder
-from lamp_collector.raw import CallId, RawWriter
-from lamp_collector.responses import Reading, Status
+from lamp_collector.raw import RawWriter
+from lamp_collector.responses import Reading
 from lamp_collector.routes import BusRoutes, fetch_routes_until_loaded
 from lamp_collector.schedule import Pacer, PollReport
+from lamp_schemas import CallId, Feed, Status
 from lamp_storage import LocalStore
 
 KEYS = ApiKeys(bus="Bus0Key0Bus0Key0Bus0Key0B", train="train0key0train0key0train0key012")

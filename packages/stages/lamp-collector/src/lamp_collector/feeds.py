@@ -6,8 +6,9 @@ so the URL kept for records and logs cannot carry one.
 
 from collections.abc import Sequence
 from dataclasses import dataclass
-from enum import StrEnum
 from urllib.parse import urlencode
+
+from lamp_schemas import Feed
 
 from .keys import ApiKeys, KeyKind
 
@@ -26,34 +27,13 @@ class InvalidRequestError(ValueError):
     """A request was asked for with arguments CTA would refuse."""
 
 
-class Feed(StrEnum):
-    """A feed the collector polls.
-
-    Each value names the feed's folder in storage, so it never changes.
-    """
-
-    BUS_VEHICLES = "bus_vehicles"
-    BUS_ROUTES = "bus_routes"
-    BUS_PATTERNS = "bus_patterns"
-    TRAIN_POSITIONS = "train_positions"
-    GTFSRT_VEHICLE_POSITIONS = "gtfsrt_vehicle_positions"
-    GTFSRT_TRIP_UPDATES = "gtfsrt_trip_updates"
-    GTFSRT_SERVICE_ALERTS = "gtfsrt_service_alerts"
-
-    @property
-    def key_kind(self) -> KeyKind:
-        if self in _BUS_TRACKER_FEEDS:
-            return KeyKind.BUS
-        if self in _GTFS_REALTIME_FILES:
-            return KeyKind.GTFSRT
-        return KeyKind.TRAIN
-
-    @property
-    def extension(self) -> str:
-        """The file extension of the feed's raw responses."""
-        if self in _GTFS_REALTIME_FILES:
-            return "pb"
-        return "json"
+def key_kind(feed: Feed) -> KeyKind:
+    """The kind of key a feed's calls are made with."""
+    if feed in _BUS_TRACKER_FEEDS:
+        return KeyKind.BUS
+    if feed in _GTFS_REALTIME_FILES:
+        return KeyKind.GTFSRT
+    return KeyKind.TRAIN
 
 
 _BUS_TRACKER_FEEDS = frozenset({Feed.BUS_VEHICLES, Feed.BUS_ROUTES, Feed.BUS_PATTERNS})
@@ -80,7 +60,7 @@ class FeedRequest:
 
     def url(self, keys: ApiKeys) -> str:
         """The URL to send, with the feed's key. Never store or log it."""
-        key = keys.for_kind(self.feed.key_kind)
+        key = keys.for_kind(key_kind(self.feed))
         return _with_query(self.endpoint, (("key", key), *self.params))
 
 

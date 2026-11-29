@@ -2,14 +2,14 @@ import logging
 from datetime import UTC, datetime, timedelta
 
 import pytest
-from lamp_collector.feeds import Feed, FeedRequest, bus_vehicles, train_positions
+from lamp_collector.feeds import FeedRequest, bus_vehicles, train_positions
 from lamp_collector.fetch import FetchResult
 from lamp_collector.journal import CallRecord
 from lamp_collector.poll import CallOutcome
-from lamp_collector.raw import CallId
-from lamp_collector.responses import Reading, Status
+from lamp_collector.responses import Reading
 from lamp_collector.schedule import PollReport
 from lamp_collector.summary import PollSummary
+from lamp_schemas import CallId, Feed, Status
 
 WINDOW_START = datetime(2026, 11, 25, 4, 30, tzinfo=UTC)
 NEXT_WINDOW = WINDOW_START + timedelta(minutes=10)

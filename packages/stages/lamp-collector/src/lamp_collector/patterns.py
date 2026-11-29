@@ -10,11 +10,11 @@ calls forever. A pattern given up on is asked for again only after a restart.
 import logging
 import threading
 
+from lamp_schemas import Feed, Status
 from lamp_storage import Store
 
-from .feeds import MAX_IDS_PER_CALL, Feed, FeedRequest, bus_patterns
+from .feeds import MAX_IDS_PER_CALL, FeedRequest, bus_patterns
 from .raw import read_saved
-from .responses import Status
 from .schedule import PollReport
 
 logger = logging.getLogger(__name__)

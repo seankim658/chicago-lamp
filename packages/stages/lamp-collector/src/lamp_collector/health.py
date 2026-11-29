@@ -14,11 +14,9 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from pathlib import Path
 
+from lamp_schemas import Feed, Status, journal_key
 from lamp_storage import LocalStore
 
-from .feeds import Feed
-from .journal import journal_key
-from .responses import Status
 from .upload_overdue import upload_problems
 
 MAX_GAP = timedelta(minutes=10)
