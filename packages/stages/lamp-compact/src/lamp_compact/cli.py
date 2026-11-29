@@ -5,12 +5,15 @@ import sys
 from collections.abc import Sequence
 from datetime import UTC, date, datetime
 
-from lamp_storage import configure_storage_logging
+from lamp_schemas import BUS_VEHICLE_TABLE, TRAIN_POSITION_TABLE
+from lamp_storage import Store, configure_storage_logging
 from pydantic import ValidationError
 
 from .coverage import CoverageOutput
 from .dates import RECENT_DATES, UnfinishedDateError, check_finished, recent_finished_dates
-from .day import DayCompactor
+from .day import DayCompactor, Output
+from .instants import BUS_IDENTITY, TRAIN_IDENTITY
+from .ping_output import PingOutput
 from .settings import CompactSettings
 
 EXIT_FAILED = 1
@@ -37,9 +40,18 @@ def run(asked: Sequence[date] | None) -> int:
         return EXIT_BAD_INPUT
     configure_storage_logging(settings.secrets())
     store = settings.private_store()
-    compactor = DayCompactor(store, settings.lamp_compact_work_dir, [CoverageOutput(store)])
+    compactor = DayCompactor(store, settings.lamp_compact_work_dir, outputs(store))
     results = [compactor.compact(day) for day in days]
     return 0 if all(results) else EXIT_FAILED
+
+
+def outputs(store: Store) -> list[Output]:
+    """Every file compaction writes for a date."""
+    return [
+        CoverageOutput(store),
+        PingOutput(store, BUS_VEHICLE_TABLE, BUS_IDENTITY),
+        PingOutput(store, TRAIN_POSITION_TABLE, TRAIN_IDENTITY),
+    ]
 
 
 def utc_now() -> datetime:

@@ -42,6 +42,21 @@ def write_parquet(connection: duckdb.DuckDBPyConnection, query: str, path: Path)
     connection.execute(f"COPY ({query}) TO {quote(str(path))} (FORMAT parquet, COMPRESSION zstd)")
 
 
+def parquet_rows(connection: duckdb.DuckDBPyConnection, path: Path) -> int:
+    # The path is a quoted literal, so nothing is injected.
+    query = f"SELECT count(*) FROM read_parquet({quote(str(path))})"  # noqa: S608
+    result = connection.execute(query).fetchone()
+    if result is None:
+        raise duckdb.Error(f"DuckDB returned no row count for {path}")
+    count: int = result[0]
+    return count
+
+
+def identifier(name: str) -> str:
+    """A name as a quoted SQL identifier, so a column CTA names like a keyword still works."""
+    return '"' + name.replace('"', '""') + '"'
+
+
 def quote(text: str) -> str:
     """Text as a SQL string literal."""
     return "'" + text.replace("'", "''") + "'"

@@ -19,7 +19,9 @@ from lamp_schemas import JOURNAL_COLUMNS, Feed, Status
 from lamp_storage import StorageError, Store
 
 from .duck import connect, read_ndjson
+from .fetch import InvalidRawFileError
 from .journal import InvalidJournalError, gather_journal
+from .pings import InvalidPingError
 
 logger = logging.getLogger(__name__)
 
@@ -73,7 +75,14 @@ class Output(Protocol):
 
 
 # What a failing date or output raises. Anything else is a bug and stops the run.
-COMPACTION_ERRORS = (InvalidJournalError, StorageError, duckdb.Error, OSError)
+COMPACTION_ERRORS = (
+    InvalidJournalError,
+    InvalidRawFileError,
+    InvalidPingError,
+    StorageError,
+    duckdb.Error,
+    OSError,
+)
 
 
 class DayCompactor:

@@ -1,3 +1,5 @@
+import gzip
+import json
 from collections.abc import Callable, Iterator
 from datetime import UTC, datetime
 from pathlib import Path
@@ -51,7 +53,7 @@ def test_run_with_a_date_writes_its_coverage_file(
     make_journal: Callable[..., bytes],
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    journal("2026-11-27", make_journal(make_row()))
+    journal("2026-11-27", make_journal(make_row(raw_path=None)))
 
     assert main(["run", "--date", "2026-11-27"]) == 0
 
@@ -67,13 +69,32 @@ def test_run_with_no_date_compacts_the_three_most_recent_finished_dates(
     make_journal: Callable[..., bytes],
 ) -> None:
     for day in ("2026-11-25", "2026-11-26", "2026-11-27", "2026-11-28"):
-        journal(day, make_journal(make_row()))
+        journal(day, make_journal(make_row(raw_path=None)))
 
     assert main(["run"]) == 0
 
-    assert [key for key in bucket_keys() if key.endswith(".parquet")] == [
+    assert [key for key in bucket_keys() if key.startswith("coverage/2")] == [
         "coverage/2026-11-25.parquet",
         "coverage/2026-11-26.parquet",
+        "coverage/2026-11-27.parquet",
+    ]
+
+
+@pytest.mark.usefixtures("bucket")
+def test_run_writes_the_bus_and_train_files_beside_the_coverage_file(
+    make_row: Callable[..., Row],
+    make_journal: Callable[..., bytes],
+) -> None:
+    raw = "raw/bus_vehicles/2026-11-27/20261128T043000Z-00-1.json.gz"
+    vehicle = {"vid": "1001", "tmstmp": "20261127 22:29:55"}
+    put(raw, gzip.compress(json.dumps({"bustime-response": {"vehicle": vehicle}}).encode()))
+    journal("2026-11-27", make_journal(make_row(raw_path=raw)))
+
+    assert main(["run", "--date", "2026-11-27"]) == 0
+
+    assert [key for key in bucket_keys() if key.endswith(".parquet")] == [
+        "compacted/bus_vehicles/2026-11-27.parquet",
+        "compacted/train_positions/2026-11-27.parquet",
         "coverage/2026-11-27.parquet",
     ]
 
@@ -84,7 +105,7 @@ def test_a_failed_date_does_not_stop_the_others_and_exits_1(
     make_journal: Callable[..., bytes],
     capsys: pytest.CaptureFixture[str],
 ) -> None:
-    journal("2026-11-27", make_journal(make_row()))
+    journal("2026-11-27", make_journal(make_row(raw_path=None)))
 
     assert main(["run", "--date", "2026-11-26", "--date", "2026-11-27"]) == EXIT_FAILED
 
