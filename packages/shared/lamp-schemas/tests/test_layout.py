@@ -7,6 +7,7 @@ from lamp_schemas import (
     Feed,
     InvalidCallError,
     collection_date,
+    compacted_key,
     coverage_key,
     journal_folder,
     journal_key,
@@ -92,3 +93,9 @@ def test_a_dates_journal_files_share_one_folder() -> None:
 
 def test_a_dates_compacted_coverage_sits_beside_its_journal_folder() -> None:
     assert coverage_key(date(2026, 11, 24)) == "coverage/2026-11-24.parquet"
+
+
+def test_a_compacted_file_is_named_by_its_feed_and_collection_date() -> None:
+    key = compacted_key(Feed.TRAIN_POSITIONS, date(2026, 11, 24))
+
+    assert key == "compacted/train_positions/2026-11-24.parquet"

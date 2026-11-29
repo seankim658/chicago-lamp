@@ -3,8 +3,9 @@
 Timestamps are ISO 8601 text in UTC, and a missing value is null.
 """
 
-from dataclasses import dataclass
 from enum import StrEnum
+
+from .columns import Column, ColumnType
 
 
 class Status(StrEnum):
@@ -16,18 +17,6 @@ class Status(StrEnum):
     TIMEOUT = "timeout"
     CONNECTION_ERROR = "connection_error"
     PARSE_ERROR = "parse_error"
-
-
-class ColumnType(StrEnum):
-    TEXT = "text"
-    INTEGER = "integer"
-    TIMESTAMP = "timestamp"
-
-
-@dataclass(frozen=True)
-class Column:
-    name: str
-    type: ColumnType
 
 
 # Every row holds these columns, in this order.

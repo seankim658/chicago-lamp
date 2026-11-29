@@ -1,0 +1,47 @@
+import pytest
+from lamp_schemas import (
+    BUS_VEHICLE_TABLE,
+    EXTRA_FIELDS,
+    POLL_TIME,
+    RAW_PATH,
+    TRAIN_POSITION_TABLE,
+    ColumnType,
+    Feed,
+    PingTable,
+)
+
+TABLES = [BUS_VEHICLE_TABLE, TRAIN_POSITION_TABLE]
+
+
+@pytest.mark.parametrize("table", TABLES, ids=lambda table: table.feed.value)
+def test_every_column_name_is_used_once(table: PingTable) -> None:
+    names = [column.name for column in table.columns]
+
+    assert len(names) == len(set(names))
+
+
+@pytest.mark.parametrize("table", TABLES, ids=lambda table: table.feed.value)
+def test_rows_start_with_their_source_and_end_with_extra_fields(table: PingTable) -> None:
+    assert table.columns[:2] == (POLL_TIME, RAW_PATH)
+    assert table.columns[-1] == EXTRA_FIELDS
+
+
+def test_bus_fields_keep_the_types_cta_sends() -> None:
+    types = {column.name: column.type for column in BUS_VEHICLE_TABLE.fields}
+
+    assert types["tmstmp"] is ColumnType.TEXT
+    assert types["lat"] is ColumnType.TEXT
+    assert types["pid"] is ColumnType.INTEGER
+    assert types["pdist"] is ColumnType.INTEGER
+    assert types["dly"] is ColumnType.BOOLEAN
+
+
+def test_train_rows_carry_their_line_and_response_time_before_the_train_fields() -> None:
+    names = [column.name for column in TRAIN_POSITION_TABLE.columns]
+
+    assert names[2:5] == ["line", "tmst", "rn"]
+    assert all(column.type is ColumnType.TEXT for column in TRAIN_POSITION_TABLE.fields)
+
+
+def test_each_table_names_its_own_feed() -> None:
+    assert [table.feed for table in TABLES] == [Feed.BUS_VEHICLES, Feed.TRAIN_POSITIONS]

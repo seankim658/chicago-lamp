@@ -1,4 +1,4 @@
-"""Where raw responses and coverage journal files are stored, and how they are named.
+"""Where raw responses, journal files and compacted files are stored, and how they are named.
 
 A folder is the Chicago date of a poll, and a file name is its UTC time, so a
 file can be placed in time without any other record.
@@ -15,6 +15,7 @@ CHICAGO = ZoneInfo("America/Chicago")
 RAW_PREFIX = "raw/"
 JOURNAL_PREFIX = "coverage/journal/"
 COVERAGE_PREFIX = "coverage/"
+COMPACTED_PREFIX = "compacted/"
 
 # Times in file names, always UTC.
 RAW_TIME_FORMAT = "%Y%m%dT%H%M%SZ"
@@ -84,6 +85,11 @@ def journal_folder(day: date) -> str:
 def coverage_key(day: date) -> str:
     """The compacted coverage journal of one collection date."""
     return f"{COVERAGE_PREFIX}{day.isoformat()}.parquet"
+
+
+def compacted_key(feed: Feed, day: date) -> str:
+    """The compacted file of one feed and collection date."""
+    return f"{COMPACTED_PREFIX}{feed.value}/{day.isoformat()}.parquet"
 
 
 def _check_poll_time(poll_time: datetime) -> None:
