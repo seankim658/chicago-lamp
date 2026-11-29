@@ -9,6 +9,7 @@ resolution-markers = [
 [manifest]
 members = [
     "lamp-collector",
+    "lamp-gtfs",
     "lamp-schemas",
     "lamp-storage",
 ]
@@ -680,6 +681,23 @@ requires-dist = [
     { name = "lamp-storage", editable = "packages/shared/lamp-storage" },
     { name = "pydantic", specifier = ">=2.14.4" },
     { name = "pydantic-settings", specifier = ">=2.16.3" },
+]
+
+[[package]]
+name = "lamp-gtfs"
+version = "0.0.0"
+source = { editable = "packages/stages/lamp-gtfs" }
+dependencies = [
+    { name = "httpx" },
+    { name = "lamp-storage" },
+    { name = "pydantic" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "httpx", specifier = ">=0.28.1" },
+    { name = "lamp-storage", editable = "packages/shared/lamp-storage" },
+    { name = "pydantic", specifier = ">=2.14.4" },
 ]
 
 [[package]]
