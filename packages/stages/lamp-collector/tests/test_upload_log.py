@@ -71,3 +71,51 @@ def test_a_malformed_whole_line_names_the_log_file(tmp_path: Path) -> None:
 
     with pytest.raises(InvalidUploadLogError, match=r"uploads/2026-11-27\.jsonl"):
         UploadLog(LocalStore(tmp_path)).entries()
+
+
+OTHER_RAW_KEY = "raw/train_positions/2026-11-27/20261127T150000Z-00-1.json.gz"
+LOG_PATH = Path("uploads") / "2026-11-27.jsonl"
+
+
+def test_pruning_drops_the_entries_of_files_no_longer_buffered(tmp_path: Path) -> None:
+    log = UploadLog(LocalStore(tmp_path))
+    kept = upload_entry(RAW_KEY, b"a")
+    log.record(kept)
+    log.record(upload_entry(OTHER_RAW_KEY, b"b"))
+
+    assert log.prune({RAW_KEY}) == 1
+
+    assert log.entries() == {RAW_KEY: kept}
+
+
+def test_pruning_leaves_a_log_file_alone_while_its_files_are_buffered(tmp_path: Path) -> None:
+    log = UploadLog(LocalStore(tmp_path))
+    log.record(upload_entry(RAW_KEY, b"a"))
+    path = tmp_path / LOG_PATH
+    path.write_bytes(path.read_bytes() + b'{"key":"raw/bus_vehi')
+    before = path.read_bytes()
+
+    assert log.prune({RAW_KEY}) == 0
+
+    assert path.read_bytes() == before
+
+
+def test_a_log_file_left_with_no_entries_is_removed(tmp_path: Path) -> None:
+    log = UploadLog(LocalStore(tmp_path))
+    log.record(upload_entry(RAW_KEY, b"a"))
+
+    assert log.prune(set()) == 1
+
+    assert not (tmp_path / LOG_PATH).exists()
+    assert log.entries() == {}
+
+
+def test_recording_works_after_pruning_removed_every_log_file(tmp_path: Path) -> None:
+    log = UploadLog(LocalStore(tmp_path))
+    log.record(upload_entry(RAW_KEY, b"a"))
+    log.prune(set())
+    entry = upload_entry(OTHER_RAW_KEY, b"b")
+
+    log.record(entry)
+
+    assert log.entries() == {OTHER_RAW_KEY: entry}

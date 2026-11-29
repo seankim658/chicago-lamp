@@ -102,13 +102,13 @@ def test_a_logged_file_with_an_unexpected_name_is_kept_and_reported(
     assert "is not named for a UTC poll time" in caplog.text
 
 
-def test_the_upload_log_itself_is_never_deleted(buffer: LocalStore) -> None:
+def test_a_log_file_stays_while_any_of_its_files_is_buffered(buffer: LocalStore) -> None:
     uploaded(buffer, RAW_KEY)
-    log_keys = list(buffer.list_keys("uploads/"))
+    uploaded(buffer, ROUTES_KEY)
 
     cleaner(buffer).run(JUST_OVER_A_WEEK)
 
-    assert list(buffer.list_keys("uploads/")) == log_keys
+    assert list(buffer.list_keys("uploads/")) == ["uploads/2026-11-27.jsonl"]
 
 
 def test_with_deletion_off_the_copies_that_qualify_are_counted_and_kept(
@@ -137,3 +137,23 @@ def test_each_folder_gets_one_summary_line(
     cleaner(buffer).run(JUST_OVER_A_WEEK)
 
     assert caplog.text.count("deleted 2 buffered copies in raw/bus_vehicles/2026-11-27/") == 1
+
+
+def test_the_upload_log_forgets_deleted_copies_and_keeps_the_rest(buffer: LocalStore) -> None:
+    uploaded(buffer, RAW_KEY)
+    uploaded(buffer, ROUTES_KEY)
+    young_key = "raw/bus_vehicles/2026-11-27/20261127T160000Z-00-1.json.gz"
+    uploaded(buffer, young_key)
+
+    cleaner(buffer).run(RAW_TIME + timedelta(days=7, minutes=30))
+
+    assert set(UploadLog(buffer).entries()) == {ROUTES_KEY, young_key}
+
+
+def test_with_deletion_off_the_upload_log_is_left_alone(buffer: LocalStore) -> None:
+    uploaded(buffer, RAW_KEY)
+    UploadLog(buffer).record(upload_entry(JOURNAL_KEY, b"gone\n"))
+
+    cleaner(buffer, delete=False).run(JUST_OVER_A_WEEK)
+
+    assert set(UploadLog(buffer).entries()) == {RAW_KEY, JOURNAL_KEY}

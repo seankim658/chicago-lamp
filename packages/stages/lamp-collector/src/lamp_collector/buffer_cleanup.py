@@ -4,13 +4,15 @@ A copy is removed once its upload is logged, its bytes still match the logged
 size and MD5, and the time in its file name is more than 7 days old. Bus route
 lists and pattern definitions are always kept, since the collector reads them
 when it starts. A copy that fails a check is kept, so a mistake here costs disk
-space and never the only copy of a file.
+space and never the only copy of a file. Pruning the upload log only ever drops
+entries, and a file with no entry is never deleted, so pruning can only make
+deletion more cautious.
 """
 
 import logging
 from collections import Counter
 from collections.abc import Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from enum import Enum
 
@@ -43,6 +45,23 @@ class _Outcome(Enum):
     PROBLEM = "problem"
 
 
+@dataclass
+class _Tally:
+    """What a run has found so far."""
+
+    deleted: Counter[str] = field(default_factory=Counter)
+    still_buffered: set[str] = field(default_factory=set)
+    problems: int = 0
+
+    def add(self, key: str, outcome: _Outcome) -> None:
+        if outcome is _Outcome.DELETED:
+            self.deleted[_folder(key)] += 1
+            return
+        self.still_buffered.add(key)
+        if outcome is _Outcome.PROBLEM:
+            self.problems += 1
+
+
 class BufferCleaner:
     def __init__(self, buffer: LocalStore, log: UploadLog, *, delete: bool = True) -> None:
         self._buffer = buffer
@@ -53,27 +72,23 @@ class BufferCleaner:
         """Delete every copy that qualifies, or with deletion off only count them.
 
         The count in the report is of copies deleted, or that would have been.
+        After deleting, the upload log forgets every file no longer buffered.
         """
         uploaded = self._log.entries()
-        deleted: Counter[str] = Counter()
-        problems = 0
-        for key in self._candidate_keys():
-            outcome = self._clean(key, uploaded.get(key), now)
-            if outcome is _Outcome.DELETED:
-                deleted[_folder(key)] += 1
-            elif outcome is _Outcome.PROBLEM:
-                problems += 1
-        self._summarise(deleted)
-        return CleanupReport(deleted.total(), problems)
+        tally = _Tally()
+        for key in self._buffered_keys():
+            tally.add(key, self._clean(key, uploaded.get(key), now))
+        self._summarise(tally.deleted)
+        if self._delete:
+            self._forget_deleted(tally.still_buffered)
+        return CleanupReport(tally.deleted.total(), tally.problems)
 
-    def _candidate_keys(self) -> Iterator[str]:
+    def _buffered_keys(self) -> Iterator[str]:
         for prefix in UPLOADED_PREFIXES:
-            for key in self._buffer.list_keys(prefix):
-                if not key.startswith(ALWAYS_KEPT):
-                    yield key
+            yield from self._buffer.list_keys(prefix)
 
     def _clean(self, key: str, logged: UploadEntry | None, now: datetime) -> _Outcome:
-        if logged is None:
+        if logged is None or key.startswith(ALWAYS_KEPT):
             return _Outcome.KEPT
         try:
             named_for = name_time(key)
@@ -88,6 +103,11 @@ class BufferCleaner:
         if self._delete:
             self._buffer.delete(key)
         return _Outcome.DELETED
+
+    def _forget_deleted(self, still_buffered: set[str]) -> None:
+        dropped = self._log.prune(still_buffered)
+        if dropped:
+            logger.info("dropped %d upload log entries for copies no longer buffered", dropped)
 
     def _summarise(self, deleted: Counter[str]) -> None:
         verb = "deleted" if self._delete else "would delete"

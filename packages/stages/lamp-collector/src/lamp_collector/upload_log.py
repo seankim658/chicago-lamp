@@ -8,6 +8,7 @@ MD5 show whether a buffered copy still matches what was uploaded.
 
 import hashlib
 import json
+from collections.abc import Collection
 from dataclasses import dataclass
 from datetime import date
 
@@ -57,6 +58,29 @@ class UploadLog:
                 entry = _parse_line(log_key, line)
                 entries[entry.key] = entry
         return entries
+
+    def prune(self, buffered: Collection[str]) -> int:
+        """Drop the entries of files no longer in the buffer, and return how many went.
+
+        A log file is rewritten only when it loses an entry, and removed once none
+        is left. A rewrite replaces the file in one step, so a reader sees either
+        the old file or the new one.
+        """
+        return sum(
+            self._prune_file(log_key, buffered)
+            for log_key in list(self._store.list_keys(UPLOAD_LOG_PREFIX))
+        )
+
+    def _prune_file(self, log_key: str, buffered: Collection[str]) -> int:
+        lines = self._store.get(log_key).split(b"\n")[:-1]
+        kept = [line for line in lines if _parse_line(log_key, line).key in buffered]
+        if len(kept) == len(lines):
+            return 0
+        if kept:
+            self._store.put(log_key, b"".join(line + b"\n" for line in kept))
+        else:
+            self._store.delete(log_key)
+        return len(lines) - len(kept)
 
 
 def _collection_date(key: str) -> date:
