@@ -18,8 +18,7 @@ from lamp_collector.cli import (
     stop_on_signals,
 )
 from lamp_collector.logs import configure_logging
-from lamp_collector.upload_logs import configure_upload_logging
-from lamp_storage import LocalStore
+from lamp_storage import LocalStore, configure_storage_logging
 from moto import mock_aws
 
 BUS_KEY = "Bus0Key0Bus0Key0Bus0Key0B"
@@ -204,8 +203,8 @@ def upload_log(monkeypatch: pytest.MonkeyPatch) -> Iterator[io.StringIO]:
     stream = io.StringIO()
     monkeypatch.setattr(
         cli,
-        "configure_upload_logging",
-        lambda secrets: configure_upload_logging(secrets, stream),
+        "configure_storage_logging",
+        lambda secrets: configure_storage_logging(secrets, stream),
     )
     yield stream
     root.handlers[:] = saved_handlers

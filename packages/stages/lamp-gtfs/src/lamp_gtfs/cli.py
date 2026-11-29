@@ -7,14 +7,13 @@ from collections.abc import Sequence
 from datetime import UTC, date, datetime
 from pathlib import Path
 
-from lamp_storage import S3Settings, StorageError
+from lamp_storage import S3Settings, StorageError, configure_storage_logging
 from pydantic import ValidationError
 
 from .archive import Added, GtfsArchive
 from .download import Downloader, DownloadError, schedule_client
 from .feed import InvalidFeedError
 from .fetch import Fetcher, chicago_date
-from .logs import configure_logging
 from .settings import FetchSettings
 from .state import StateFile
 
@@ -36,7 +35,7 @@ def fetch() -> int:
     settings = _read_settings(FetchSettings)
     if settings is None:
         return EXIT_BAD_INPUT
-    configure_logging(settings.secrets())
+    configure_storage_logging(settings.secrets())
     archive = GtfsArchive(settings.private_store())
     with schedule_client() as client:
         fetcher = Fetcher(Downloader(client), archive, StateFile(settings.lamp_gtfs_state_dir))
@@ -57,7 +56,7 @@ def import_zip(path: Path, seen_on: date) -> int:
     settings = _read_settings(S3Settings)
     if settings is None:
         return EXIT_BAD_INPUT
-    configure_logging(settings.secrets())
+    configure_storage_logging(settings.secrets())
     try:
         added = GtfsArchive(settings.private_store()).add(path.read_bytes(), seen_on)
     except (OSError, InvalidFeedError, StorageError) as error:

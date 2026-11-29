@@ -8,7 +8,7 @@ from collections.abc import Callable, Sequence
 from types import FrameType
 
 import httpx
-from lamp_storage import LocalStore
+from lamp_storage import LocalStore, configure_storage_logging
 from pydantic import ValidationError
 
 from .buffer_cleanup import BufferCleaner
@@ -25,7 +25,6 @@ from .schedule import Pacer
 from .settings import CollectorSettings, HealthSettings, UploaderSettings
 from .upload import Uploader
 from .upload_log import UploadLog
-from .upload_logs import configure_upload_logging
 
 logger = logging.getLogger(__name__)
 
@@ -116,7 +115,7 @@ def upload(*, delete: bool) -> int:
     except ValidationError as error:
         sys.stderr.write(f"lamp-collector: the settings are not valid\n{error}\n")
         return EXIT_BAD_SETTINGS
-    configure_upload_logging(settings.secrets())
+    configure_storage_logging(settings.secrets())
     buffer = LocalStore(settings.lamp_buffer_dir)
     log = UploadLog(buffer)
     report = Uploader(buffer, settings.private_store(), log).run_pass(utc_now())
