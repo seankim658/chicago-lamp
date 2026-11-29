@@ -13,6 +13,7 @@ from pydantic import ValidationError
 
 from .collector import Collector, Services, steady_feeds
 from .fetch import Fetcher, cta_client, utc_now
+from .gtfs_fetch_age import gtfs_fetch_problem
 from .health import HealthCheck
 from .heartbeat import HeartbeatError, heartbeat_client, send_heartbeat
 from .journal import JournalWriter
@@ -48,7 +49,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         "health",
         help="Check LAMP_BUFFER_DIR for a feed with no successful poll in 10 minutes, "
         "for a file still not uploaded 2 hours after it was due, and for under 10 GB of "
-        "free disk, and report the result to LAMP_HEALTH_PING_URL when it is set. "
+        "free disk, check that LAMP_GTFS_STATE_FILE shows a GTFS fetch in the last 24 "
+        "hours, and report the result to LAMP_HEALTH_PING_URL when it is set. "
         "Exit 1 when a problem is found.",
     )
     commands.add_parser(
@@ -88,7 +90,7 @@ def health() -> int:
         sys.stderr.write(f"lamp-collector: the settings are not valid\n{error}\n")
         return EXIT_BAD_SETTINGS
     configure_logging(settings.api_keys())
-    problems = check_buffer(settings)
+    problems = check_host(settings)
     url = settings.lamp_health_ping_url
     if url is not None and not report(url.get_secret_value(), problems):
         return EXIT_NOT_REPORTED
@@ -112,17 +114,21 @@ def build_uploader(settings: UploaderSettings) -> Uploader:
     return Uploader(buffer, settings.private_store(), UploadLog(buffer))
 
 
-def check_buffer(settings: HealthSettings) -> list[str]:
+def check_host(settings: HealthSettings) -> list[str]:
     """Run the health check now and log what it found."""
+    now = utc_now()
     buffer_dir = settings.lamp_buffer_dir
     check = HealthCheck(LocalStore(buffer_dir), buffer_dir, steady_feeds(settings.api_keys()))
-    problems = check.problems(utc_now())
+    problems = check.problems(now)
+    gtfs = gtfs_fetch_problem(settings.lamp_gtfs_state_file, now)
+    if gtfs is not None:
+        problems.append(gtfs)
     for problem in problems:
         logger.warning("%s", problem)
     if not problems:
         logger.info(
-            "every feed polled successfully in the last 10 minutes, "
-            "and every file due over 2 hours ago is uploaded"
+            "every feed polled successfully in the last 10 minutes, every file due over "
+            "2 hours ago is uploaded, and a GTFS fetch succeeded in the last 24 hours"
         )
     return problems
 

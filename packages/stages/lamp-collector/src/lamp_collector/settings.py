@@ -44,8 +44,12 @@ class CollectorSettings(Settings):
 
 
 class HealthSettings(CollectorSettings):
-    """Settings for the health check, which reports to the ping URL when one is set."""
+    """Settings for the health check, which reports to the ping URL when one is set.
 
+    The GTFS state file is the one the schedule archive's fetch writes.
+    """
+
+    lamp_gtfs_state_file: Path
     lamp_health_ping_url: SecretStr | None = None
 
     @model_validator(mode="after")

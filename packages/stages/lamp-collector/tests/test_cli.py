@@ -37,6 +37,7 @@ def no_settings(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         "CTA_GTFSRT_KEY",
         "LAMP_BUFFER_DIR",
         "LAMP_HEALTH_PING_URL",
+        "LAMP_GTFS_STATE_FILE",
     ):
         monkeypatch.delenv(variable, raising=False)
 
@@ -60,6 +61,7 @@ def empty_buffer(no_settings: None, tmp_path: Path, monkeypatch: pytest.MonkeyPa
     monkeypatch.setenv("CTA_BUS_KEY", BUS_KEY)
     monkeypatch.setenv("CTA_TRAIN_KEY", TRAIN_KEY)
     monkeypatch.setenv("LAMP_BUFFER_DIR", str(buffer))
+    monkeypatch.setenv("LAMP_GTFS_STATE_FILE", str(tmp_path / "gtfs" / "fetch-state.json"))
     return buffer
 
 
@@ -112,6 +114,26 @@ def test_health_on_a_buffer_with_no_polls_names_each_feed(
     text = log.getvalue()
     assert "bus_vehicles: no successful poll in the last 10 minutes" in text
     assert "train_positions: no successful poll in the last 10 minutes" in text
+
+
+def test_health_names_a_gtfs_fetch_that_never_succeeded(
+    empty_buffer: Path, log: io.StringIO
+) -> None:
+    assert main(["health"]) == EXIT_UNHEALTHY
+
+    assert "gtfs: no fetch has succeeded, since" in log.getvalue()
+
+
+def test_health_is_quiet_about_a_recent_gtfs_fetch(
+    empty_buffer: Path, log: io.StringIO, tmp_path: Path
+) -> None:
+    state = tmp_path / "gtfs" / "fetch-state.json"
+    state.parent.mkdir()
+    state.write_text("{}\n")
+
+    main(["health"])
+
+    assert "gtfs:" not in log.getvalue()
 
 
 def test_health_reports_its_problems_to_the_ping_url(

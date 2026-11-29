@@ -18,6 +18,7 @@ def no_cta_variables(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("CTA_GTFSRT_KEY", raising=False)
     monkeypatch.delenv("LAMP_BUFFER_DIR", raising=False)
     monkeypatch.delenv("LAMP_HEALTH_PING_URL", raising=False)
+    monkeypatch.delenv("LAMP_GTFS_STATE_FILE", raising=False)
 
 
 def env_file(tmp_path: Path, text: str) -> Path:
@@ -127,12 +128,28 @@ def test_the_collector_refuses_to_start_without_a_buffer_folder(
 PING_URL = "https://hc-ping.example/4f1c0de0-secret-check-id"
 
 
-def health_env(tmp_path: Path, ping_line: str) -> Path:
+GTFS_STATE_FILE = "/var/lib/lamp/gtfs/fetch-state.json"
+
+
+def health_env(tmp_path: Path, ping_line: str, gtfs_line: str | None = None) -> Path:
+    if gtfs_line is None:
+        gtfs_line = f"LAMP_GTFS_STATE_FILE={GTFS_STATE_FILE}"
     return env_file(
         tmp_path,
         f"CTA_BUS_KEY={BUS_KEY}\nCTA_TRAIN_KEY={TRAIN_KEY}\nLAMP_BUFFER_DIR=/var/lib/lamp\n"
-        f"{ping_line}\n",
+        f"{gtfs_line}\n{ping_line}\n",
     )
+
+
+def test_the_health_check_reads_the_gtfs_state_file(tmp_path: Path) -> None:
+    settings = HealthSettings(_env_file=health_env(tmp_path, "LAMP_HEALTH_PING_URL="))
+
+    assert settings.lamp_gtfs_state_file == Path(GTFS_STATE_FILE)
+
+
+def test_the_health_check_needs_the_gtfs_state_file(tmp_path: Path) -> None:
+    with pytest.raises(ValidationError, match="lamp_gtfs_state_file"):
+        HealthSettings(_env_file=health_env(tmp_path, "LAMP_HEALTH_PING_URL=", gtfs_line=""))
 
 
 def test_the_health_check_reads_its_ping_url(tmp_path: Path) -> None:
