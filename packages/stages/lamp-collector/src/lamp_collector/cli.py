@@ -8,7 +8,7 @@ from collections.abc import Callable, Sequence
 from types import FrameType
 
 import httpx
-from lamp_storage import LocalStore, S3Store, s3_client
+from lamp_storage import LocalStore
 from pydantic import ValidationError
 
 from .collector import Collector, Services, steady_feeds
@@ -109,11 +109,7 @@ def upload() -> int:
 
 def build_uploader(settings: UploaderSettings) -> Uploader:
     buffer = LocalStore(settings.lamp_buffer_dir)
-    client = s3_client(
-        settings.lamp_s3_endpoint_url, settings.credentials(), settings.aws_default_region
-    )
-    archive = S3Store(client, settings.lamp_private_bucket)
-    return Uploader(buffer, archive, UploadLog(buffer))
+    return Uploader(buffer, settings.private_store(), UploadLog(buffer))
 
 
 def check_buffer(settings: HealthSettings) -> list[str]:
