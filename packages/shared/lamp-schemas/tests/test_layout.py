@@ -2,7 +2,16 @@ import re
 from datetime import UTC, date, datetime, timedelta, timezone
 
 import pytest
-from lamp_schemas import CallId, Feed, InvalidCallError, collection_date, journal_key, raw_key
+from lamp_schemas import (
+    CallId,
+    Feed,
+    InvalidCallError,
+    collection_date,
+    coverage_key,
+    journal_folder,
+    journal_key,
+    raw_key,
+)
 
 # 10:30 pm on 24 November in Chicago.
 POLL = datetime(2026, 11, 25, 4, 30, 0, tzinfo=UTC)
@@ -72,3 +81,14 @@ def test_a_call_no_file_name_can_hold_is_refused(
 )
 def test_the_file_is_the_polls_utc_hour_in_its_chicago_date(poll_time: datetime, key: str) -> None:
     assert journal_key(poll_time) == key
+
+
+def test_a_dates_journal_files_share_one_folder() -> None:
+    folder = journal_folder(date(2026, 11, 24))
+
+    assert folder == "coverage/journal/2026-11-24/"
+    assert journal_key(POLL).startswith(folder)
+
+
+def test_a_dates_compacted_coverage_sits_beside_its_journal_folder() -> None:
+    assert coverage_key(date(2026, 11, 24)) == "coverage/2026-11-24.parquet"

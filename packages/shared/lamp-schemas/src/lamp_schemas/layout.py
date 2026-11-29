@@ -14,6 +14,7 @@ CHICAGO = ZoneInfo("America/Chicago")
 
 RAW_PREFIX = "raw/"
 JOURNAL_PREFIX = "coverage/journal/"
+COVERAGE_PREFIX = "coverage/"
 
 # Times in file names, always UTC.
 RAW_TIME_FORMAT = "%Y%m%dT%H%M%SZ"
@@ -73,6 +74,16 @@ def journal_key(poll_time_utc: datetime) -> str:
     """
     folder = f"{JOURNAL_PREFIX}{collection_date(poll_time_utc).isoformat()}"
     return f"{folder}/{poll_time_utc.strftime(JOURNAL_NAME_FORMAT)}"
+
+
+def journal_folder(day: date) -> str:
+    """The folder holding every journal file of one collection date."""
+    return f"{JOURNAL_PREFIX}{day.isoformat()}/"
+
+
+def coverage_key(day: date) -> str:
+    """The compacted coverage journal of one collection date."""
+    return f"{COVERAGE_PREFIX}{day.isoformat()}.parquet"
 
 
 def _check_poll_time(poll_time: datetime) -> None:

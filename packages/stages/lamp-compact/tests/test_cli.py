@@ -1,0 +1,124 @@
+from collections.abc import Callable, Iterator
+from datetime import UTC, datetime
+from pathlib import Path
+
+import boto3
+import pytest
+from lamp_compact import cli
+from lamp_compact.cli import EXIT_BAD_INPUT, EXIT_FAILED, main
+from moto import mock_aws
+
+Row = dict[str, object]
+
+BUCKET = "chicago-lamp-private"
+STORAGE_KEY = "compact-secret-access-key-0123456789"
+# 9 pm on 28 November in Chicago.
+NOW = datetime(2026, 11, 29, 3, 0, tzinfo=UTC)
+
+
+@pytest.fixture
+def bucket(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    """A moto bucket and the settings for it, run from a folder with no .env."""
+    monkeypatch.chdir(tmp_path)
+    work = tmp_path / "work"
+    work.mkdir()
+    monkeypatch.setenv("LAMP_PRIVATE_BUCKET", BUCKET)
+    monkeypatch.setenv("AWS_SECRET_ACCESS_KEY", STORAGE_KEY)
+    monkeypatch.setenv("LAMP_COMPACT_WORK_DIR", str(work))
+    monkeypatch.delenv("LAMP_S3_ENDPOINT_URL", raising=False)
+    monkeypatch.setattr(cli, "utc_now", lambda: NOW)
+    with mock_aws():
+        boto3.client("s3").create_bucket(Bucket=BUCKET)
+        yield
+
+
+def put(key: str, data: bytes) -> None:
+    boto3.client("s3").put_object(Bucket=BUCKET, Key=key, Body=data)
+
+
+def bucket_keys() -> list[str]:
+    listing = boto3.client("s3").list_objects_v2(Bucket=BUCKET)
+    return sorted(item["Key"] for item in listing.get("Contents", []))
+
+
+def journal(day: str, rows: bytes) -> None:
+    put(f"coverage/journal/{day}/{day.replace('-', '')}T12Z.jsonl", rows)
+
+
+@pytest.mark.usefixtures("bucket")
+def test_run_with_a_date_writes_its_coverage_file(
+    make_row: Callable[..., Row],
+    make_journal: Callable[..., bytes],
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    journal("2026-11-27", make_journal(make_row()))
+
+    assert main(["run", "--date", "2026-11-27"]) == 0
+
+    assert "coverage/2026-11-27.parquet" in bucket_keys()
+    assert "compacted 2026-11-27: 1 journal rows" in capsys.readouterr().err
+
+
+@pytest.mark.usefixtures("bucket")
+def test_run_with_no_date_compacts_the_three_most_recent_finished_dates(
+    make_row: Callable[..., Row],
+    make_journal: Callable[..., bytes],
+) -> None:
+    for day in ("2026-11-25", "2026-11-26", "2026-11-27", "2026-11-28"):
+        journal(day, make_journal(make_row()))
+
+    assert main(["run"]) == 0
+
+    assert [key for key in bucket_keys() if key.endswith(".parquet")] == [
+        "coverage/2026-11-25.parquet",
+        "coverage/2026-11-26.parquet",
+        "coverage/2026-11-27.parquet",
+    ]
+
+
+@pytest.mark.usefixtures("bucket")
+def test_a_failed_date_does_not_stop_the_others_and_exits_1(
+    make_row: Callable[..., Row],
+    make_journal: Callable[..., bytes],
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    journal("2026-11-27", make_journal(make_row()))
+
+    assert main(["run", "--date", "2026-11-26", "--date", "2026-11-27"]) == EXIT_FAILED
+
+    assert "coverage/2026-11-27.parquet" in bucket_keys()
+    assert "could not compact 2026-11-26" in capsys.readouterr().err
+
+
+@pytest.mark.usefixtures("bucket")
+def test_a_date_that_has_not_ended_is_refused(capsys: pytest.CaptureFixture[str]) -> None:
+    assert main(["run", "--date", "2026-11-28"]) == EXIT_BAD_INPUT
+
+    assert "2026-11-28 has not ended in Chicago yet" in capsys.readouterr().err
+    assert bucket_keys() == []
+
+
+def test_missing_settings_exit_2_without_showing_values(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("AWS_SECRET_ACCESS_KEY", STORAGE_KEY)
+    monkeypatch.delenv("LAMP_PRIVATE_BUCKET", raising=False)
+    monkeypatch.setattr(cli, "utc_now", lambda: NOW)
+
+    assert main(["run"]) == EXIT_BAD_INPUT
+
+    error = capsys.readouterr().err
+    assert "the settings are not valid" in error
+    assert STORAGE_KEY not in error
+
+
+@pytest.mark.usefixtures("bucket")
+def test_the_storage_key_never_reaches_the_log(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    journal("2026-11-27", b"%s\n" % STORAGE_KEY.encode())
+
+    assert main(["run", "--date", "2026-11-27"]) == EXIT_FAILED
+
+    assert STORAGE_KEY not in capsys.readouterr().err

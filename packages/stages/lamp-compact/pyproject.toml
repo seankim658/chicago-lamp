@@ -1,0 +1,22 @@
+[project]
+name = "lamp-compact"
+version = "0.0.0"
+description = "Compaction that turns each collection date of raw responses and coverage rows into Parquet"
+requires-python = ">=3.12"
+dependencies = [
+    "duckdb>=2.0.1",
+    "lamp-schemas",
+    "lamp-storage",
+    "pydantic>=2.14.4",
+]
+
+[project.scripts]
+lamp-compact = "lamp_compact.cli:main"
+
+[tool.uv.sources]
+lamp-schemas = { workspace = true }
+lamp-storage = { workspace = true }
+
+[build-system]
+requires = ["uv_build>=0.13,<0.14"]
+build-backend = "uv_build"

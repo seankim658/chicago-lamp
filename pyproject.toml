@@ -49,6 +49,12 @@ license = "Apache-2.0 AND BSD-3-Clause"
 reason = "Metadata says Dual License. Its LICENSE puts all code under BSD-3-Clause and code since 2017-12-01 under Apache-2.0 too."
 
 [[tool.chicago-lamp.licenses.reviewed]]
+package = "duckdb"
+version = "2.0.1"
+license = "MIT"
+reason = "Metadata names no SPDX expression. Its classifier is MIT, and the LICENSE it ships is the MIT License, copyright Stichting DuckDB Foundation."
+
+[[tool.chicago-lamp.licenses.reviewed]]
 package = "gtfs-realtime-bindings"
 version = "3.0.0"
 license = "Apache-2.0"

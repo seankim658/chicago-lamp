@@ -5,6 +5,7 @@ from .journal import JOURNAL_COLUMNS, Column, ColumnType, Status
 from .layout import (
     ATTEMPTS,
     CHICAGO,
+    COVERAGE_PREFIX,
     JOURNAL_NAME_FORMAT,
     JOURNAL_PREFIX,
     MAX_CALLS_PER_POLL,
@@ -13,6 +14,8 @@ from .layout import (
     CallId,
     InvalidCallError,
     collection_date,
+    coverage_key,
+    journal_folder,
     journal_key,
     raw_key,
 )
@@ -20,6 +23,7 @@ from .layout import (
 __all__ = [
     "ATTEMPTS",
     "CHICAGO",
+    "COVERAGE_PREFIX",
     "JOURNAL_COLUMNS",
     "JOURNAL_NAME_FORMAT",
     "JOURNAL_PREFIX",
@@ -33,6 +37,8 @@ __all__ = [
     "InvalidCallError",
     "Status",
     "collection_date",
+    "coverage_key",
+    "journal_folder",
     "journal_key",
     "raw_key",
 ]
