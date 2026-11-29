@@ -4,8 +4,8 @@ from pathlib import Path
 
 import duckdb
 import pytest
-from lamp_compact.coverage import CoverageCompactor
-from lamp_compact.journal import InvalidJournalError
+from lamp_compact.coverage import CoverageOutput
+from lamp_compact.day import DayCompactor
 from lamp_schemas import JOURNAL_COLUMNS
 from lamp_storage import LocalStore
 
@@ -22,10 +22,10 @@ def store(tmp_path: Path) -> LocalStore:
 
 
 @pytest.fixture
-def compactor(store: LocalStore, tmp_path: Path) -> CoverageCompactor:
+def compactor(store: LocalStore, tmp_path: Path) -> DayCompactor:
     work = tmp_path / "work"
     work.mkdir()
-    return CoverageCompactor(store, work)
+    return DayCompactor(store, work, [CoverageOutput(store)])
 
 
 def read_coverage(store: LocalStore, tmp_path: Path) -> duckdb.DuckDBPyRelation:
@@ -36,14 +36,14 @@ def read_coverage(store: LocalStore, tmp_path: Path) -> duckdb.DuckDBPyRelation:
 
 def test_the_coverage_file_holds_the_journal_columns_with_their_types(
     store: LocalStore,
-    compactor: CoverageCompactor,
+    compactor: DayCompactor,
     tmp_path: Path,
     make_row: Callable[..., Row],
     make_journal: Callable[..., bytes],
 ) -> None:
     store.put(JOURNAL_KEY, make_journal(make_row()))
 
-    assert compactor.compact(DAY) == 1
+    assert compactor.compact(DAY)
 
     coverage = read_coverage(store, tmp_path)
     assert coverage.columns == [column.name for column in JOURNAL_COLUMNS]
@@ -55,7 +55,7 @@ def test_the_coverage_file_holds_the_journal_columns_with_their_types(
 
 def test_timestamps_keep_their_instant_and_missing_values_stay_null(
     store: LocalStore,
-    compactor: CoverageCompactor,
+    compactor: DayCompactor,
     tmp_path: Path,
     make_row: Callable[..., Row],
     make_journal: Callable[..., bytes],
@@ -77,7 +77,7 @@ def test_timestamps_keep_their_instant_and_missing_values_stay_null(
 
 def test_rows_are_sorted_by_poll_whatever_order_they_were_written_in(
     store: LocalStore,
-    compactor: CoverageCompactor,
+    compactor: DayCompactor,
     tmp_path: Path,
     make_row: Callable[..., Row],
     make_journal: Callable[..., bytes],
@@ -106,7 +106,7 @@ def test_rows_are_sorted_by_poll_whatever_order_they_were_written_in(
 
 def test_compacting_a_date_again_writes_the_same_file(
     store: LocalStore,
-    compactor: CoverageCompactor,
+    compactor: DayCompactor,
     make_row: Callable[..., Row],
     make_journal: Callable[..., bytes],
 ) -> None:
@@ -119,23 +119,22 @@ def test_compacting_a_date_again_writes_the_same_file(
     assert store.get(COVERAGE_KEY) == first
 
 
-def test_a_journal_that_doesnt_parse_as_its_types_writes_nothing(
+def test_a_journal_that_doesnt_parse_as_its_types_fails_and_writes_nothing(
     store: LocalStore,
-    compactor: CoverageCompactor,
+    compactor: DayCompactor,
     make_row: Callable[..., Row],
     make_journal: Callable[..., bytes],
 ) -> None:
     store.put(JOURNAL_KEY, make_journal(make_row(call_index="first")))
 
-    with pytest.raises(duckdb.Error):
-        compactor.compact(DAY)
+    assert not compactor.compact(DAY)
 
     assert not store.exists(COVERAGE_KEY)
 
 
-def test_an_invalid_journal_leaves_the_earlier_coverage_file_alone(
+def test_an_invalid_journal_fails_and_leaves_the_earlier_coverage_file_alone(
     store: LocalStore,
-    compactor: CoverageCompactor,
+    compactor: DayCompactor,
     make_row: Callable[..., Row],
     make_journal: Callable[..., bytes],
 ) -> None:
@@ -144,15 +143,14 @@ def test_an_invalid_journal_leaves_the_earlier_coverage_file_alone(
     earlier = store.get(COVERAGE_KEY)
     store.put(JOURNAL_KEY, make_journal(make_row()) + b"{")
 
-    with pytest.raises(InvalidJournalError):
-        compactor.compact(DAY)
+    assert not compactor.compact(DAY)
 
     assert store.get(COVERAGE_KEY) == earlier
 
 
 def test_no_temporary_files_are_left_behind(
     store: LocalStore,
-    compactor: CoverageCompactor,
+    compactor: DayCompactor,
     tmp_path: Path,
     make_row: Callable[..., Row],
     make_journal: Callable[..., bytes],

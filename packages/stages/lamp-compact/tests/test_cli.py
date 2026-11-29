@@ -56,7 +56,9 @@ def test_run_with_a_date_writes_its_coverage_file(
     assert main(["run", "--date", "2026-11-27"]) == 0
 
     assert "coverage/2026-11-27.parquet" in bucket_keys()
-    assert "compacted 2026-11-27: 1 journal rows" in capsys.readouterr().err
+    assert (
+        "compacted 2026-11-27: 1 rows into coverage/2026-11-27.parquet" in capsys.readouterr().err
+    )
 
 
 @pytest.mark.usefixtures("bucket")
