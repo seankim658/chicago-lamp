@@ -27,8 +27,8 @@ IOSchedulingClass=idle
 # so far. A pass cut off here loses nothing, since the next one carries on.
 TimeoutStartSec=3h
 
-# The uploader reads the buffer, writes its upload log there, and makes
-# outgoing HTTPS calls.
+# The uploader reads the buffer, writes its upload log there, deletes old
+# copies from it, and makes outgoing HTTPS calls.
 ReadWritePaths=/var/lib/chicago-lamp/buffer
 NoNewPrivileges=yes
 ProtectSystem=strict

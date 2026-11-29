@@ -108,7 +108,7 @@ df -h /
 sudo sh -c 'cat /var/lib/chicago-lamp/buffer/coverage/journal/*/*.jsonl' | grep -vc '"status":"ok"'
 ```
 
-These show the buffer's size, the free disk space, and how many call attempts were not ok. Files stay in the buffer after they are uploaded in step 11, so it grows every day. The health check in step 10 sends an alert when less than 10 GB is left.
+These show the buffer's size, the free disk space, and how many call attempts were not ok. Once step 11 is done, files leave the buffer about 7 days after their poll, except bus route lists and patterns, which stay for good. So the buffer grows for the first week and then stays about the same size. The health check in step 10 sends an alert when less than 10 GB is left.
 
 ## 10. Turn on alerts
 
@@ -152,7 +152,7 @@ Every 2 minutes, a health check reads the buffer and reports to [Healthchecks.io
 
 ## 11. Upload to object storage
 
-Every 5 minutes, the uploader copies new files from the buffer to the private bucket. It uploads each raw response as soon as it sees it, and each hour's journal file 5 minutes after the hour ends. It never replaces an object that is already there, and it keeps every file in the buffer.
+Every 5 minutes, the uploader copies new files from the buffer to the private bucket. It uploads each raw response as soon as it sees it, and each hour's journal file 5 minutes after the hour ends. It never replaces an object that is already there. It deletes a buffered copy once its upload is logged, the copy still matches what was uploaded, and the time in its file name is more than 7 days old. It never deletes bus route lists or patterns, which the collector reads when it starts.
 
 These steps use Cloudflare R2. Any S3-compatible service works the same way.
 
@@ -205,7 +205,19 @@ These steps use Cloudflare R2. Any S3-compatible service works the same way.
    systemctl list-timers chicago-lamp-uploader.timer --no-pager
    ```
 
-   The last line reads `uploaded N, already there 0, waiting W, failed 0`. `W` is the current hour's journal file, and sometimes the last hour's, which wait until 5 minutes after their hour.
+   One line reads `uploaded N, already there 0, waiting W, failed 0`. `W` is the current hour's journal file, and sometimes the last hour's, which wait until 5 minutes after their hour. Once files are over 7 days old, lines after it read `deleted N buffered copies in …/`, one per folder.
+
+7. Before the uploader first deletes anything, see what it would delete. Do this again whenever you want to check it. Stop the timer first, so two runs never share the buffer, then make one run that deletes nothing, and start the timer again.
+
+   ```bash
+   sudo systemctl stop chicago-lamp-uploader.timer chicago-lamp-uploader
+   sudo systemd-run --quiet --wait --pipe --uid=chicago-lamp --gid=chicago-lamp \
+       --working-directory=/var/lib/chicago-lamp -p EnvironmentFile=/etc/chicago-lamp/uploader.env \
+       /opt/chicago-lamp/.venv/bin/lamp-collector upload --no-delete
+   sudo systemctl start chicago-lamp-uploader.timer
+   ```
+
+   Each `would delete N buffered copies in …/` line names one folder. Every folder named must be a date more than 7 days ago, and none may be under `raw/bus_routes/` or `raw/bus_patterns/`. Until a file is over 7 days old the run prints no such line. If a line is wrong, leave the timer stopped and don't let it delete. Within 2 hours the health check alerts that uploads have stopped, which is expected while you sort it out.
 
 ## 12. Archive the GTFS schedule
 
@@ -299,4 +311,4 @@ A restart misses a poll or two of each feed, so update only when there is someth
 - **An alert says the check is down, with no failure message.** The reports stopped. Check that the server is up, then run `systemctl status chicago-lamp-health.timer` and `sudo journalctl -u chicago-lamp-health -n 20 --no-pager`. Exit status 3 means the report could not reach Healthchecks.io, and exit status 2 means a setting is wrong, often the ping URL, which must start with `https://`.
 - **An alert says files have waited over 2 hours to upload.** The uploader has stopped or keeps failing. Run `systemctl list-timers chicago-lamp-uploader.timer --no-pager` to check its timer is on, then read the uploader's log as in the next item. The alert names the oldest file waiting. Once the uploader catches up, the next check clears it.
 - **An alert says no GTFS fetch has succeeded.** The fetch has failed for 24 hours, or its timer is off. Run `systemctl list-timers chicago-lamp-gtfs.timer --no-pager` to check the timer, then `sudo journalctl -u chicago-lamp-gtfs -n 20 --no-pager` to see why. `answered HTTP` means CTA's server refused, and `not a zip` or `lacks` means CTA sent something other than a GTFS zip, so nothing was stored. Exit status 2 means a setting in `/etc/chicago-lamp/gtfs.env` is wrong. Once a fetch succeeds, the next check clears it. CTA keeps only its current zip online, so fix this within days.
-- **The uploader failed.** `systemctl status chicago-lamp-uploader` shows the last run, and `sudo journalctl -u chicago-lamp-uploader -n 20 --no-pager` says why. Files that failed stay in the buffer, and the next run tries them again. Exit status 2 means a setting in `/etc/chicago-lamp/uploader.env` is wrong. `stopped after 3 failed uploads in a row` means the bucket can't be reached, often because the server's IP address changed and the token no longer allows it. `a different object already exists` means the bucket holds another file under the same name. The uploader never replaces it, so compare the two before deciding what to do.
+- **The uploader failed.** `systemctl status chicago-lamp-uploader` shows the last run, and `sudo journalctl -u chicago-lamp-uploader -n 20 --no-pager` says why. Files that failed stay in the buffer, and the next run tries them again. Exit status 2 means a setting in `/etc/chicago-lamp/uploader.env` is wrong. `stopped after 3 failed uploads in a row` means the bucket can't be reached, often because the server's IP address changed and the token no longer allows it. `a different object already exists` means the bucket holds another file under the same name. The uploader never replaces it, so compare the two before deciding what to do. `no longer matches its logged upload` means a buffered copy changed after it was uploaded. The uploader keeps that copy and fails every run until it's dealt with. The bucket holds the copy that was uploaded, so compare the two, and once you're sure the bucket's copy is right, delete the buffered one by hand with `sudo rm`.
