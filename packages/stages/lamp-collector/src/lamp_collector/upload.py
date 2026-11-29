@@ -3,7 +3,7 @@
 A file is uploaded once it is due, and a journal file also waits until it ends
 in a whole row. Every upload is create-only, so an identical object already
 there counts as uploaded, and a different one is reported and never replaced.
-Buffered files are never removed.
+A pass never removes a buffered file.
 
 Uploads go out a batch at a time, since each one mostly waits on the network.
 Every upload is logged from one thread, in the order the files were listed.

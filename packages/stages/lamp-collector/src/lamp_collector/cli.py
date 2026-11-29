@@ -11,6 +11,7 @@ import httpx
 from lamp_storage import LocalStore
 from pydantic import ValidationError
 
+from .buffer_cleanup import BufferCleaner
 from .collector import Collector, Services, steady_feeds
 from .fetch import Fetcher, cta_client, utc_now
 from .gtfs_fetch_age import gtfs_fetch_problem
@@ -53,16 +54,24 @@ def main(argv: Sequence[str] | None = None) -> int:
         "hours, and report the result to LAMP_HEALTH_PING_URL when it is set. "
         "Exit 1 when a problem is found.",
     )
-    commands.add_parser(
+    upload_command = commands.add_parser(
         "upload",
         help="Copy every file in LAMP_BUFFER_DIR that is due and not yet uploaded to "
-        "LAMP_PRIVATE_BUCKET, once. Buffered files are kept. Exit 1 when an upload failed.",
+        "LAMP_PRIVATE_BUCKET, once, then delete each buffered copy whose upload is "
+        "logged and still matches and whose file name is over 7 days old, keeping bus "
+        "route lists and patterns. Exit 1 when an upload failed or a copy was kept "
+        "because of a problem.",
+    )
+    upload_command.add_argument(
+        "--no-delete",
+        action="store_true",
+        help="Log how many buffered copies would be deleted in each folder, and delete none.",
     )
     arguments = parser.parse_args(argv)
     if arguments.command == "health":
         return health()
     if arguments.command == "upload":
-        return upload()
+        return upload(delete=not arguments.no_delete)
     return run()
 
 
@@ -97,21 +106,22 @@ def health() -> int:
     return EXIT_UNHEALTHY if problems else 0
 
 
-def upload() -> int:
-    """Make one upload pass, reading settings from the environment and .env."""
+def upload(*, delete: bool) -> int:
+    """Make one upload pass, then clean the buffer, reading settings from the environment and .env.
+
+    Cleaning runs even after a failed pass, since it never needs object storage.
+    """
     try:
         settings = UploaderSettings()
     except ValidationError as error:
         sys.stderr.write(f"lamp-collector: the settings are not valid\n{error}\n")
         return EXIT_BAD_SETTINGS
     configure_upload_logging(settings.secrets())
-    report = build_uploader(settings).run_pass(utc_now())
-    return 0 if report.ok else EXIT_UPLOAD_FAILED
-
-
-def build_uploader(settings: UploaderSettings) -> Uploader:
     buffer = LocalStore(settings.lamp_buffer_dir)
-    return Uploader(buffer, settings.private_store(), UploadLog(buffer))
+    log = UploadLog(buffer)
+    report = Uploader(buffer, settings.private_store(), log).run_pass(utc_now())
+    cleanup = BufferCleaner(buffer, log, delete=delete).run(utc_now())
+    return 0 if report.ok and cleanup.ok else EXIT_UPLOAD_FAILED
 
 
 def check_host(settings: HealthSettings) -> list[str]:

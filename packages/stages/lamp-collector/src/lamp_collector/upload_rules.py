@@ -29,10 +29,16 @@ def is_due(key: str, now: datetime) -> bool:
 
 
 def due_time(key: str) -> datetime:
+    if key.startswith(JOURNAL_PREFIX):
+        return name_time(key) + timedelta(hours=1) + JOURNAL_DELAY
+    return name_time(key)
+
+
+def name_time(key: str) -> datetime:
+    """The poll time a raw file is named for, or the start of a journal file's hour."""
     name = key.rsplit("/", 1)[-1]
     if key.startswith(JOURNAL_PREFIX):
-        hour = _parse_time(key, name, _JOURNAL_NAME, "a UTC hour")
-        return hour + timedelta(hours=1) + JOURNAL_DELAY
+        return _parse_time(key, name, _JOURNAL_NAME, "a UTC hour")
     return _parse_time(key, name.split("-", 1)[0], _RAW_POLL_TIME, "a UTC poll time")
 
 

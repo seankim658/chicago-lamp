@@ -192,6 +192,8 @@ UPLOADER_VARIABLES = (
 UPLOAD_BUCKET = "lamp-test"
 STORAGE_KEY = "uploader-secret-access-key-0123456789"
 UPLOAD_RAW_KEY = "raw/bus_vehicles/2026-11-27/20261127T150000Z-00-1.json.gz"
+# Named for a poll years ago, so its copy can be deleted as soon as it is uploaded.
+OLD_RAW_KEY = "raw/bus_vehicles/2020-01-01/20200101T150000Z-00-1.json.gz"
 
 
 @pytest.fixture
@@ -237,6 +239,28 @@ def test_upload_copies_the_buffer_to_the_bucket(upload_bucket: Path) -> None:
 
     stored = boto3.client("s3").get_object(Bucket=UPLOAD_BUCKET, Key=UPLOAD_RAW_KEY)
     assert stored["Body"].read() == b"raw body"
+
+
+@pytest.mark.usefixtures("upload_log")
+def test_upload_deletes_a_copy_over_a_week_old_once_it_is_uploaded(upload_bucket: Path) -> None:
+    LocalStore(upload_bucket).put(OLD_RAW_KEY, b"raw body")
+
+    assert main(["upload"]) == 0
+
+    stored = boto3.client("s3").get_object(Bucket=UPLOAD_BUCKET, Key=OLD_RAW_KEY)
+    assert stored["Body"].read() == b"raw body"
+    assert not LocalStore(upload_bucket).exists(OLD_RAW_KEY)
+
+
+def test_upload_with_no_delete_keeps_every_copy_and_says_what_it_would_delete(
+    upload_bucket: Path, upload_log: io.StringIO
+) -> None:
+    LocalStore(upload_bucket).put(OLD_RAW_KEY, b"raw body")
+
+    assert main(["upload", "--no-delete"]) == 0
+
+    assert LocalStore(upload_bucket).exists(OLD_RAW_KEY)
+    assert "would delete 1 buffered copy in raw/bus_vehicles/2020-01-01/" in upload_log.getvalue()
 
 
 def test_upload_that_fails_exits_1_and_keeps_the_secret_out_of_the_log(
