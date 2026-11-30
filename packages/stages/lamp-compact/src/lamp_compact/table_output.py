@@ -1,10 +1,10 @@
-"""A feed's compacted file for a collection date, with each ping once, as its first poll saw it.
+"""A feed's compacted file for a collection date, with each repeated row kept once, as first seen.
 
 Every good response the journal names is read into rows, one response at a
 time, so memory stays flat however many responses a date holds. DuckDB then
-keeps the first row of each ping and writes them in poll order, so the same
-raw files always give the same file and a rerun replaces it with an identical
-one.
+drops the rows its feed's repeat rule calls repeats and writes the rest in poll
+order, so the same raw files always give the same file and a rerun replaces it
+with an identical one.
 """
 
 import json
@@ -12,27 +12,27 @@ from collections.abc import Iterable
 from pathlib import Path
 from typing import IO
 
-from lamp_schemas import Column, ColumnType, PingTable, compacted_key
+from lamp_schemas import Column, ColumnType, CompactedTable, compacted_key
 from lamp_storage import Store
 
 from .day import GatheredDay, RawResponse, Written
 from .duck import identifier, parquet_rows, read_ndjson, write_parquet
 from .fetch import fetch_bodies
-from .instants import PingIdentity, ping_instant
-from .pings import InvalidPingError, Row, read_pings
+from .repeats import RepeatRule, stamped_instant
+from .rows import InvalidRowError, Row, read_rows
 
 # Columns only compaction uses, to order rows and find repeats. They never reach the file.
 _RESPONSE = Column("_response", ColumnType.INTEGER)
-_PING = Column("_ping", ColumnType.INTEGER)
+_ROW = Column("_row", ColumnType.INTEGER)
 _INSTANT = Column("_instant", ColumnType.TIMESTAMP)
-_WORK_COLUMNS = (_RESPONSE, _PING, _INSTANT)
+_WORK_COLUMNS = (_RESPONSE, _ROW, _INSTANT)
 
 
-class PingOutput:
-    def __init__(self, store: Store, table: PingTable, identity: PingIdentity) -> None:
+class TableOutput:
+    def __init__(self, store: Store, table: CompactedTable, repeats: RepeatRule) -> None:
         self._store = store
         self._table = table
-        self._identity = identity
+        self._repeats = repeats
 
     @property
     def name(self) -> str:
@@ -57,28 +57,38 @@ class PingOutput:
 
     def _response_rows(self, response: RawResponse, body: bytes, number: int) -> Iterable[Row]:
         try:
-            pings = read_pings(self._table.feed, body)
-            for ping_number, ping in enumerate(pings):
-                instant = ping_instant(self._identity, ping, response.poll_time_utc)
+            for row_number, row in enumerate(read_rows(self._table.feed, body)):
                 yield {
                     "poll_time_utc": response.poll_time_utc.isoformat(),
                     "raw_path": response.raw_path,
-                    **ping,
+                    **row,
                     _RESPONSE.name: number,
-                    _PING.name: ping_number,
-                    _INSTANT.name: instant.isoformat(),
+                    _ROW.name: row_number,
+                    _INSTANT.name: self._instant(row, response),
                 }
-        except InvalidPingError as error:
-            raise InvalidPingError(f"raw file {response.raw_path}: {error}") from None
+        except InvalidRowError as error:
+            raise InvalidRowError(f"raw file {response.raw_path}: {error}") from None
+
+    def _instant(self, row: Row, response: RawResponse) -> str | None:
+        stamp = self._repeats.stamp
+        if stamp is None:
+            return None
+        return stamped_instant(stamp, row, response.poll_time_utc).isoformat()
 
     def _query(self, rows: Path) -> str:
         names = ", ".join(identifier(column.name) for column in self._table.columns)
         source = read_ndjson(rows, (*self._table.columns, *_WORK_COLUMNS))
-        ping = ", ".join(identifier(name) for name in (*self._identity.fields, _INSTANT.name))
-        order = f"{identifier(_RESPONSE.name)}, {identifier(_PING.name)}"
+        order = f"{identifier(_RESPONSE.name)}, {identifier(_ROW.name)}"
         # Every name is a constant and the path is a quoted literal, so nothing is injected.
         return (
             f"SELECT {names} FROM {source} "  # noqa: S608
-            f"QUALIFY row_number() OVER (PARTITION BY {ping} ORDER BY {order}) = 1 "
-            f"ORDER BY {order}"
+            f"QUALIFY {self._first_seen(order)} ORDER BY {order}"
         )
+
+    def _first_seen(self, order: str) -> str:
+        """A condition true only for the rows the repeat rule keeps."""
+        key_fields = self._repeats.fields
+        if self._repeats.stamp is not None:
+            key_fields = (*key_fields, _INSTANT.name)
+        key = ", ".join(identifier(name) for name in key_fields)
+        return f"row_number() OVER (PARTITION BY {key} ORDER BY {order}) = 1"

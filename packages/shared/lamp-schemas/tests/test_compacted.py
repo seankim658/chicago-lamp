@@ -6,22 +6,22 @@ from lamp_schemas import (
     RAW_PATH,
     TRAIN_POSITION_TABLE,
     ColumnType,
+    CompactedTable,
     Feed,
-    PingTable,
 )
 
 TABLES = [BUS_VEHICLE_TABLE, TRAIN_POSITION_TABLE]
 
 
 @pytest.mark.parametrize("table", TABLES, ids=lambda table: table.feed.value)
-def test_every_column_name_is_used_once(table: PingTable) -> None:
+def test_every_column_name_is_used_once(table: CompactedTable) -> None:
     names = [column.name for column in table.columns]
 
     assert len(names) == len(set(names))
 
 
 @pytest.mark.parametrize("table", TABLES, ids=lambda table: table.feed.value)
-def test_rows_start_with_their_source_and_end_with_extra_fields(table: PingTable) -> None:
+def test_rows_start_with_their_source_and_end_with_extra_fields(table: CompactedTable) -> None:
     assert table.columns[:2] == (POLL_TIME, RAW_PATH)
     assert table.columns[-1] == EXTRA_FIELDS
 

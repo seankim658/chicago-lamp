@@ -1,14 +1,14 @@
 from datetime import UTC, datetime
 
 import pytest
-from lamp_compact.instants import BUS_IDENTITY, TRAIN_IDENTITY, ping_instant
-from lamp_compact.pings import InvalidPingError
+from lamp_compact.repeats import BUS_VEHICLE_STAMP, TRAIN_POSITION_STAMP, stamped_instant
+from lamp_compact.rows import InvalidRowError
 
 
 def test_a_time_is_read_in_chicago() -> None:
     poll = datetime(2026, 11, 28, 5, 59, 55, tzinfo=UTC)
 
-    instant = ping_instant(BUS_IDENTITY, {"tmstmp": "20261127 23:59:51"}, poll)
+    instant = stamped_instant(BUS_VEHICLE_STAMP, {"tmstmp": "20261127 23:59:51"}, poll)
 
     assert instant == datetime(2026, 11, 28, 5, 59, 51, tzinfo=UTC)
 
@@ -32,7 +32,7 @@ def test_a_time_in_the_repeated_hour_is_the_instant_nearest_its_poll(
 ) -> None:
     ping = {"prdt": "2027-11-07T01:30:15"}
 
-    assert ping_instant(TRAIN_IDENTITY, ping, poll) == expected
+    assert stamped_instant(TRAIN_POSITION_STAMP, ping, poll) == expected
 
 
 @pytest.mark.parametrize(
@@ -45,7 +45,7 @@ def test_a_time_in_the_repeated_hour_is_the_instant_nearest_its_poll(
 def test_a_missing_or_unreadable_time_stops_the_response(value: object, message: str) -> None:
     poll = datetime(2026, 11, 28, 6, tzinfo=UTC)
 
-    with pytest.raises(InvalidPingError) as raised:
-        ping_instant(BUS_IDENTITY, {"tmstmp": value}, poll)
+    with pytest.raises(InvalidRowError) as raised:
+        stamped_instant(BUS_VEHICLE_STAMP, {"tmstmp": value}, poll)
 
     assert str(raised.value) == message

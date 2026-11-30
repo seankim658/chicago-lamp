@@ -12,9 +12,9 @@ from pydantic import ValidationError
 from .coverage import CoverageOutput
 from .dates import RECENT_DATES, UnfinishedDateError, check_finished, recent_finished_dates
 from .day import DayCompactor, Output, Workspace
-from .instants import BUS_IDENTITY, TRAIN_IDENTITY
-from .ping_output import PingOutput
+from .repeats import BUS_VEHICLE_REPEATS, TRAIN_POSITION_REPEATS
 from .settings import CompactSettings
+from .table_output import TableOutput
 
 EXIT_FAILED = 1
 EXIT_BAD_INPUT = 2
@@ -50,8 +50,8 @@ def outputs(store: Store) -> list[Output]:
     """Every file compaction writes for a date."""
     return [
         CoverageOutput(store),
-        PingOutput(store, BUS_VEHICLE_TABLE, BUS_IDENTITY),
-        PingOutput(store, TRAIN_POSITION_TABLE, TRAIN_IDENTITY),
+        TableOutput(store, BUS_VEHICLE_TABLE, BUS_VEHICLE_REPEATS),
+        TableOutput(store, TRAIN_POSITION_TABLE, TRAIN_POSITION_REPEATS),
     ]
 
 

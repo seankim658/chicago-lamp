@@ -7,7 +7,7 @@ from .compacted import (
     POLL_TIME,
     RAW_PATH,
     TRAIN_POSITION_TABLE,
-    PingTable,
+    CompactedTable,
 )
 from .feeds import Feed
 from .journal import JOURNAL_COLUMNS, Status
@@ -50,9 +50,9 @@ __all__ = [
     "CallId",
     "Column",
     "ColumnType",
+    "CompactedTable",
     "Feed",
     "InvalidCallError",
-    "PingTable",
     "Status",
     "collection_date",
     "compacted_key",

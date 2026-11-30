@@ -1,7 +1,7 @@
 import json
 
 import pytest
-from lamp_compact.pings import InvalidPingError, read_pings
+from lamp_compact.rows import InvalidRowError, read_rows
 from lamp_schemas import BUS_VEHICLE_TABLE, TRAIN_POSITION_TABLE, Feed
 
 # Hand-written pings in the shape CTA documents, holding no CTA data.
@@ -54,14 +54,14 @@ def ctatt(*routes: object, tmst: object = "2026-11-01T01:30:20") -> bytes:
 
 
 def test_a_bus_ping_keeps_every_documented_field_as_cta_sent_it() -> None:
-    [row] = read_pings(Feed.BUS_VEHICLES, bustime(vehicle=[BUS]))
+    [row] = read_rows(Feed.BUS_VEHICLES, bustime(vehicle=[BUS]))
 
     assert row == {**BUS, "extra_fields": None}
     assert list(row) == [column.name for column in BUS_VEHICLE_TABLE.columns[2:]]
 
 
 def test_a_lone_bus_ping_sent_as_an_object_is_read_like_a_list_of_one() -> None:
-    rows = read_pings(Feed.BUS_VEHICLES, bustime(vehicle=BUS))
+    rows = read_rows(Feed.BUS_VEHICLES, bustime(vehicle=BUS))
 
     assert [row["vid"] for row in rows] == ["1001"]
 
@@ -69,14 +69,14 @@ def test_a_lone_bus_ping_sent_as_an_object_is_read_like_a_list_of_one() -> None:
 def test_a_bus_response_with_only_no_data_errors_has_no_rows() -> None:
     body = bustime(error=[{"rt": "X1", "msg": "No data found for parameter"}])
 
-    assert read_pings(Feed.BUS_VEHICLES, body) == []
+    assert read_rows(Feed.BUS_VEHICLES, body) == []
 
 
 def test_fields_cta_adds_go_to_extra_fields_and_missing_fields_are_null() -> None:
     ping = {key: value for key, value in BUS.items() if key != "psgld"}
     ping["newField"] = {"nested": [1, 2]}
 
-    [row] = read_pings(Feed.BUS_VEHICLES, bustime(vehicle=[ping]))
+    [row] = read_rows(Feed.BUS_VEHICLES, bustime(vehicle=[ping]))
 
     assert row["psgld"] is None
     assert row["extra_fields"] == {"newField": {"nested": [1, 2]}}
@@ -91,22 +91,22 @@ def test_a_documented_field_of_the_wrong_type_names_the_ping_field_and_value(
 ) -> None:
     second = {**BUS, field: value}
 
-    with pytest.raises(InvalidPingError) as raised:
-        read_pings(Feed.BUS_VEHICLES, bustime(vehicle=[BUS, second]))
+    with pytest.raises(InvalidRowError) as raised:
+        read_rows(Feed.BUS_VEHICLES, bustime(vehicle=[BUS, second]))
 
     assert str(raised.value) == (f"vehicle 1 field {field} must be {kind} or null, got {value!r}")
 
 
 def test_a_true_or_false_is_not_taken_for_an_integer() -> None:
-    with pytest.raises(InvalidPingError, match="field pid must be integer"):
-        read_pings(Feed.BUS_VEHICLES, bustime(vehicle=[{**BUS, "pid": True}]))
+    with pytest.raises(InvalidRowError, match="field pid must be integer"):
+        read_rows(Feed.BUS_VEHICLES, bustime(vehicle=[{**BUS, "pid": True}]))
 
 
 def test_every_train_row_carries_its_line_and_the_response_time() -> None:
     other = {**TRAIN, "rn": "902"}
     body = ctatt({"@name": "red", "train": [TRAIN, other]}, {"@name": "g", "train": TRAIN})
 
-    rows = read_pings(Feed.TRAIN_POSITIONS, body)
+    rows = read_rows(Feed.TRAIN_POSITIONS, body)
 
     assert [(row["line"], row["rn"]) for row in rows] == [
         ("red", "901"),
@@ -121,14 +121,14 @@ def test_every_train_row_carries_its_line_and_the_response_time() -> None:
 def test_a_line_with_no_trains_has_no_rows() -> None:
     body = ctatt({"@name": "y"}, {"@name": "p", "train": []})
 
-    assert read_pings(Feed.TRAIN_POSITIONS, body) == []
+    assert read_rows(Feed.TRAIN_POSITIONS, body) == []
 
 
 def test_a_train_field_sent_as_a_number_stops_the_response() -> None:
     body = ctatt({"@name": "red", "train": [{**TRAIN, "isApp": 0}]})
 
-    with pytest.raises(InvalidPingError, match="train 0 field isApp must be text or null, got 0"):
-        read_pings(Feed.TRAIN_POSITIONS, body)
+    with pytest.raises(InvalidRowError, match="train 0 field isApp must be text or null, got 0"):
+        read_rows(Feed.TRAIN_POSITIONS, body)
 
 
 @pytest.mark.parametrize(
@@ -139,11 +139,11 @@ def test_a_train_field_sent_as_a_number_stops_the_response() -> None:
         (Feed.BUS_VEHICLES, bustime(vehicle=["1001"]), "vehicle entry must be an object"),
         (Feed.TRAIN_POSITIONS, ctatt({"@name": 7}), "route.@name must be text or null, got 7"),
         (Feed.TRAIN_POSITIONS, ctatt(tmst=20261101), "ctatt.tmst must be text or null"),
-        (Feed.BUS_PATTERNS, b"{}", "bus_patterns has no ping reader"),
+        (Feed.BUS_PATTERNS, b"{}", "bus_patterns has no row reader"),
     ],
 )
 def test_a_response_of_the_wrong_shape_says_what_was_wrong(
     feed: Feed, body: bytes, message: str
 ) -> None:
-    with pytest.raises(InvalidPingError, match=message):
-        read_pings(feed, body)
+    with pytest.raises(InvalidRowError, match=message):
+        read_rows(feed, body)

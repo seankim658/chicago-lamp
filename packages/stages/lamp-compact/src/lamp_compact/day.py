@@ -21,7 +21,7 @@ from lamp_storage import StorageError, Store
 from .duck import DEFAULT_MEMORY_LIMIT_MB, connect, read_ndjson
 from .fetch import InvalidRawFileError
 from .journal import InvalidJournalError, gather_journal
-from .pings import InvalidPingError
+from .rows import InvalidRowError
 
 logger = logging.getLogger(__name__)
 
@@ -86,7 +86,7 @@ class Output(Protocol):
 COMPACTION_ERRORS = (
     InvalidJournalError,
     InvalidRawFileError,
-    InvalidPingError,
+    InvalidRowError,
     StorageError,
     duckdb.Error,
     OSError,

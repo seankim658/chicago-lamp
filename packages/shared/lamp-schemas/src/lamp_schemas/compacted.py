@@ -1,7 +1,7 @@
-"""The columns of each feed's compacted file, one row per ping.
+"""The columns of each feed's compacted file, one row per entry of a response, such as a ping.
 
-A row starts with where its ping came from, then any values it takes from the
-rest of its response, then one column per field CTA documents for a ping, named
+A row starts with where its entry came from, then any values it takes from the
+rest of its response, then one column per field CTA documents for the entry, named
 as CTA names it. Values stay as CTA sent them, and times stay Chicago local
 text, since a converted time would hide which hour was meant when the clocks
 go back. Fields CTA adds later go in extra_fields, so the columns of every
@@ -19,7 +19,7 @@ EXTRA_FIELDS = Column("extra_fields", ColumnType.JSON)
 
 
 @dataclass(frozen=True)
-class PingTable:
+class CompactedTable:
     feed: Feed
     response_columns: tuple[Column, ...]
     fields: tuple[Column, ...]
@@ -34,7 +34,7 @@ def _text(*names: str) -> tuple[Column, ...]:
     return tuple(Column(name, ColumnType.TEXT) for name in names)
 
 
-BUS_VEHICLE_TABLE = PingTable(
+BUS_VEHICLE_TABLE = CompactedTable(
     feed=Feed.BUS_VEHICLES,
     response_columns=(),
     fields=(
@@ -53,7 +53,7 @@ BUS_VEHICLE_TABLE = PingTable(
 
 # A train's line is the name of the route entry it is listed under, and tmst is
 # when Train Tracker built the response.
-TRAIN_POSITION_TABLE = PingTable(
+TRAIN_POSITION_TABLE = CompactedTable(
     feed=Feed.TRAIN_POSITIONS,
     response_columns=_text("line", "tmst"),
     fields=_text(

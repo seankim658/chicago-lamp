@@ -7,9 +7,9 @@ from pathlib import Path
 import duckdb
 import pytest
 from lamp_compact.day import DayCompactor, Workspace
-from lamp_compact.instants import BUS_IDENTITY, TRAIN_IDENTITY
-from lamp_compact.ping_output import PingOutput
-from lamp_schemas import BUS_VEHICLE_TABLE, CHICAGO, TRAIN_POSITION_TABLE, PingTable
+from lamp_compact.repeats import BUS_VEHICLE_REPEATS, TRAIN_POSITION_REPEATS
+from lamp_compact.table_output import TableOutput
+from lamp_schemas import BUS_VEHICLE_TABLE, CHICAGO, TRAIN_POSITION_TABLE, CompactedTable
 from lamp_storage import LocalStore
 
 Row = dict[str, object]
@@ -84,13 +84,12 @@ def compact(
     work_dir: Path,
     build: Day,
     make_journal: Callable[..., bytes],
-    table: PingTable = BUS_VEHICLE_TABLE,
+    table: CompactedTable = BUS_VEHICLE_TABLE,
 ) -> bool:
     build.write_journal(make_journal)
-    identity = BUS_IDENTITY if table is BUS_VEHICLE_TABLE else TRAIN_IDENTITY
-    return DayCompactor(store, Workspace(work_dir), [PingOutput(store, table, identity)]).compact(
-        DAY
-    )
+    repeats = BUS_VEHICLE_REPEATS if table is BUS_VEHICLE_TABLE else TRAIN_POSITION_REPEATS
+    output = TableOutput(store, table, repeats)
+    return DayCompactor(store, Workspace(work_dir), [output]).compact(DAY)
 
 
 def read(store: LocalStore, key: str, tmp_path: Path) -> duckdb.DuckDBPyRelation:
