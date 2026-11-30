@@ -1,5 +1,6 @@
 import gzip
 import json
+import re
 from collections.abc import Callable, Iterator
 from datetime import UTC, datetime
 from pathlib import Path
@@ -64,6 +65,30 @@ def test_run_with_a_date_writes_its_coverage_file(
     assert (
         "compacted 2026-11-27: 1 rows into coverage/2026-11-27.parquet" in capsys.readouterr().err
     )
+
+
+@pytest.mark.usefixtures("bucket")
+def test_a_run_logs_the_most_memory_it_held(
+    make_row: Callable[..., Row],
+    make_journal: Callable[..., bytes],
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    journal("2026-11-27", make_journal(make_row(raw_path=None)))
+
+    assert main(["run", "--date", "2026-11-27"]) == 0
+
+    peak = re.search(r"held at most (\d+) MB of memory", capsys.readouterr().err)
+    assert peak is not None
+    assert int(peak.group(1)) > 0
+
+
+@pytest.mark.usefixtures("bucket")
+def test_a_failed_run_still_logs_the_most_memory_it_held(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    assert main(["run", "--date", "2026-11-27"]) == EXIT_FAILED
+
+    assert "held at most" in capsys.readouterr().err
 
 
 @pytest.mark.usefixtures("bucket")
