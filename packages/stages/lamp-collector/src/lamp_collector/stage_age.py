@@ -22,6 +22,9 @@ class Stage:
 # keeps only its current GTFS zip online, so a version published while fetches
 # fail is lost for good.
 GTFS_FETCH = Stage("gtfs", "fetch", timedelta(hours=24))
+# Compaction runs nightly, so this alerts within about 2 hours of a night it
+# fails, before the next night's run.
+COMPACT_RUN = Stage("compact", "nightly run", timedelta(hours=26))
 
 
 def stage_problem(stage: Stage, state_file: Path, now: datetime) -> str | None:

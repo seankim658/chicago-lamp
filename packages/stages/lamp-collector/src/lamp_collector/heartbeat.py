@@ -5,7 +5,7 @@ coming, which catches the host being down. Its URL works as a password, since
 anyone holding it can report, so it never appears in an error.
 """
 
-from collections.abc import Sequence
+from dataclasses import dataclass
 
 import httpx
 
@@ -25,13 +25,22 @@ def heartbeat_client() -> httpx.Client:
     )
 
 
-def send_heartbeat(client: httpx.Client, url: str, problems: Sequence[str]) -> None:
-    """Report success to url, or report the problems, one per line, to its /fail endpoint."""
-    base = url.rstrip("/")
-    target = f"{base}/fail" if problems else url
+@dataclass(frozen=True)
+class Heartbeat:
+    """One check's result, for its ping URL. Errors name the URL's setting instead of the URL."""
+
+    setting: str
+    url: str
+    problems: tuple[str, ...]
+
+
+def send_heartbeat(client: httpx.Client, heartbeat: Heartbeat) -> None:
+    """Report success to the URL, or report the problems, one per line, to its /fail endpoint."""
+    base = heartbeat.url.rstrip("/")
+    target = f"{base}/fail" if heartbeat.problems else heartbeat.url
     try:
-        response = client.post(target, content="\n".join(problems).encode())
+        response = client.post(target, content="\n".join(heartbeat.problems).encode())
         response.raise_for_status()
     except httpx.HTTPError as error:
-        message = str(error).replace(base, "LAMP_HEALTH_PING_URL")
-        raise HeartbeatError(f"{type(error).__name__}: {message}") from None
+        message = str(error).replace(base, heartbeat.setting)
+        raise HeartbeatError(f"{heartbeat.setting}: {type(error).__name__}: {message}") from None

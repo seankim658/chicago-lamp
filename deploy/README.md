@@ -150,6 +150,14 @@ Every 2 minutes, a health check reads the buffer and reports to [Healthchecks.io
 
    You should get a "down" email within a minute or two, then an "up" email. Never test by stopping the collector, since a gap over 10 minutes is lost data.
 
+6. Optional, but worth doing. Give the GTFS fetch and compaction checks of their own, so a stage that keeps failing can't hide a new problem. Healthchecks.io sends no new email for a check that is already down, so with one check a GTFS failure you haven't fixed yet would hide a gap in polling. On Healthchecks.io, add two checks named `Chicago LAMP GTFS` and `Chicago LAMP Compact`, each with a period of 2 minutes and a grace time of 5 minutes, the same as the host's check. Both are told the result every 2 minutes, like the host's check, so their period is not how often the stage runs. Then add their ping URLs to the settings.
+
+   ```bash
+   sudoedit /etc/chicago-lamp/collector.env
+   ```
+
+   Add the lines `LAMP_GTFS_PING_URL=` and `LAMP_COMPACT_PING_URL=`, each followed by its check's URL, with no quotes. If either URL is not set, that stage's problems go to the host's check, as before. The compaction check hears nothing, and stays marked new on Healthchecks.io, until compaction is set up. To test the GTFS check, run step 5's command with `LAMP_GTFS_PING_URL` in place of `LAMP_HEALTH_PING_URL`.
+
 ## 11. Upload to object storage
 
 Every 5 minutes, the uploader copies new files from the buffer to the private bucket. It uploads each raw response as soon as it sees it, and each hour's journal file 5 minutes after the hour ends. It never replaces an object that is already there. It deletes a buffered copy once its upload is logged, the copy still matches what was uploaded, and the time in its file name is more than 7 days old. It never deletes bus route lists or patterns, which the collector reads when it starts.

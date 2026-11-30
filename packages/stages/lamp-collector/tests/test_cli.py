@@ -36,7 +36,10 @@ def no_settings(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         "CTA_GTFSRT_KEY",
         "LAMP_BUFFER_DIR",
         "LAMP_HEALTH_PING_URL",
+        "LAMP_GTFS_PING_URL",
+        "LAMP_COMPACT_PING_URL",
         "LAMP_GTFS_STATE_FILE",
+        "LAMP_COMPACT_STATE_FILE",
     ):
         monkeypatch.delenv(variable, raising=False)
 
@@ -172,6 +175,64 @@ def test_health_that_cannot_report_says_so_without_the_url(
     text = log.getvalue()
     assert "the result was not reported" in text
     assert "secret-check-id" not in text
+
+
+def test_health_watches_compaction_only_once_its_state_file_is_set(
+    empty_buffer: Path, log: io.StringIO, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    main(["health"])
+    assert "compact:" not in log.getvalue()
+
+    monkeypatch.setenv("LAMP_COMPACT_STATE_FILE", str(tmp_path / "compact-state.json"))
+    main(["health"])
+    assert "compact: no nightly run has succeeded, since" in log.getvalue()
+
+
+def test_health_sends_each_stage_to_its_own_check_and_the_rest_to_the_host(
+    empty_buffer: Path, log: io.StringIO, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    sent: dict[str, bytes] = {}
+
+    def switch(request: httpx.Request) -> httpx.Response:
+        sent[str(request.url)] = request.content
+        return httpx.Response(200, text="OK")
+
+    monkeypatch.setenv("LAMP_HEALTH_PING_URL", PING_URL)
+    monkeypatch.setenv("LAMP_COMPACT_PING_URL", f"{PING_URL}-compact")
+    monkeypatch.setenv("LAMP_COMPACT_STATE_FILE", str(tmp_path / "compact-state.json"))
+    monkeypatch.setattr(
+        cli, "heartbeat_client", lambda: httpx.Client(transport=httpx.MockTransport(switch))
+    )
+
+    assert main(["health"]) == EXIT_UNHEALTHY
+
+    assert sent.keys() == {f"{PING_URL}/fail", f"{PING_URL}-compact/fail"}
+    assert b"gtfs: no fetch" in sent[f"{PING_URL}/fail"]
+    assert b"compact:" not in sent[f"{PING_URL}/fail"]
+    assert sent[f"{PING_URL}-compact/fail"].startswith(b"compact: no nightly run")
+
+
+def test_health_sends_every_report_even_after_one_fails(
+    empty_buffer: Path, log: io.StringIO, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    sent: list[str] = []
+
+    def refuse_the_host(request: httpx.Request) -> httpx.Response:
+        sent.append(str(request.url))
+        return httpx.Response(503 if "gtfs" not in str(request.url) else 200)
+
+    monkeypatch.setenv("LAMP_HEALTH_PING_URL", PING_URL)
+    monkeypatch.setenv("LAMP_GTFS_PING_URL", f"{PING_URL}-gtfs")
+    monkeypatch.setattr(
+        cli,
+        "heartbeat_client",
+        lambda: httpx.Client(transport=httpx.MockTransport(refuse_the_host)),
+    )
+
+    assert main(["health"]) == EXIT_NOT_REPORTED
+
+    assert sent == [f"{PING_URL}/fail", f"{PING_URL}-gtfs/fail"]
+    assert "LAMP_HEALTH_PING_URL: HTTPStatusError" in log.getvalue()
 
 
 @pytest.mark.usefixtures("no_settings")

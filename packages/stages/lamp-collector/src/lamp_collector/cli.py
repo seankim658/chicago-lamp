@@ -5,24 +5,27 @@ import logging
 import signal
 import sys
 from collections.abc import Callable, Sequence
+from datetime import datetime
+from pathlib import Path
 from types import FrameType
 
 import httpx
 from lamp_storage import LocalStore, configure_storage_logging
 from pydantic import ValidationError
 
+from .alerts import Found, heartbeats
 from .buffer_cleanup import BufferCleaner
 from .collector import Collector, Services, steady_feeds
 from .fetch import Fetcher, cta_client, utc_now
 from .health import HealthCheck
-from .heartbeat import HeartbeatError, heartbeat_client, send_heartbeat
+from .heartbeat import Heartbeat, HeartbeatError, heartbeat_client, send_heartbeat
 from .journal import JournalWriter
 from .logs import configure_logging
 from .poll import PollRunner, Recorder
 from .raw import RawWriter
 from .schedule import Pacer
 from .settings import CollectorSettings, HealthSettings, UploaderSettings
-from .stage_age import GTFS_FETCH, stage_problem
+from .stage_age import COMPACT_RUN, GTFS_FETCH, Stage, stage_problem
 from .upload import Uploader
 from .upload_log import UploadLog
 
@@ -50,8 +53,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         help="Check LAMP_BUFFER_DIR for a feed with no successful poll in 10 minutes, "
         "for a file still not uploaded 2 hours after it was due, and for under 10 GB of "
         "free disk, check that LAMP_GTFS_STATE_FILE shows a GTFS fetch in the last 24 "
-        "hours, and report the result to LAMP_HEALTH_PING_URL when it is set. "
-        "Exit 1 when a problem is found.",
+        "hours and, when set, that LAMP_COMPACT_STATE_FILE shows a nightly compaction "
+        "in the last 26 hours. Report the GTFS and compaction results to "
+        "LAMP_GTFS_PING_URL and LAMP_COMPACT_PING_URL when they are set, and everything "
+        "else to LAMP_HEALTH_PING_URL when it is set. Exit 1 when a problem is found.",
     )
     upload_command = commands.add_parser(
         "upload",
@@ -91,18 +96,19 @@ def run() -> int:
 
 
 def health() -> int:
-    """Check the buffer once, log each problem found, and report to the ping URL if set."""
+    """Check the host once, log each problem found, and report to each ping URL that is set."""
     try:
         settings = HealthSettings()
     except ValidationError as error:
         sys.stderr.write(f"lamp-collector: the settings are not valid\n{error}\n")
         return EXIT_BAD_SETTINGS
     configure_logging(settings.api_keys())
-    problems = check_host(settings)
-    url = settings.lamp_health_ping_url
-    if url is not None and not report(url.get_secret_value(), problems):
+    found = check_host(settings)
+    # Every report is sent, even after one fails.
+    reported = [report(heartbeat) for heartbeat in heartbeats(found, settings)]
+    if not all(reported):
         return EXIT_NOT_REPORTED
-    return EXIT_UNHEALTHY if problems else 0
+    return EXIT_UNHEALTHY if found.all() else 0
 
 
 def upload(*, delete: bool) -> int:
@@ -123,30 +129,45 @@ def upload(*, delete: bool) -> int:
     return 0 if report.ok and cleanup.ok else EXIT_UPLOAD_FAILED
 
 
-def check_host(settings: HealthSettings) -> list[str]:
+def check_host(settings: HealthSettings) -> Found:
     """Run the health check now and log what it found."""
     now = utc_now()
     buffer_dir = settings.lamp_buffer_dir
     check = HealthCheck(LocalStore(buffer_dir), buffer_dir, steady_feeds(settings.api_keys()))
-    problems = check.problems(now)
-    gtfs = stage_problem(GTFS_FETCH, settings.lamp_gtfs_state_file, now)
-    if gtfs is not None:
-        problems.append(gtfs)
-    for problem in problems:
+    compact_state = settings.lamp_compact_state_file
+    found = Found(
+        host=check.problems(now),
+        gtfs=_stage_problems(GTFS_FETCH, settings.lamp_gtfs_state_file, now),
+        compact=None if compact_state is None else _stage_problems(COMPACT_RUN, compact_state, now),
+    )
+    for problem in found.all():
         logger.warning("%s", problem)
-    if not problems:
-        logger.info(
-            "every feed polled successfully in the last 10 minutes, every file due over "
-            "2 hours ago is uploaded, and a GTFS fetch succeeded in the last 24 hours"
-        )
-    return problems
+    if not found.all():
+        logger.info("%s", _all_well(watching_compaction=compact_state is not None))
+    return found
 
 
-def report(url: str, problems: list[str]) -> bool:
-    """Send the result to the ping URL, and return whether it arrived."""
+def _stage_problems(stage: Stage, state_file: Path, now: datetime) -> list[str]:
+    problem = stage_problem(stage, state_file, now)
+    return [] if problem is None else [problem]
+
+
+def _all_well(*, watching_compaction: bool) -> str:
+    checked = [
+        "every feed polled successfully in the last 10 minutes",
+        "every file due over 2 hours ago is uploaded",
+        "a GTFS fetch succeeded in the last 24 hours",
+    ]
+    if watching_compaction:
+        checked.append("a nightly compaction succeeded in the last 26 hours")
+    return f"{', '.join(checked[:-1])}, and {checked[-1]}"
+
+
+def report(heartbeat: Heartbeat) -> bool:
+    """Send the result to its ping URL, and return whether it arrived."""
     try:
         with heartbeat_client() as client:
-            send_heartbeat(client, url, problems)
+            send_heartbeat(client, heartbeat)
     except HeartbeatError as error:
         logger.error("the result was not reported: %s", error)
         return False

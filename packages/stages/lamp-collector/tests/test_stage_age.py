@@ -2,7 +2,7 @@ import os
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-from lamp_collector.stage_age import GTFS_FETCH, stage_problem
+from lamp_collector.stage_age import COMPACT_RUN, GTFS_FETCH, stage_problem
 
 NOW = datetime(2026, 11, 28, 23, 0, tzinfo=UTC)
 
@@ -48,3 +48,13 @@ def test_a_state_file_that_cannot_be_read_is_a_problem(tmp_path: Path) -> None:
 
     assert problem is not None
     assert problem.startswith(f"gtfs: can't read {path}")
+
+
+def test_compaction_may_miss_its_nightly_time_by_two_hours(tmp_path: Path) -> None:
+    on_time = state_file(tmp_path, timedelta(hours=26))
+    assert stage_problem(COMPACT_RUN, on_time, NOW) is None
+
+    late = state_file(tmp_path, timedelta(hours=26, minutes=1))
+    assert stage_problem(COMPACT_RUN, late, NOW) == (
+        "compact: no nightly run has succeeded since 2026-11-27 20:59 UTC"
+    )

@@ -18,6 +18,9 @@ def no_cta_variables(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.delenv("CTA_GTFSRT_KEY", raising=False)
     monkeypatch.delenv("LAMP_BUFFER_DIR", raising=False)
     monkeypatch.delenv("LAMP_HEALTH_PING_URL", raising=False)
+    monkeypatch.delenv("LAMP_GTFS_PING_URL", raising=False)
+    monkeypatch.delenv("LAMP_COMPACT_PING_URL", raising=False)
+    monkeypatch.delenv("LAMP_COMPACT_STATE_FILE", raising=False)
     monkeypatch.delenv("LAMP_GTFS_STATE_FILE", raising=False)
 
 
@@ -166,10 +169,21 @@ def test_an_empty_ping_url_counts_as_unset(tmp_path: Path) -> None:
     assert settings.lamp_health_ping_url is None
 
 
-def test_a_ping_url_that_is_not_https_is_refused_without_showing_it(tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    "setting", ["LAMP_HEALTH_PING_URL", "LAMP_GTFS_PING_URL", "LAMP_COMPACT_PING_URL"]
+)
+def test_a_ping_url_that_is_not_https_is_refused_without_showing_it(
+    tmp_path: Path, setting: str
+) -> None:
     plain = PING_URL.replace("https", "http")
 
-    with pytest.raises(ValidationError, match="LAMP_HEALTH_PING_URL must be") as caught:
-        HealthSettings(_env_file=health_env(tmp_path, f"LAMP_HEALTH_PING_URL={plain}"))
+    with pytest.raises(ValidationError, match=f"{setting} must be") as caught:
+        HealthSettings(_env_file=health_env(tmp_path, f"{setting}={plain}"))
 
     assert "secret-check-id" not in str(caught.value)
+
+
+def test_compaction_is_not_watched_until_its_state_file_is_set(tmp_path: Path) -> None:
+    settings = HealthSettings(_env_file=health_env(tmp_path, "LAMP_HEALTH_PING_URL="))
+
+    assert settings.lamp_compact_state_file is None

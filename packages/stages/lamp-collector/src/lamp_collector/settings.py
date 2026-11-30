@@ -44,22 +44,34 @@ class CollectorSettings(Settings):
 
 
 class HealthSettings(CollectorSettings):
-    """Settings for the health check, which reports to the ping URL when one is set.
+    """Settings for the health check, which reports to each ping URL that is set.
 
-    The GTFS state file is the one the schedule archive's fetch writes.
+    The state files are the ones the GTFS fetch and compaction write. Compaction
+    is watched only once its state file is set.
     """
 
     lamp_gtfs_state_file: Path
+    lamp_compact_state_file: Path | None = None
     lamp_health_ping_url: SecretStr | None = None
+    lamp_gtfs_ping_url: SecretStr | None = None
+    lamp_compact_ping_url: SecretStr | None = None
 
     @model_validator(mode="after")
-    def _ping_url_is_https(self) -> Self:
-        if self.lamp_health_ping_url is None:
-            return self
-        parts = urlsplit(self.lamp_health_ping_url.get_secret_value())
-        if parts.scheme != "https" or not parts.netloc:
-            raise ValueError("LAMP_HEALTH_PING_URL must be an https URL (the value is not shown)")
+    def _ping_urls_are_https(self) -> Self:
+        urls = {
+            "LAMP_HEALTH_PING_URL": self.lamp_health_ping_url,
+            "LAMP_GTFS_PING_URL": self.lamp_gtfs_ping_url,
+            "LAMP_COMPACT_PING_URL": self.lamp_compact_ping_url,
+        }
+        for setting, url in urls.items():
+            if url is not None and not _is_https(url.get_secret_value()):
+                raise ValueError(f"{setting} must be an https URL (the value is not shown)")
         return self
+
+
+def _is_https(url: str) -> bool:
+    parts = urlsplit(url)
+    return parts.scheme == "https" and bool(parts.netloc)
 
 
 class UploaderSettings(S3Settings):

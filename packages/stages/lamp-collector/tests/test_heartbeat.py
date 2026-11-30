@@ -1,8 +1,12 @@
 import httpx
 import pytest
-from lamp_collector.heartbeat import HeartbeatError, send_heartbeat
+from lamp_collector.heartbeat import Heartbeat, HeartbeatError, send_heartbeat
 
 URL = "https://hc-ping.example/4f1c0de0-secret-check-id"
+
+
+def heartbeat(*problems: str) -> Heartbeat:
+    return Heartbeat("LAMP_GTFS_PING_URL", URL, problems)
 
 
 class Recorder:
@@ -21,7 +25,7 @@ class Recorder:
 def test_a_healthy_check_pings_the_url() -> None:
     recorder = Recorder()
 
-    send_heartbeat(recorder.client(), URL, [])
+    send_heartbeat(recorder.client(), heartbeat())
 
     [request] = recorder.requests
     assert request.method == "POST"
@@ -31,7 +35,7 @@ def test_a_healthy_check_pings_the_url() -> None:
 def test_problems_are_sent_to_the_fail_endpoint_one_per_line() -> None:
     recorder = Recorder()
 
-    send_heartbeat(recorder.client(), URL, ["bus_vehicles: no polls", "disk: 9.0 GB free"])
+    send_heartbeat(recorder.client(), heartbeat("bus_vehicles: no polls", "disk: 9.0 GB free"))
 
     [request] = recorder.requests
     assert str(request.url) == f"{URL}/fail"
@@ -40,10 +44,11 @@ def test_problems_are_sent_to_the_fail_endpoint_one_per_line() -> None:
 
 def test_a_refused_ping_raises_without_showing_the_url() -> None:
     with pytest.raises(HeartbeatError) as caught:
-        send_heartbeat(Recorder(status=404).client(), URL, [])
+        send_heartbeat(Recorder(status=404).client(), heartbeat())
 
     assert "secret-check-id" not in str(caught.value)
     assert "404" in str(caught.value)
+    assert str(caught.value).startswith("LAMP_GTFS_PING_URL: ")
 
 
 def test_an_unreachable_url_raises_without_showing_it() -> None:
@@ -52,7 +57,7 @@ def test_an_unreachable_url_raises_without_showing_it() -> None:
 
     client = httpx.Client(transport=httpx.MockTransport(refuse))
     with pytest.raises(HeartbeatError) as caught:
-        send_heartbeat(client, URL, [])
+        send_heartbeat(client, heartbeat())
 
     assert "secret-check-id" not in str(caught.value)
     assert "ConnectError" in str(caught.value)
