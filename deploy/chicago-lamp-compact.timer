@@ -1,0 +1,16 @@
+# Runs compaction every night at 03:07 Chicago time. deploy/README.md says how
+# to install it. By then every file of the date just ended is uploaded, and
+# no GTFS fetch is due for hours, so the two never share the host's memory. A
+# night missed while the server was off runs as soon as it is back.
+
+[Unit]
+Description=Compact the Chicago LAMP archive every night
+Documentation=file:/opt/chicago-lamp/deploy/README.md
+
+[Timer]
+OnCalendar=*-*-* 03:07:00 America/Chicago
+Persistent=true
+AccuracySec=1min
+
+[Install]
+WantedBy=timers.target

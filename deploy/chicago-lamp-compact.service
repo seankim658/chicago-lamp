@@ -1,0 +1,51 @@
+# Compacts the most recent finished collection dates into Parquet, started by
+# chicago-lamp-compact.timer. deploy/README.md says how to install it.
+
+[Unit]
+Description=Chicago LAMP compaction
+Documentation=file:/opt/chicago-lamp/deploy/README.md
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=chicago-lamp
+Group=chicago-lamp
+ExecStart=/opt/chicago-lamp/.venv/bin/lamp-compact run
+# Only compaction's own settings, so it never sees the CTA keys.
+EnvironmentFile=/etc/chicago-lamp/compact.env
+
+# systemd creates /var/lib/chicago-lamp/compact, owned by the service user, for
+# the record of the last run that succeeded. The health check reads it there.
+StateDirectory=chicago-lamp/compact
+StateDirectoryMode=0700
+# The collector's own folder, which nobody else can write, so no stray .env
+# can override the settings.
+WorkingDirectory=/var/lib/chicago-lamp
+UMask=0077
+# The collector comes first on a one-CPU host.
+Nice=10
+IOSchedulingClass=idle
+# DuckDB keeps under its own limit and spills to disk past it, so this cap
+# only stops a far larger run from crowding out the collector. The host has
+# no swap, and the collector must never be the one the kernel stops.
+MemoryMax=800M
+# Three dates take about half an hour. A run cut off here is redone by the
+# next night's run.
+TimeoutStartSec=3h
+
+# A date's temporary files, about 2 GB, go in a private /var/tmp that systemd
+# removes when the run ends, however it ends. Compaction writes only that
+# and its state folder, and makes outgoing HTTPS calls.
+PrivateTmp=yes
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+CapabilityBoundingSet=
+LockPersonality=yes

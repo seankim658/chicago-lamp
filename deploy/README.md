@@ -4,15 +4,16 @@ These steps set up the collector as a systemd service on Ubuntu 24.04, so it sta
 
 The service keeps code, data and keys in three places, each with its own owner.
 
-| Path                              | What it holds                                                            | Owner and mode                       |
-| --------------------------------- | ------------------------------------------------------------------------ | ------------------------------------ |
-| `/opt/chicago-lamp`               | This repository and its `.venv`                                          | Your user. The service only reads it |
-| `/var/lib/chicago-lamp`           | The buffer of raw responses and journal rows, and the GTFS fetch's state | `chicago-lamp`, mode 700             |
-| `/etc/chicago-lamp/collector.env` | CTA keys, the buffer path and the GTFS state file the health check reads | root, mode 600                       |
-| `/etc/chicago-lamp/uploader.env`  | Object storage keys and the buffer path                                  | root, mode 600                       |
-| `/etc/chicago-lamp/gtfs.env`      | Object storage keys and the GTFS state folder                            | root, mode 600                       |
+| Path                              | What it holds                                                                             | Owner and mode                       |
+| --------------------------------- | ----------------------------------------------------------------------------------------- | ------------------------------------ |
+| `/opt/chicago-lamp`               | This repository and its `.venv`                                                           | Your user. The service only reads it |
+| `/var/lib/chicago-lamp`           | The buffer of raw responses and journal rows, and the GTFS fetch's and compaction's state | `chicago-lamp`, mode 700             |
+| `/etc/chicago-lamp/collector.env` | CTA keys, the buffer path, the state files the health check reads and its ping URLs       | root, mode 600                       |
+| `/etc/chicago-lamp/uploader.env`  | Object storage keys and the buffer path                                                   | root, mode 600                       |
+| `/etc/chicago-lamp/gtfs.env`      | Object storage keys and the GTFS state folder                                             | root, mode 600                       |
+| `/etc/chicago-lamp/compact.env`   | Object storage keys, compaction's work folder and its state file                          | root, mode 600                       |
 
-Updating the code never touches the data, and each service can read its keys without being able to read the file they come from. The collector never gets the storage keys, and the uploader and the GTFS fetch never get the CTA keys.
+Updating the code never touches the data, and each service can read its keys without being able to read the file they come from. The collector never gets the storage keys, and the uploader, the GTFS fetch and compaction never get the CTA keys.
 
 ## 1. Check the clock and time zone data
 
@@ -51,18 +52,19 @@ git clone https://github.com/seankim658/chicago-lamp.git /opt/chicago-lamp
 
 ## 5. Build the environment
 
-This installs the collector, the GTFS fetch and what they need to run, without the development tools. It uses Ubuntu's own Python 3.12, and copies every file into `.venv`, so nothing in it points into your home folder.
+This installs the collector, the GTFS fetch, compaction and what they need to run, without the development tools. It uses Ubuntu's own Python 3.12, and copies every file into `.venv`, so nothing in it points into your home folder.
 
 ```bash
 cd /opt/chicago-lamp
 UV_PYTHON_DOWNLOADS=never UV_LINK_MODE=copy \
-    uv sync --locked --no-dev --package lamp-collector --package lamp-gtfs --no-editable \
-    --python /usr/bin/python3.12
+    uv sync --locked --no-dev --package lamp-collector --package lamp-gtfs \
+    --package lamp-compact --no-editable --python /usr/bin/python3.12
 sudo -u chicago-lamp /opt/chicago-lamp/.venv/bin/lamp-collector --help
 sudo -u chicago-lamp /opt/chicago-lamp/.venv/bin/lamp-gtfs --help
+sudo -u chicago-lamp /opt/chicago-lamp/.venv/bin/lamp-compact --help
 ```
 
-The last two commands must each print help text. They prove the service user can run both. Name both packages on every `uv sync`, since it removes any package not named.
+The last three commands must each print help text. They prove the service user can run all three. Name all three packages on every `uv sync`, since it removes any package not named.
 
 ## 6. Add the keys
 
@@ -112,7 +114,7 @@ These show the buffer's size, the free disk space, and how many call attempts we
 
 ## 10. Turn on alerts
 
-Every 2 minutes, a health check reads the buffer and reports to [Healthchecks.io](https://healthchecks.io), which emails you when something is wrong. The check fails when a feed has had no successful poll for 10 minutes, when a file is still not uploaded 2 hours after it was due, when less than 10 GB of disk is free, or when no GTFS fetch has succeeded in 24 hours. Until step 11 is done nothing is uploaded, so finish it within 2 hours of starting the collector or expect an alert. Until step 12 is done the GTFS part fails, so do steps 11 and 12 straight after this one. If the reports stop coming, because the server is down or offline, Healthchecks.io emails you too. The free plan is enough.
+Every 2 minutes, a health check reads the buffer and reports to [Healthchecks.io](https://healthchecks.io), which emails you when something is wrong. The check fails when a feed has had no successful poll for 10 minutes, when a file is still not uploaded 2 hours after it was due, when less than 10 GB of disk is free, or when no GTFS fetch has succeeded in 24 hours. Once step 13 is done, it also fails when no nightly compaction has succeeded in 26 hours. Until step 11 is done nothing is uploaded, so finish it within 2 hours of starting the collector or expect an alert. Until step 12 is done the GTFS part fails, so do steps 11 and 12 straight after this one. If the reports stop coming, because the server is down or offline, Healthchecks.io emails you too. The free plan is enough.
 
 1. Sign up at Healthchecks.io and add a check named `Chicago LAMP Host`. Set its period to 2 minutes and its grace time to 5 minutes. The Integrations page should list your email address. If it doesn't, add an email integration and turn it on for the check.
 2. Copy the check's ping URL into the settings.
@@ -156,7 +158,7 @@ Every 2 minutes, a health check reads the buffer and reports to [Healthchecks.io
    sudoedit /etc/chicago-lamp/collector.env
    ```
 
-   Add the lines `LAMP_GTFS_PING_URL=` and `LAMP_COMPACT_PING_URL=`, each followed by its check's URL, with no quotes. If either URL is not set, that stage's problems go to the host's check, as before. The compaction check hears nothing, and stays marked new on Healthchecks.io, until compaction is set up. To test the GTFS check, run step 5's command with `LAMP_GTFS_PING_URL` in place of `LAMP_HEALTH_PING_URL`.
+   Add the lines `LAMP_GTFS_PING_URL=` and `LAMP_COMPACT_PING_URL=`, each followed by its check's URL, with no quotes. If either URL is not set, that stage's problems go to the host's check, as before. The compaction check hears nothing, and stays marked new on Healthchecks.io, until step 13.6 is done. To test the GTFS check, run step 5's command with `LAMP_GTFS_PING_URL` in place of `LAMP_HEALTH_PING_URL`.
 
 ## 11. Upload to object storage
 
@@ -288,27 +290,104 @@ Every 6 hours, the GTFS fetch asks CTA for its schedule zip. A new version is st
 
 7. Run the health check once, as in step 10.4. Its log must now end with `… and a GTFS fetch succeeded in the last 24 hours`.
 
+## 13. Compact the archive nightly
+
+Every night at 03:07 Chicago time, compaction turns each of the 3 most recent finished dates into Parquet files in the private bucket. Each date gets its coverage journal under `coverage/`, and one file for each Bus Tracker and Train Tracker feed under `compacted/`. Redoing 3 dates picks up any file uploaded late, and a date with nothing new gets the same files again. A run succeeds only when it writes every file of every date, and once step 6 is done the health check alerts when no run has succeeded for 26 hours.
+
+1. In the Cloudflare dashboard, create an R2 API token for compaction, as in step 11.1. If you made one earlier to try compaction by hand, use that one.
+2. Add the settings. If `/etc/chicago-lamp/compact.env` doesn't exist yet, make it from the example.
+
+   ```bash
+   cd /opt/chicago-lamp
+   sudo install -m 600 -o root -g root deploy/compact.env.example /etc/chicago-lamp/compact.env
+   sudoedit /etc/chicago-lamp/compact.env
+   ```
+
+   Fill in the same endpoint and bucket as in `uploader.env`, and the token's two keys, with no quotes.
+
+   If the file already exists from trying compaction by hand, open it with `sudoedit /etc/chicago-lamp/compact.env` instead, and make sure it has these two lines, replacing any other `LAMP_COMPACT_WORK_DIR` line.
+
+   ```text
+   LAMP_COMPACT_WORK_DIR=/var/tmp
+   LAMP_COMPACT_STATE_FILE=/var/lib/chicago-lamp/compact/run-state.json
+   ```
+
+   The service gets a private `/var/tmp` that systemd removes when each run ends, so a run that is stopped or killed never leaves its 2 GB of temporary files behind. `/var/lib/chicago-lamp/compact` now holds only the state file. Optionally, remove any temporary folders an earlier run by hand left there.
+
+   ```bash
+   sudo sh -c 'rm -rf /var/lib/chicago-lamp/compact/tmp*'
+   ```
+
+3. Install compaction, without starting its timer.
+
+   ```bash
+   sudo install -m 644 deploy/chicago-lamp-compact.service deploy/chicago-lamp-compact.timer /etc/systemd/system/
+   sudo systemctl daemon-reload
+   ```
+
+4. Run it once now, and follow its log. Pressing Ctrl+C stops following, not the run.
+
+   ```bash
+   sudo systemctl start --no-block chicago-lamp-compact
+   sudo journalctl -u chicago-lamp-compact -f
+   ```
+
+   Three dates take about half an hour. Each date logs one `compacted …` line for each of its five files, `coverage`, `bus_vehicles`, `train_positions`, `bus_routes` and `bus_patterns`. When the run ends, check how it ended and what it recorded.
+
+   ```bash
+   systemctl status chicago-lamp-compact --no-pager
+   sudo cat /var/lib/chicago-lamp/compact/run-state.json
+   ```
+
+   The status shows `status=0/SUCCESS`, and the state file names the three dates. A line saying `could not compact` or `could not write` means that date or file failed. The run then exits with status 1 and records nothing, and a file that failed keeps its earlier version. Exit status 2 means a setting in `/etc/chicago-lamp/compact.env` is wrong. Don't go on to step 5 until a run succeeds.
+
+   The status's `Memory:` line, or the log's last line, shows the most memory the run held. It should be well under the 800 MB cap.
+
+5. Start the timer.
+
+   ```bash
+   sudo systemctl enable --now chicago-lamp-compact.timer
+   systemctl list-timers chicago-lamp-compact.timer --no-pager
+   ```
+
+   The timer list shows the next run, at 03:07 Chicago time, written in UTC.
+
+6. Turn on the health check for compaction. Add this line to the health check's settings.
+
+   ```bash
+   sudoedit /etc/chicago-lamp/collector.env
+   ```
+
+   ```text
+   LAMP_COMPACT_STATE_FILE=/var/lib/chicago-lamp/compact/run-state.json
+   ```
+
+   Then run the health check once, as in step 10.4. Its log must now end with `… a GTFS fetch succeeded in the last 24 hours, and a nightly compaction succeeded in the last 26 hours`. If you did step 10.6, the `Chicago LAMP Compact` check on Healthchecks.io now shows as up. Do this step only after a run has succeeded, since until then the check fails straight away.
+
 ## Updating
 
 ```bash
 sudo systemctl stop chicago-lamp-uploader.timer chicago-lamp-uploader \
-    chicago-lamp-gtfs.timer chicago-lamp-gtfs
+    chicago-lamp-gtfs.timer chicago-lamp-gtfs \
+    chicago-lamp-compact.timer chicago-lamp-compact
 cd /opt/chicago-lamp
 git pull
 UV_PYTHON_DOWNLOADS=never UV_LINK_MODE=copy \
-    uv sync --locked --no-dev --package lamp-collector --package lamp-gtfs --no-editable \
-    --python /usr/bin/python3.12 \
+    uv sync --locked --no-dev --package lamp-collector --package lamp-gtfs \
+    --package lamp-compact --no-editable --python /usr/bin/python3.12 \
     --reinstall-package lamp-collector --reinstall-package lamp-gtfs \
-    --reinstall-package lamp-schemas --reinstall-package lamp-storage
-sudo systemctl start chicago-lamp-uploader.timer chicago-lamp-gtfs.timer
+    --reinstall-package lamp-compact --reinstall-package lamp-schemas \
+    --reinstall-package lamp-storage
+sudo systemctl start chicago-lamp-uploader.timer chicago-lamp-gtfs.timer \
+    chicago-lamp-compact.timer
 sudo systemctl restart chicago-lamp-collector
 ```
 
-The project's own packages keep version 0.0.0, so without `--reinstall-package` uv sees them as already installed and keeps the old code. The `uv sync` output must list all four packages with a `~` in front.
+The project's own packages keep version 0.0.0, so without `--reinstall-package` uv sees them as already installed and keeps the old code. The `uv sync` output must list all five packages with a `~` in front.
 
-A run keeps the code it started with, and an upload run can go on for hours, so the first line stops the uploader, the GTFS fetch and their timers until the new code is in place. Stopping either mid-run loses nothing, since the next run carries on where it stopped. Skip the uploader lines until step 11 is done, and the GTFS lines until step 12 is done.
+A run keeps the code it started with, and an upload run can go on for hours, so the first line stops the uploader, the GTFS fetch, compaction and their timers until the new code is in place. Stopping any of them mid-run loses nothing, since the next run carries on where it stopped, or redoes the same dates. Skip the uploader lines until step 11 is done, the GTFS lines until step 12 is done, and the compaction lines until step 13 is done.
 
-A restart misses a poll or two of each feed, so update only when there is something to ship. If a unit file changed, install it again as in step 7, 10, 11 or 12 and run `sudo systemctl daemon-reload` before restarting. The health check and the uploader run the new code on their next run, with nothing to restart. When only their code changed, skip restarting the collector.
+A restart misses a poll or two of each feed, so update only when there is something to ship. If a unit file changed, install it again as in step 7, 10, 11, 12 or 13 and run `sudo systemctl daemon-reload` before restarting. The health check, the uploader, the GTFS fetch and compaction run the new code on their next run, with nothing to restart. When only their code changed, skip restarting the collector.
 
 ## When something goes wrong
 
@@ -319,4 +398,5 @@ A restart misses a poll or two of each feed, so update only when there is someth
 - **An alert says the check is down, with no failure message.** The reports stopped. Check that the server is up, then run `systemctl status chicago-lamp-health.timer` and `sudo journalctl -u chicago-lamp-health -n 20 --no-pager`. Exit status 3 means the report could not reach Healthchecks.io, and exit status 2 means a setting is wrong, often the ping URL, which must start with `https://`.
 - **An alert says files have waited over 2 hours to upload.** The uploader has stopped or keeps failing. Run `systemctl list-timers chicago-lamp-uploader.timer --no-pager` to check its timer is on, then read the uploader's log as in the next item. The alert names the oldest file waiting. Once the uploader catches up, the next check clears it.
 - **An alert says no GTFS fetch has succeeded.** The fetch has failed for 24 hours, or its timer is off. Run `systemctl list-timers chicago-lamp-gtfs.timer --no-pager` to check the timer, then `sudo journalctl -u chicago-lamp-gtfs -n 20 --no-pager` to see why. `answered HTTP` means CTA's server refused, and `not a zip` or `lacks` means CTA sent something other than a GTFS zip, so nothing was stored. Exit status 2 means a setting in `/etc/chicago-lamp/gtfs.env` is wrong. Once a fetch succeeds, the next check clears it. CTA keeps only its current zip online, so fix this within days.
+- **An alert says no nightly compaction has succeeded.** Last night's run failed, or the timer is off. Run `systemctl list-timers chicago-lamp-compact.timer --no-pager` to check the timer, then `sudo journalctl -u chicago-lamp-compact --since '-1day' --no-pager` to see why. Each `could not compact` or `could not write` line names the date and file that failed, and why. A missing raw file, or a field CTA sent with an unexpected type, fails that file until it's fixed. Raw files are never changed, so once the cause is fixed, run `sudo systemctl start chicago-lamp-compact` to redo the last 3 dates, and the next check clears the alert. Running it with `--date` redoes one date but never clears the alert. A log line saying the run was killed by the OOM killer means it hit its 800 MB cap, so lower `LAMP_COMPACT_MEMORY_LIMIT_MB` in `/etc/chicago-lamp/compact.env`.
 - **The uploader failed.** `systemctl status chicago-lamp-uploader` shows the last run, and `sudo journalctl -u chicago-lamp-uploader -n 20 --no-pager` says why. Files that failed stay in the buffer, and the next run tries them again. Exit status 2 means a setting in `/etc/chicago-lamp/uploader.env` is wrong. `stopped after 3 failed uploads in a row` means the bucket can't be reached, often because the server's IP address changed and the token no longer allows it. `a different object already exists` means the bucket holds another file under the same name. The uploader never replaces it, so compare the two before deciding what to do. `no longer matches its logged upload` means a buffered copy changed after it was uploaded. The uploader keeps that copy and fails every run until it's dealt with. The bucket holds the copy that was uploaded, so compare the two, and once you're sure the bucket's copy is right, delete the buffered one by hand with `sudo rm`.
