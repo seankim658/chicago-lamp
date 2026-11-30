@@ -1,6 +1,7 @@
 """The lamp-compact command."""
 
 import argparse
+import logging
 import sys
 from collections.abc import Sequence
 from datetime import UTC, date, datetime
@@ -24,7 +25,10 @@ from .repeats import (
     TRAIN_POSITION_REPEATS,
 )
 from .settings import CompactSettings
+from .state import record_success
 from .table_output import TableOutput
+
+logger = logging.getLogger(__name__)
 
 EXIT_FAILED = 1
 EXIT_BAD_INPUT = 2
@@ -38,7 +42,9 @@ def main(argv: Sequence[str] | None = None) -> int:
 def run(asked: Sequence[date] | None) -> int:
     """Compact each date, reading settings from the environment and .env.
 
-    One date failing doesn't stop the others.
+    One date failing doesn't stop the others. A run of the recent dates that
+    writes every output records its success in the state file. A run of chosen
+    dates never does, since redoing older dates says nothing about the recent ones.
     """
     days = _chosen_dates(asked, utc_now())
     if days is None:
@@ -53,7 +59,21 @@ def run(asked: Sequence[date] | None) -> int:
     workspace = Workspace(settings.lamp_compact_work_dir, settings.lamp_compact_memory_limit_mb)
     compactor = DayCompactor(store, workspace, outputs(store))
     results = [compactor.compact(day) for day in days]
-    return 0 if all(results) else EXIT_FAILED
+    if not all(results):
+        return EXIT_FAILED
+    if asked:
+        return 0
+    return _record_success(settings, days)
+
+
+def _record_success(settings: CompactSettings, days: Sequence[date]) -> int:
+    path = settings.lamp_compact_state_file
+    try:
+        record_success(path, days, utc_now())
+    except OSError as error:
+        logger.error("compacted every date, but could not record it in %s: %s", path, error)
+        return EXIT_FAILED
+    return 0
 
 
 def outputs(store: Store) -> list[Output]:
@@ -92,7 +112,8 @@ def _parser() -> argparse.ArgumentParser:
     run_command = commands.add_parser(
         "run",
         help=f"Compact the {RECENT_DATES} most recent dates that have ended in Chicago, or the "
-        "dates given, replacing their earlier output. Exit 1 when a date failed.",
+        "dates given, replacing their earlier output. When the recent dates all succeed, "
+        "rewrite LAMP_COMPACT_STATE_FILE. Exit 1 when a date failed.",
     )
     run_command.add_argument(
         "--date",

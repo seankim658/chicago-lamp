@@ -14,6 +14,7 @@ Row = dict[str, object]
 
 BUCKET = "chicago-lamp-private"
 STORAGE_KEY = "compact-secret-access-key-0123456789"
+STATE_FILE = "state/compact-state.json"
 # 9 pm on 28 November in Chicago.
 NOW = datetime(2026, 11, 29, 3, 0, tzinfo=UTC)
 
@@ -27,6 +28,8 @@ def bucket(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
     monkeypatch.setenv("LAMP_PRIVATE_BUCKET", BUCKET)
     monkeypatch.setenv("AWS_SECRET_ACCESS_KEY", STORAGE_KEY)
     monkeypatch.setenv("LAMP_COMPACT_WORK_DIR", str(work))
+    (tmp_path / "state").mkdir()
+    monkeypatch.setenv("LAMP_COMPACT_STATE_FILE", str(tmp_path / STATE_FILE))
     monkeypatch.delenv("LAMP_S3_ENDPOINT_URL", raising=False)
     monkeypatch.setattr(cli, "utc_now", lambda: NOW)
     with mock_aws():
@@ -160,3 +163,62 @@ def test_the_storage_key_never_reaches_the_log(
     assert main(["run", "--date", "2026-11-27"]) == EXIT_FAILED
 
     assert STORAGE_KEY not in capsys.readouterr().err
+
+
+@pytest.mark.usefixtures("bucket")
+def test_a_nightly_run_that_writes_every_date_records_its_success(
+    tmp_path: Path, make_row: Callable[..., Row], make_journal: Callable[..., bytes]
+) -> None:
+    for day in ("2026-11-25", "2026-11-26", "2026-11-27"):
+        journal(day, make_journal(make_row(raw_path=None)))
+
+    assert main(["run"]) == 0
+
+    assert json.loads((tmp_path / STATE_FILE).read_text()) == {
+        "dates": ["2026-11-25", "2026-11-26", "2026-11-27"],
+        "finished_utc": NOW.isoformat(),
+    }
+
+
+@pytest.mark.usefixtures("bucket")
+def test_a_nightly_run_with_a_failed_date_leaves_the_earlier_record(
+    tmp_path: Path, make_row: Callable[..., Row], make_journal: Callable[..., bytes]
+) -> None:
+    (tmp_path / STATE_FILE).write_text("earlier\n")
+    for day in ("2026-11-26", "2026-11-27"):
+        journal(day, make_journal(make_row(raw_path=None)))
+
+    assert main(["run"]) == EXIT_FAILED
+
+    assert (tmp_path / STATE_FILE).read_text() == "earlier\n"
+
+
+@pytest.mark.usefixtures("bucket")
+def test_a_run_of_chosen_dates_never_records_a_success(
+    tmp_path: Path, make_row: Callable[..., Row], make_journal: Callable[..., bytes]
+) -> None:
+    journal("2026-11-27", make_journal(make_row(raw_path=None)))
+
+    assert main(["run", "--date", "2026-11-27"]) == 0
+
+    assert not (tmp_path / STATE_FILE).exists()
+
+
+@pytest.mark.usefixtures("bucket")
+def test_a_success_that_cannot_be_recorded_exits_1(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    make_row: Callable[..., Row],
+    make_journal: Callable[..., bytes],
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    missing = tmp_path / "missing" / "compact-state.json"
+    monkeypatch.setenv("LAMP_COMPACT_STATE_FILE", str(missing))
+    for day in ("2026-11-25", "2026-11-26", "2026-11-27"):
+        journal(day, make_journal(make_row(raw_path=None)))
+
+    assert main(["run"]) == EXIT_FAILED
+
+    assert f"compacted every date, but could not record it in {missing}" in (
+        capsys.readouterr().err
+    )
