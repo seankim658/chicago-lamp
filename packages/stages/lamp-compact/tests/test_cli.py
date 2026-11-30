@@ -137,6 +137,19 @@ def test_missing_settings_exit_2_without_showing_values(
 
 
 @pytest.mark.usefixtures("bucket")
+def test_a_memory_limit_too_small_to_work_in_exits_2(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setenv("LAMP_COMPACT_MEMORY_LIMIT_MB", "50")
+
+    assert main(["run"]) == EXIT_BAD_INPUT
+
+    error = capsys.readouterr().err
+    assert "lamp_compact_memory_limit_mb" in error
+    assert bucket_keys() == []
+
+
+@pytest.mark.usefixtures("bucket")
 def test_the_storage_key_never_reaches_the_log(
     monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:

@@ -18,7 +18,7 @@ import duckdb
 from lamp_schemas import JOURNAL_COLUMNS, Feed, Status
 from lamp_storage import StorageError, Store
 
-from .duck import connect, read_ndjson
+from .duck import DEFAULT_MEMORY_LIMIT_MB, connect, read_ndjson
 from .fetch import InvalidRawFileError
 from .journal import InvalidJournalError, gather_journal
 from .pings import InvalidPingError
@@ -26,6 +26,14 @@ from .pings import InvalidPingError
 logger = logging.getLogger(__name__)
 
 _JOURNAL_FILE = "journal.jsonl"
+
+
+@dataclass(frozen=True)
+class Workspace:
+    """Where a date's temporary files go, and how much memory DuckDB uses before spilling there."""
+
+    folder: Path
+    memory_limit_mb: int = DEFAULT_MEMORY_LIMIT_MB
 
 
 @dataclass(frozen=True)
@@ -86,21 +94,22 @@ COMPACTION_ERRORS = (
 
 
 class DayCompactor:
-    def __init__(self, store: Store, work_dir: Path, outputs: Sequence[Output]) -> None:
+    def __init__(self, store: Store, workspace: Workspace, outputs: Sequence[Output]) -> None:
         self._store = store
-        self._work_dir = work_dir
+        self._workspace = workspace
         self._outputs = tuple(outputs)
 
     def compact(self, day: date) -> bool:
         """Write every output of the date, and return whether all of them were written."""
-        with TemporaryDirectory(dir=self._work_dir) as folder:
+        with TemporaryDirectory(dir=self._workspace.folder) as folder:
             journal = Path(folder) / _JOURNAL_FILE
             try:
                 rows = gather_journal(self._store, day, journal)
             except COMPACTION_ERRORS as error:
                 logger.error("could not compact %s: %s", day, error)
                 return False
-            with closing(connect(Path(folder))) as connection:
+            memory_limit_mb = self._workspace.memory_limit_mb
+            with closing(connect(Path(folder), memory_limit_mb)) as connection:
                 gathered = GatheredDay(day, Path(folder), journal, rows, connection)
                 results = [_write(output, gathered) for output in self._outputs]
         return all(results)

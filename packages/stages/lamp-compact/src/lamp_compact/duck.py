@@ -10,7 +10,9 @@ from pathlib import Path
 import duckdb
 from lamp_schemas import Column, ColumnType
 
-MEMORY_LIMIT = "1GB"
+# Under this limit a date of bus pings, the largest file, takes about 0.5 GB in
+# all, which leaves room for the collector on a small host.
+DEFAULT_MEMORY_LIMIT_MB = 400
 
 _DUCKDB_TYPES = {
     ColumnType.TEXT: "VARCHAR",
@@ -21,9 +23,10 @@ _DUCKDB_TYPES = {
 }
 
 
-def connect(spill_dir: Path) -> duckdb.DuckDBPyConnection:
+def connect(spill_dir: Path, memory_limit_mb: int) -> duckdb.DuckDBPyConnection:
+    """A DuckDB connection that works past its memory limit by spilling to spill_dir."""
     connection = duckdb.connect(":memory:")
-    connection.execute(f"SET memory_limit = {quote(MEMORY_LIMIT)}")
+    connection.execute(f"SET memory_limit = {quote(f'{memory_limit_mb}MB')}")
     connection.execute("SET threads = 1")
     connection.execute(f"SET temp_directory = {quote(str(spill_dir))}")
     connection.execute("SET TimeZone = 'UTC'")

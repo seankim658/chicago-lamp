@@ -11,7 +11,7 @@ from pydantic import ValidationError
 
 from .coverage import CoverageOutput
 from .dates import RECENT_DATES, UnfinishedDateError, check_finished, recent_finished_dates
-from .day import DayCompactor, Output
+from .day import DayCompactor, Output, Workspace
 from .instants import BUS_IDENTITY, TRAIN_IDENTITY
 from .ping_output import PingOutput
 from .settings import CompactSettings
@@ -40,7 +40,8 @@ def run(asked: Sequence[date] | None) -> int:
         return EXIT_BAD_INPUT
     configure_storage_logging(settings.secrets())
     store = settings.private_store()
-    compactor = DayCompactor(store, settings.lamp_compact_work_dir, outputs(store))
+    workspace = Workspace(settings.lamp_compact_work_dir, settings.lamp_compact_memory_limit_mb)
+    compactor = DayCompactor(store, workspace, outputs(store))
     results = [compactor.compact(day) for day in days]
     return 0 if all(results) else EXIT_FAILED
 

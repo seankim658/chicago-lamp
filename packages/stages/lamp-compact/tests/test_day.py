@@ -3,7 +3,7 @@ from datetime import UTC, date, datetime
 from pathlib import Path
 
 import pytest
-from lamp_compact.day import DayCompactor, GatheredDay, RawResponse, Written
+from lamp_compact.day import DayCompactor, GatheredDay, RawResponse, Workspace, Written
 from lamp_schemas import Feed
 from lamp_storage import LocalStore, StorageError
 
@@ -57,7 +57,7 @@ def test_every_output_gets_the_same_gathered_journal(
     store.put(JOURNAL_KEY, make_journal(make_row(), make_row(call_index=1)))
     first, second = RecordingOutput("first"), RecordingOutput("second")
 
-    assert DayCompactor(store, work_dir, [first, second]).compact(DAY)
+    assert DayCompactor(store, Workspace(work_dir), [first, second]).compact(DAY)
 
     [gathered] = first.seen
     assert second.seen == [gathered]
@@ -88,7 +88,7 @@ def test_ok_responses_are_the_feeds_saved_good_calls_in_poll_order(
     )
     output = RecordingOutput("bus")
 
-    DayCompactor(store, work_dir, [output]).compact(DAY)
+    DayCompactor(store, Workspace(work_dir), [output]).compact(DAY)
 
     first = datetime(2026, 11, 25, 4, 30, tzinfo=UTC)
     second = datetime(2026, 11, 25, 4, 30, 30, tzinfo=UTC)
@@ -110,7 +110,7 @@ def test_a_failing_output_does_not_stop_the_next_one(
     failing = RecordingOutput("bus", StorageError("raw file missing"))
     after = RecordingOutput("train")
 
-    assert not DayCompactor(store, work_dir, [failing, after]).compact(DAY)
+    assert not DayCompactor(store, Workspace(work_dir), [failing, after]).compact(DAY)
 
     assert len(after.seen) == 1
     assert "could not write bus for 2026-11-24: raw file missing" in caplog.text
@@ -121,7 +121,7 @@ def test_a_date_whose_journal_cant_be_gathered_writes_no_output(
 ) -> None:
     output = RecordingOutput("bus")
 
-    assert not DayCompactor(store, work_dir, [output]).compact(DAY)
+    assert not DayCompactor(store, Workspace(work_dir), [output]).compact(DAY)
 
     assert output.seen == []
     assert "could not compact 2026-11-24" in caplog.text

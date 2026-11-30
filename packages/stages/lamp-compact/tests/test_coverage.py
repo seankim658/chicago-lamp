@@ -5,7 +5,7 @@ from pathlib import Path
 import duckdb
 import pytest
 from lamp_compact.coverage import CoverageOutput
-from lamp_compact.day import DayCompactor
+from lamp_compact.day import DayCompactor, Workspace
 from lamp_schemas import JOURNAL_COLUMNS
 from lamp_storage import LocalStore
 
@@ -25,7 +25,7 @@ def store(tmp_path: Path) -> LocalStore:
 def compactor(store: LocalStore, tmp_path: Path) -> DayCompactor:
     work = tmp_path / "work"
     work.mkdir()
-    return DayCompactor(store, work, [CoverageOutput(store)])
+    return DayCompactor(store, Workspace(work), [CoverageOutput(store)])
 
 
 def read_coverage(store: LocalStore, tmp_path: Path) -> duckdb.DuckDBPyRelation:
