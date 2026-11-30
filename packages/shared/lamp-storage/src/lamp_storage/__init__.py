@@ -2,11 +2,12 @@ from .errors import InvalidKeyError, ObjectConflictError, ObjectNotFoundError, S
 from .keys import validate_key, validate_prefix
 from .local import LocalStore
 from .logs import REDACTED, configure_storage_logging
-from .s3 import S3Credentials, S3Store, s3_client
+from .s3 import MAX_CONNECTIONS, S3Credentials, S3Store, s3_client
 from .settings import S3Settings
 from .store import Store
 
 __all__ = [
+    "MAX_CONNECTIONS",
     "REDACTED",
     "InvalidKeyError",
     "LocalStore",

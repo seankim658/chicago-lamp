@@ -17,6 +17,12 @@ _EXISTS_CODES = frozenset({"PreconditionFailed", "412"})
 _MISSING_CODES = frozenset({"NoSuchKey", "404", "NotFound"})
 
 
+# How many requests one client can have open at once while still reusing its
+# connections. A caller running more threads than this pays for a new TLS
+# connection on most requests, and urllib3 warns about each one.
+MAX_CONNECTIONS = 16
+
+
 @dataclass(frozen=True)
 class S3Credentials:
     """An access key pair for an S3-compatible service, kept out of every repr."""
@@ -41,6 +47,7 @@ def s3_client(
         read_timeout=30,
         retries={"max_attempts": 5, "mode": "standard"},
         request_checksum_calculation="when_supported",
+        max_pool_connections=MAX_CONNECTIONS,
     )
     if credentials is None:
         return boto3.client("s3", endpoint_url=endpoint_url, config=config, region_name=region)

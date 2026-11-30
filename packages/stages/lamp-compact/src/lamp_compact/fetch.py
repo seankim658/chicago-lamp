@@ -10,9 +10,10 @@ from collections.abc import Iterable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from itertools import batched
 
-from lamp_storage import Store
+from lamp_storage import MAX_CONNECTIONS, Store
 
-FETCH_WORKERS = 16
+# One thread for each connection a store keeps, so every request reuses one.
+FETCH_WORKERS = MAX_CONNECTIONS
 _BATCH_SIZE = 64
 
 

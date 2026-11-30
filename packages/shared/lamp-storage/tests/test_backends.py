@@ -6,7 +6,14 @@ from pathlib import Path
 import boto3
 import pytest
 from botocore.stub import Stubber
-from lamp_storage import LocalStore, S3Credentials, S3Store, StorageError, s3_client
+from lamp_storage import (
+    MAX_CONNECTIONS,
+    LocalStore,
+    S3Credentials,
+    S3Store,
+    StorageError,
+    s3_client,
+)
 from moto import mock_aws
 
 # A made-up key pair, which moto accepts like any other.
@@ -114,6 +121,13 @@ def test_s3_client_uses_the_credentials_and_region_it_is_given(
 
     assert client.meta.region_name == "us-east-1"
     assert S3Store(client, s3_bucket).get("a") == b"x"
+
+
+def test_s3_client_keeps_a_connection_for_each_request_it_can_run_at_once() -> None:
+    client = s3_client(endpoint_url=None)
+
+    # The botocore stubs leave out the options a Config was built with.
+    assert client.meta.config.max_pool_connections == MAX_CONNECTIONS  # type: ignore[attr-defined]
 
 
 def test_s3_credentials_never_show_in_their_repr() -> None:
