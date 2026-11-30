@@ -17,6 +17,7 @@ DEFAULT_MEMORY_LIMIT_MB = 400
 _DUCKDB_TYPES = {
     ColumnType.TEXT: "VARCHAR",
     ColumnType.INTEGER: "BIGINT",
+    ColumnType.DOUBLE: "DOUBLE",
     ColumnType.BOOLEAN: "BOOLEAN",
     ColumnType.TIMESTAMP: "TIMESTAMPTZ",
     ColumnType.JSON: "JSON",

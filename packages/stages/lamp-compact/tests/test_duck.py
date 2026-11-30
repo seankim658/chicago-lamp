@@ -12,6 +12,7 @@ def test_every_column_type_reads_from_ndjson(tmp_path: Path) -> None:
     row = {
         "a_text": "20261127 23:59:51",
         "a_integer": 4521,
+        "a_double": 41.848053000001,
         "a_boolean": True,
         "a_timestamp": "2026-11-25T04:30:00+00:00",
         "a_json": {"newField": "1"},
@@ -27,6 +28,7 @@ def test_every_column_type_reads_from_ndjson(tmp_path: Path) -> None:
     assert result == (
         "20261127 23:59:51",
         4521,
+        41.848053000001,
         True,
         datetime(2026, 11, 25, 4, 30, tzinfo=UTC),
         '{"newField":"1"}',

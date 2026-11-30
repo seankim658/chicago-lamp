@@ -7,6 +7,7 @@ from enum import StrEnum
 class ColumnType(StrEnum):
     TEXT = "text"
     INTEGER = "integer"
+    DOUBLE = "double"
     BOOLEAN = "boolean"
     TIMESTAMP = "timestamp"
     JSON = "json"

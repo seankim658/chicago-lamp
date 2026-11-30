@@ -2,6 +2,8 @@
 
 from .columns import Column, ColumnType
 from .compacted import (
+    BUS_PATTERN_TABLE,
+    BUS_ROUTE_TABLE,
     BUS_VEHICLE_TABLE,
     EXTRA_FIELDS,
     POLL_TIME,
@@ -33,6 +35,8 @@ from .layout import (
 
 __all__ = [
     "ATTEMPTS",
+    "BUS_PATTERN_TABLE",
+    "BUS_ROUTE_TABLE",
     "BUS_VEHICLE_TABLE",
     "CHICAGO",
     "COMPACTED_PREFIX",

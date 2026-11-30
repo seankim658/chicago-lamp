@@ -1,5 +1,7 @@
 import pytest
 from lamp_schemas import (
+    BUS_PATTERN_TABLE,
+    BUS_ROUTE_TABLE,
     BUS_VEHICLE_TABLE,
     EXTRA_FIELDS,
     POLL_TIME,
@@ -10,7 +12,7 @@ from lamp_schemas import (
     Feed,
 )
 
-TABLES = [BUS_VEHICLE_TABLE, TRAIN_POSITION_TABLE]
+TABLES = [BUS_VEHICLE_TABLE, TRAIN_POSITION_TABLE, BUS_PATTERN_TABLE, BUS_ROUTE_TABLE]
 
 
 @pytest.mark.parametrize("table", TABLES, ids=lambda table: table.feed.value)
@@ -44,4 +46,28 @@ def test_train_rows_carry_their_line_and_response_time_before_the_train_fields()
 
 
 def test_each_table_names_its_own_feed() -> None:
-    assert [table.feed for table in TABLES] == [Feed.BUS_VEHICLES, Feed.TRAIN_POSITIONS]
+    assert [table.feed for table in TABLES] == [
+        Feed.BUS_VEHICLES,
+        Feed.TRAIN_POSITIONS,
+        Feed.BUS_PATTERNS,
+        Feed.BUS_ROUTES,
+    ]
+
+
+def test_pattern_rows_carry_their_pattern_before_the_point_fields() -> None:
+    names = [column.name for column in BUS_PATTERN_TABLE.columns]
+
+    assert names[2:6] == ["pid", "ln", "rtdir", "seq"]
+
+
+def test_pattern_distances_and_places_are_decimal_numbers() -> None:
+    columns = (*BUS_PATTERN_TABLE.response_columns, *BUS_PATTERN_TABLE.fields)
+    types = {column.name: column.type for column in columns}
+
+    assert types["pid"] is ColumnType.INTEGER
+    assert types["seq"] is ColumnType.INTEGER
+    assert {types[name] for name in ("ln", "lat", "lon", "pdist")} == {ColumnType.DOUBLE}
+
+
+def test_route_fields_are_all_text() -> None:
+    assert all(column.type is ColumnType.TEXT for column in BUS_ROUTE_TABLE.fields)

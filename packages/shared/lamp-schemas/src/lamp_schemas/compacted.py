@@ -74,3 +74,27 @@ TRAIN_POSITION_TABLE = CompactedTable(
         "heading",
     ),
 )
+
+# A pattern row is one point of the pattern, a stop or a waypoint between
+# stops, and carries its pattern's fields. Only stops have stpid and stpnm.
+BUS_PATTERN_TABLE = CompactedTable(
+    feed=Feed.BUS_PATTERNS,
+    response_columns=(
+        Column("pid", ColumnType.INTEGER),
+        Column("ln", ColumnType.DOUBLE),
+        *_text("rtdir"),
+    ),
+    fields=(
+        Column("seq", ColumnType.INTEGER),
+        Column("lat", ColumnType.DOUBLE),
+        Column("lon", ColumnType.DOUBLE),
+        *_text("typ", "stpid", "stpnm"),
+        Column("pdist", ColumnType.DOUBLE),
+    ),
+)
+
+BUS_ROUTE_TABLE = CompactedTable(
+    feed=Feed.BUS_ROUTES,
+    response_columns=(),
+    fields=_text("rt", "rtnm", "rtclr", "rtdd"),
+)
