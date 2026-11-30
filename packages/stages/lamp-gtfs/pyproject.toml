@@ -1,9 +1,10 @@
 [project]
 name = "lamp-gtfs"
 version = "0.0.0"
-description = "Schedule archive that keeps every distinct CTA GTFS zip and the dates it was seen"
+description = "Schedule archive that keeps every distinct CTA GTFS zip, the dates it was seen and its tables"
 requires-python = ">=3.12"
 dependencies = [
+    "duckdb>=2.0.1",
     "httpx>=0.28.1",
     "lamp-storage",
     "pydantic>=2.14.4",

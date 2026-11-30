@@ -231,7 +231,7 @@ These steps use Cloudflare R2. Any S3-compatible service works the same way.
 
 ## 12. Archive the GTFS schedule
 
-Every 6 hours, the GTFS fetch asks CTA for its schedule zip. A new version is stored in the private bucket under its SHA-256, and each Chicago date a version is seen on is recorded under `gtfs/seen/`. When CTA says the zip is unchanged, nothing is downloaded. CTA keeps only its current zip online, so a version missed is lost for good.
+Every 6 hours, the GTFS fetch asks CTA for its schedule zip. A new version is stored in the private bucket under its SHA-256, and each Chicago date a version is seen on is recorded under `gtfs/seen/`. Each version's files are also written as Parquet tables under `gtfs/tables/{sha256}/`, for later stages to read. When CTA says the zip is unchanged, nothing is downloaded. CTA keeps only its current zip online, so a version missed is lost for good.
 
 1. Add the settings.
 
@@ -275,7 +275,7 @@ Every 6 hours, the GTFS fetch asks CTA for its schedule zip. A new version is st
        /opt/chicago-lamp/.venv/bin/lamp-gtfs import /path/to/saved.zip --date YYYY-MM-DD
    ```
 
-   The last line reads `stored a new GTFS version …, recorded as seen on YYYY-MM-DD`.
+   The last line reads `stored a new GTFS version …, recorded as seen on YYYY-MM-DD`, after a line naming the tables it wrote.
 
 6. Start the timer, and the first fetch now.
 
@@ -286,7 +286,7 @@ Every 6 hours, the GTFS fetch asks CTA for its schedule zip. A new version is st
    systemctl list-timers chicago-lamp-gtfs.timer --no-pager
    ```
 
-   The log ends with `stored a new GTFS version …`, or with `downloaded GTFS version …, already stored` when the zip imported in step 5 is still CTA's current one. Later runs usually end with `GTFS version … is unchanged`.
+   The log ends with `stored a new GTFS version … and wrote its tables`, or with `downloaded GTFS version …, already stored` when the zip imported in step 5 is still CTA's current one. Later runs usually end with `GTFS version … is unchanged`.
 
 7. Run the health check once, as in step 10.4. Its log must now end with `… and a GTFS fetch succeeded in the last 24 hours`.
 
@@ -389,6 +389,19 @@ A run keeps the code it started with, and an upload run can go on for hours, so 
 
 A restart misses a poll or two of each feed, so update only when there is something to ship. If a unit file changed, install it again as in step 7, 10, 11, 12 or 13 and run `sudo systemctl daemon-reload` before restarting. The health check, the uploader, the GTFS fetch and compaction run the new code on their next run, with nothing to restart. When only their code changed, skip restarting the collector.
 
+### Writing tables for older GTFS versions
+
+A fetch writes the tables of the version it sees. Versions stored before the fetch wrote tables, and any whose tables failed, get them from this command. Run it once after the update that adds tables. It skips every version that already has them, so running it again is safe.
+
+```bash
+sudo systemd-run --quiet --wait --pipe --uid=chicago-lamp --gid=chicago-lamp \
+    --working-directory=/var/lib/chicago-lamp -p EnvironmentFile=/etc/chicago-lamp/gtfs.env \
+    -p PrivateTmp=yes -p MemoryMax=768M -p Nice=10 -p IOSchedulingClass=idle \
+    /opt/chicago-lamp/.venv/bin/lamp-gtfs tables
+```
+
+It prints a `wrote GTFS version … as tables` line for each version it writes, then `checked N GTFS versions, 0 failed`. Each version takes a minute or two. Don't run it within 15 minutes of a GTFS fetch, at 00:17, 06:17, 12:17 or 18:17 UTC.
+
 ### Redoing older dates
 
 The nightly run redoes only the last 3 dates. When an update changes what compaction writes, redo each older date by hand, so every date's files have the same columns. Run it on the server, giving `--date` once for each date.
@@ -410,6 +423,6 @@ It prints one `compacted …` line for each of the date's five files, then its `
 - **An alert says a feed has no successful poll.** Run `sudo journalctl -u chicago-lamp-collector --since '-20min' --no-pager` and look at the warnings for that feed. If the collector is running and every call fails, CTA's side or the key is the likely cause.
 - **An alert says the check is down, with no failure message.** The reports stopped. Check that the server is up, then run `systemctl status chicago-lamp-health.timer` and `sudo journalctl -u chicago-lamp-health -n 20 --no-pager`. Exit status 3 means the report could not reach Healthchecks.io, and exit status 2 means a setting is wrong, often the ping URL, which must start with `https://`.
 - **An alert says files have waited over 2 hours to upload.** The uploader has stopped or keeps failing. Run `systemctl list-timers chicago-lamp-uploader.timer --no-pager` to check its timer is on, then read the uploader's log as in the next item. The alert names the oldest file waiting. Once the uploader catches up, the next check clears it.
-- **An alert says no GTFS fetch has succeeded.** The fetch has failed for 24 hours, or its timer is off. Run `systemctl list-timers chicago-lamp-gtfs.timer --no-pager` to check the timer, then `sudo journalctl -u chicago-lamp-gtfs -n 20 --no-pager` to see why. `answered HTTP` means CTA's server refused, and `not a zip` or `lacks` means CTA sent something other than a GTFS zip, so nothing was stored. Exit status 2 means a setting in `/etc/chicago-lamp/gtfs.env` is wrong. Once a fetch succeeds, the next check clears it. CTA keeps only its current zip online, so fix this within days.
+- **An alert says no GTFS fetch has succeeded.** The fetch has failed for 24 hours, or its timer is off. Run `systemctl list-timers chicago-lamp-gtfs.timer --no-pager` to check the timer, then `sudo journalctl -u chicago-lamp-gtfs -n 20 --no-pager` to see why. `answered HTTP` means CTA's server refused, and `not a zip` or `lacks` means CTA sent something other than a GTFS zip, so nothing was stored. `can't be read as GTFS CSV` means the zip was stored and its sighting recorded, but one of its files couldn't be made into a table, so later stages can't use that version until the code handles the file. Exit status 2 means a setting in `/etc/chicago-lamp/gtfs.env` is wrong. Once a fetch succeeds, the next check clears it. CTA keeps only its current zip online, so fix this within days.
 - **An alert says no nightly compaction has succeeded.** Last night's run failed, or the timer is off. Run `systemctl list-timers chicago-lamp-compact.timer --no-pager` to check the timer, then `sudo journalctl -u chicago-lamp-compact --since '-1day' --no-pager` to see why. Each `could not compact` or `could not write` line names the date and file that failed, and why. A missing raw file, or a field CTA sent with an unexpected type, fails that file until it's fixed. Raw files are never changed, so once the cause is fixed, run `sudo systemctl start chicago-lamp-compact` to redo the last 3 dates, and the next check clears the alert. Redoing a date with `--date`, as in "Redoing older dates", never clears the alert. A log line saying the run was killed by the OOM killer means it hit its 800 MB cap, so lower `LAMP_COMPACT_MEMORY_LIMIT_MB` in `/etc/chicago-lamp/compact.env`. A killed run never logs its `held at most` line, so compare the cap with the line from earlier nights.
 - **The uploader failed.** `systemctl status chicago-lamp-uploader` shows the last run, and `sudo journalctl -u chicago-lamp-uploader -n 20 --no-pager` says why. Files that failed stay in the buffer, and the next run tries them again. Exit status 2 means a setting in `/etc/chicago-lamp/uploader.env` is wrong. `stopped after 3 failed uploads in a row` means the bucket can't be reached, often because the server's IP address changed and the token no longer allows it. `a different object already exists` means the bucket holds another file under the same name. The uploader never replaces it, so compare the two before deciding what to do. `no longer matches its logged upload` means a buffered copy changed after it was uploaded. The uploader keeps that copy and fails every run until it's dealt with. The bucket holds the copy that was uploaded, so compare the two, and once you're sure the bucket's copy is right, delete the buffered one by hand with `sudo rm`.

@@ -1,3 +1,4 @@
+import hashlib
 from collections.abc import Callable, Iterator
 from datetime import UTC, datetime
 from pathlib import Path
@@ -53,10 +54,13 @@ def test_fetch_stores_the_zip_and_its_sighting(
     assert main(["fetch"]) == 0
 
     keys = bucket_keys()
-    assert len(keys) == 2
     assert keys[0].startswith("gtfs/")
     assert keys[0].endswith(".zip")
     assert keys[1].startswith("gtfs/seen/2026-11-28/")
+    sha256 = keys[0].removeprefix("gtfs/").removesuffix(".zip")
+    tables = [key for key in keys if key.startswith(f"gtfs/tables/{sha256}/")]
+    assert len(tables) == len(keys) - 2
+    assert f"gtfs/tables/{sha256}/trips.parquet" in tables
     assert "stored a new GTFS version" in capsys.readouterr().err
 
 
@@ -95,8 +99,47 @@ def test_import_stores_a_saved_zip_as_seen_on_its_date(
 
     assert main(["import", str(saved), "--date", "2026-11-27"]) == 0
 
-    assert bucket_keys()[1].startswith("gtfs/seen/2026-11-27/")
+    keys = bucket_keys()
+    assert keys[1].startswith("gtfs/seen/2026-11-27/")
+    assert keys[-1].endswith("/trips.parquet")
     assert "recorded as seen on 2026-11-27" in capsys.readouterr().err
+
+
+@pytest.mark.usefixtures("bucket")
+def test_tables_writes_every_stored_version_that_lacks_them(
+    make_feed: MakeFeed, capsys: pytest.CaptureFixture[str]
+) -> None:
+    s3 = boto3.client("s3")
+    for marker in ("one", "two"):
+        s3.put_object(
+            Bucket=BUCKET, Key=f"gtfs/{marker_hash(marker)}.zip", Body=make_feed(marker=marker)
+        )
+
+    assert main(["tables"]) == 0
+
+    trips = [key for key in bucket_keys() if key.endswith("/trips.parquet")]
+    assert len(trips) == 2
+    assert "checked 2 GTFS versions, 0 failed" in capsys.readouterr().err
+
+
+@pytest.mark.usefixtures("bucket")
+def test_tables_exits_1_when_a_version_fails_and_still_writes_the_rest(
+    make_feed: MakeFeed, capsys: pytest.CaptureFixture[str]
+) -> None:
+    s3 = boto3.client("s3")
+    s3.put_object(Bucket=BUCKET, Key=f"gtfs/{marker_hash('good')}.zip", Body=make_feed())
+    broken = make_feed(marker="ragged,row")
+    s3.put_object(Bucket=BUCKET, Key=f"gtfs/{marker_hash('broken')}.zip", Body=broken)
+
+    assert main(["tables"]) == EXIT_FAILED
+
+    assert f"gtfs/tables/{marker_hash('good')}/trips.parquet" in bucket_keys()
+    assert "1 failed" in capsys.readouterr().err
+
+
+def marker_hash(marker: str) -> str:
+    """A made-up SHA-256 for a stored zip, since the tables command trusts the key."""
+    return hashlib.sha256(marker.encode()).hexdigest()
 
 
 @pytest.mark.usefixtures("bucket")

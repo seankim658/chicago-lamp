@@ -9,6 +9,7 @@ from lamp_gtfs.download import Downloader, DownloadError
 from lamp_gtfs.feed import InvalidFeedError
 from lamp_gtfs.fetch import Fetcher, chicago_date
 from lamp_gtfs.state import STATE_FILE_NAME, StateFile
+from lamp_gtfs.tables import TableWriter, table_key
 from lamp_storage import LocalStore
 
 MakeFeed = Callable[..., bytes]
@@ -49,9 +50,8 @@ def state_dir(tmp_path: Path) -> Path:
 
 def fetcher(cta: FakeCta, store: LocalStore, state_dir: Path) -> Fetcher:
     client = httpx.Client(transport=httpx.MockTransport(cta.handle))
-    return Fetcher(
-        Downloader(client, "https://cta.example/gtfs.zip"), GtfsArchive(store), StateFile(state_dir)
-    )
+    downloader = Downloader(client, "https://cta.example/gtfs.zip")
+    return Fetcher(downloader, GtfsArchive(store), TableWriter(store), StateFile(state_dir))
 
 
 def test_sighting_dates_are_chicago_dates() -> None:
@@ -67,6 +67,40 @@ def test_a_first_fetch_stores_the_zip_and_records_it_as_seen(
     assert store.exists(zip_key(report.sha256))
     assert store.exists(sighting_key(report.sha256, date(2026, 11, 27)))
     assert StateFile(state_dir).load() is not None
+
+
+def test_a_new_zip_gets_its_tables(store: LocalStore, state_dir: Path, make_feed: MakeFeed) -> None:
+    report = fetcher(FakeCta(make_feed()), store, state_dir).run(NOW)
+
+    assert report.wrote_tables
+    assert store.exists(table_key(report.sha256, "stop_times"))
+    assert "and wrote its tables" in report.summary()
+
+
+def test_an_unchanged_zip_gets_the_tables_an_earlier_run_left_unwritten(
+    store: LocalStore, state_dir: Path, make_feed: MakeFeed
+) -> None:
+    cta = FakeCta(make_feed())
+    first = fetcher(cta, store, state_dir).run(NOW)
+    store.delete(table_key(first.sha256, "trips"))
+
+    again = fetcher(cta, store, state_dir).run(LATER)
+
+    assert not again.downloaded
+    assert again.wrote_tables
+    assert store.exists(table_key(first.sha256, "trips"))
+
+
+def test_a_zip_with_tables_is_not_written_again(
+    store: LocalStore, state_dir: Path, make_feed: MakeFeed
+) -> None:
+    cta = FakeCta(make_feed())
+    fetcher(cta, store, state_dir).run(NOW)
+
+    again = fetcher(cta, store, state_dir).run(LATER)
+
+    assert not again.wrote_tables
+    assert again.summary().endswith("is unchanged")
 
 
 def test_an_unchanged_zip_is_not_downloaded_but_is_seen_again(
@@ -131,7 +165,7 @@ def test_a_304_to_a_request_with_no_conditions_fails(store: LocalStore, state_di
         return httpx.Response(304)
 
     client = httpx.Client(transport=httpx.MockTransport(always_unchanged))
-    run = Fetcher(Downloader(client), GtfsArchive(store), StateFile(state_dir))
+    run = Fetcher(Downloader(client), GtfsArchive(store), TableWriter(store), StateFile(state_dir))
 
     with pytest.raises(DownloadError, match="no conditions"):
         run.run(NOW)

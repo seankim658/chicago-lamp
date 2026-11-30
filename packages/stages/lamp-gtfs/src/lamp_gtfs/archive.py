@@ -8,6 +8,8 @@ ever rewritten. A sighting is written only after its zip is stored.
 
 import hashlib
 import json
+import re
+from collections.abc import Iterator
 from dataclasses import dataclass
 from datetime import date
 
@@ -17,6 +19,8 @@ from .feed import check_feed
 
 ZIP_PREFIX = "gtfs/"
 SEEN_PREFIX = "gtfs/seen/"
+# Other files sit under gtfs/ too, so a stored zip is told apart by its whole key.
+_ZIP_KEY = re.compile(r"gtfs/(?P<sha256>[0-9a-f]{64})\.zip")
 
 
 @dataclass(frozen=True)
@@ -41,6 +45,13 @@ class GtfsArchive:
             self._store.put_new(zip_key(sha256), data)
         self.record_sighting(sha256, seen_on)
         return Added(sha256, new_version)
+
+    def versions(self) -> Iterator[str]:
+        """The SHA-256 of every stored zip, in sorted order."""
+        for key in self._store.list_keys(ZIP_PREFIX):
+            match = _ZIP_KEY.fullmatch(key)
+            if match is not None:
+                yield match["sha256"]
 
     def has_version(self, sha256: str) -> bool:
         return self._store.exists(zip_key(sha256))

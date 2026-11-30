@@ -94,3 +94,12 @@ def test_has_version_is_true_only_for_a_stored_zip(store: LocalStore, make_feed:
 
     assert archive.has_version(added.sha256)
     assert not archive.has_version("0" * 64)
+
+
+def test_versions_lists_only_stored_zips(store: LocalStore, make_feed: MakeFeed) -> None:
+    archive = GtfsArchive(store)
+    first = archive.add(make_feed(marker="one"), FIRST_DAY)
+    second = archive.add(make_feed(marker="two"), NEXT_DAY)
+    store.put(f"gtfs/tables/{first.sha256}/trips.parquet", b"table")
+
+    assert list(archive.versions()) == sorted([first.sha256, second.sha256])

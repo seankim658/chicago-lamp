@@ -8,6 +8,7 @@ from zoneinfo import ZoneInfo
 from .archive import GtfsArchive
 from .download import Downloaded, Downloader, DownloadError
 from .state import FetchState, StateFile
+from .tables import TableWriter
 
 logger = logging.getLogger(__name__)
 
@@ -19,13 +20,15 @@ class FetchReport:
     sha256: str
     downloaded: bool
     new_version: bool
+    wrote_tables: bool = False
 
     def summary(self) -> str:
+        tables = " and wrote its tables" if self.wrote_tables else ""
         if self.new_version:
-            return f"stored a new GTFS version {self.sha256}"
+            return f"stored a new GTFS version {self.sha256}{tables}"
         if self.downloaded:
-            return f"downloaded GTFS version {self.sha256}, already stored"
-        return f"GTFS version {self.sha256} is unchanged"
+            return f"downloaded GTFS version {self.sha256}, already stored{tables}"
+        return f"GTFS version {self.sha256} is unchanged{tables}"
 
 
 def chicago_date(now: datetime) -> date:
@@ -33,16 +36,21 @@ def chicago_date(now: datetime) -> date:
 
 
 class Fetcher:
-    def __init__(self, downloader: Downloader, archive: GtfsArchive, state: StateFile) -> None:
+    def __init__(
+        self, downloader: Downloader, archive: GtfsArchive, tables: TableWriter, state: StateFile
+    ) -> None:
         self._downloader = downloader
         self._archive = archive
+        self._tables = tables
         self._state = state
 
     def run(self, now: datetime) -> FetchReport:
-        """Record today's zip as seen, storing it first if it is new.
+        """Record today's zip as seen, storing it first if it is new, and make sure it has tables.
 
-        Raise DownloadError, InvalidFeedError or StorageError when the run
-        fails. A failed run leaves the saved state as it was.
+        Raise DownloadError, InvalidFeedError, InvalidTableError or
+        StorageError when the run fails. A run that fails before its zip is
+        recorded leaves the saved state as it was, and one that fails on the
+        tables writes them on the next run.
         """
         seen_on = chicago_date(now)
         known = self._known_state()
@@ -54,7 +62,8 @@ class Fetcher:
     def _add(self, result: Downloaded, seen_on: date) -> FetchReport:
         added = self._archive.add(result.data, seen_on)
         self._state.save(FetchState(added.sha256, result.validators))
-        return FetchReport(added.sha256, downloaded=True, new_version=added.new_version)
+        wrote_tables = self._tables.ensure(added.sha256, result.data)
+        return FetchReport(added.sha256, True, added.new_version, wrote_tables)
 
     def _still_seen(self, known: FetchState | None, seen_on: date) -> FetchReport:
         """Record the known zip as seen today, after CTA said it is unchanged."""
@@ -62,7 +71,8 @@ class Fetcher:
             raise DownloadError("CTA answered 304 Not Modified to a request with no conditions")
         self._archive.record_sighting(known.sha256, seen_on)
         self._state.save(known)
-        return FetchReport(known.sha256, downloaded=False, new_version=False)
+        wrote_tables = self._tables.ensure(known.sha256)
+        return FetchReport(known.sha256, False, False, wrote_tables)
 
     def _known_state(self) -> FetchState | None:
         """The saved state, unless its zip is missing from the archive."""

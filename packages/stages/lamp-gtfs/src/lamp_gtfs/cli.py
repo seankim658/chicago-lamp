@@ -16,6 +16,7 @@ from .feed import InvalidFeedError
 from .fetch import Fetcher, chicago_date
 from .settings import FetchSettings
 from .state import StateFile
+from .tables import InvalidTableError, TableWriter
 
 logger = logging.getLogger(__name__)
 
@@ -27,6 +28,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     arguments = _parser().parse_args(argv)
     if arguments.command == "fetch":
         return fetch()
+    if arguments.command == "tables":
+        return write_missing_tables()
     return import_zip(arguments.path, arguments.date)
 
 
@@ -36,12 +39,13 @@ def fetch() -> int:
     if settings is None:
         return EXIT_BAD_INPUT
     configure_storage_logging(settings.secrets())
-    archive = GtfsArchive(settings.private_store())
+    store = settings.private_store()
+    state = StateFile(settings.lamp_gtfs_state_dir)
     with schedule_client() as client:
-        fetcher = Fetcher(Downloader(client), archive, StateFile(settings.lamp_gtfs_state_dir))
+        fetcher = Fetcher(Downloader(client), GtfsArchive(store), TableWriter(store), state)
         try:
             report = fetcher.run(utc_now())
-        except (DownloadError, InvalidFeedError, StorageError) as error:
+        except (DownloadError, InvalidFeedError, InvalidTableError, StorageError, OSError) as error:
             logger.error("the GTFS fetch failed: %s", error)
             return EXIT_FAILED
     logger.info("%s", report.summary())
@@ -57,13 +61,46 @@ def import_zip(path: Path, seen_on: date) -> int:
     if settings is None:
         return EXIT_BAD_INPUT
     configure_storage_logging(settings.secrets())
+    store = settings.private_store()
     try:
-        added = GtfsArchive(settings.private_store()).add(path.read_bytes(), seen_on)
-    except (OSError, InvalidFeedError, StorageError) as error:
+        data = path.read_bytes()
+        added = GtfsArchive(store).add(data, seen_on)
+        TableWriter(store).ensure(added.sha256, data)
+    except (OSError, InvalidFeedError, InvalidTableError, StorageError) as error:
         logger.error("could not import %s: %s", path, error)
         return EXIT_FAILED
     logger.info("%s", _import_summary(added, seen_on))
     return 0
+
+
+def write_missing_tables() -> int:
+    """Write the tables of every stored version that lacks them, reading settings as fetch does.
+
+    One version failing doesn't stop the others.
+    """
+    settings = _read_settings(S3Settings)
+    if settings is None:
+        return EXIT_BAD_INPUT
+    configure_storage_logging(settings.secrets())
+    store = settings.private_store()
+    writer = TableWriter(store)
+    try:
+        versions = list(GtfsArchive(store).versions())
+    except StorageError as error:
+        logger.error("could not list the stored GTFS versions: %s", error)
+        return EXIT_FAILED
+    failed = [sha256 for sha256 in versions if not _write_tables(writer, sha256)]
+    logger.info("checked %d GTFS versions, %d failed", len(versions), len(failed))
+    return EXIT_FAILED if failed else 0
+
+
+def _write_tables(writer: TableWriter, sha256: str) -> bool:
+    try:
+        writer.ensure(sha256)
+    except (InvalidTableError, StorageError, OSError) as error:
+        logger.error("could not write the tables of GTFS version %s: %s", sha256, error)
+        return False
+    return True
 
 
 def utc_now() -> datetime:
@@ -88,13 +125,18 @@ def _parser() -> argparse.ArgumentParser:
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser(
         "fetch",
-        help="Download CTA's GTFS zip once, store it in LAMP_PRIVATE_BUCKET if it is new, "
-        "and record it as seen today. Exit 1 when the fetch failed.",
+        help="Download CTA's GTFS zip once, store it in LAMP_PRIVATE_BUCKET with its tables "
+        "if it is new, and record it as seen today. Exit 1 when the fetch failed.",
+    )
+    commands.add_parser(
+        "tables",
+        help="Write the Parquet tables of every GTFS version in LAMP_PRIVATE_BUCKET that "
+        "lacks them. Exit 1 when one can't be written.",
     )
     importer = commands.add_parser(
         "import",
-        help="Store a GTFS zip saved by hand in LAMP_PRIVATE_BUCKET, and record it as seen "
-        "on a Chicago date. Exit 1 when it can't be stored.",
+        help="Store a GTFS zip saved by hand in LAMP_PRIVATE_BUCKET with its tables, and "
+        "record it as seen on a Chicago date. Exit 1 when it can't be stored.",
     )
     importer.add_argument("path", type=Path, help="the saved zip")
     importer.add_argument(

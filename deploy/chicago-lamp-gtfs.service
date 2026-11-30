@@ -26,10 +26,11 @@ UMask=0077
 # The collector comes first on a one-CPU host.
 Nice=10
 IOSchedulingClass=idle
-# The zip is about 50 MB and is held in memory. This cap keeps a far larger
-# answer from crowding out the collector.
+# The zip is about 50 MB and is held in memory, and writing a new version's
+# tables uses up to 300 MB more. This cap keeps a far larger answer from
+# crowding out the collector.
 MemoryMax=768M
-# A run usually takes under a minute.
+# A run usually takes under a minute, and a few minutes when it writes tables.
 TimeoutStartSec=15min
 
 # The fetch writes only its state folder, and makes outgoing HTTPS calls.
