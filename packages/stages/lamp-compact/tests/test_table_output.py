@@ -7,9 +7,23 @@ from pathlib import Path
 import duckdb
 import pytest
 from lamp_compact.day import DayCompactor, Workspace
-from lamp_compact.repeats import BUS_VEHICLE_REPEATS, TRAIN_POSITION_REPEATS
+from lamp_compact.repeats import (
+    BUS_PATTERN_REPEATS,
+    BUS_ROUTE_REPEATS,
+    BUS_VEHICLE_REPEATS,
+    TRAIN_POSITION_REPEATS,
+    RepeatRule,
+)
 from lamp_compact.table_output import TableOutput
-from lamp_schemas import BUS_VEHICLE_TABLE, CHICAGO, TRAIN_POSITION_TABLE, CompactedTable
+from lamp_schemas import (
+    BUS_PATTERN_TABLE,
+    BUS_ROUTE_TABLE,
+    BUS_VEHICLE_TABLE,
+    CHICAGO,
+    TRAIN_POSITION_TABLE,
+    CompactedTable,
+    Feed,
+)
 from lamp_storage import LocalStore
 
 Row = dict[str, object]
@@ -18,6 +32,14 @@ DAY = date(2026, 11, 24)
 JOURNAL_KEY = "coverage/journal/2026-11-24/20261125T04Z.jsonl"
 BUS_KEY = "compacted/bus_vehicles/2026-11-24.parquet"
 TRAIN_KEY = "compacted/train_positions/2026-11-24.parquet"
+PATTERN_KEY = "compacted/bus_patterns/2026-11-24.parquet"
+ROUTE_KEY = "compacted/bus_routes/2026-11-24.parquet"
+REPEATS: dict[Feed, RepeatRule] = {
+    Feed.BUS_VEHICLES: BUS_VEHICLE_REPEATS,
+    Feed.TRAIN_POSITIONS: TRAIN_POSITION_REPEATS,
+    Feed.BUS_PATTERNS: BUS_PATTERN_REPEATS,
+    Feed.BUS_ROUTES: BUS_ROUTE_REPEATS,
+}
 # 10:30 pm on 24 November in Chicago, and the next bus poll.
 FIRST = datetime(2026, 11, 25, 4, 30, tzinfo=UTC)
 SECOND = datetime(2026, 11, 25, 4, 30, 30, tzinfo=UTC)
@@ -71,6 +93,19 @@ def trains(*routes: object) -> object:
     return {"ctatt": {"tmst": "2026-11-24T22:30:05", "errCd": "0", "route": list(routes)}}
 
 
+def patterns(*ptr: object) -> object:
+    return {"bustime-response": {"ptr": list(ptr)}}
+
+
+def pattern(pid: int, *seqs: int) -> Row:
+    points = [{"seq": seq, "typ": "W", "lat": 41.8, "lon": -87.6, "pdist": 0.0} for seq in seqs]
+    return {"pid": pid, "ln": 1000.0, "rtdir": "Eastbound", "pt": points}
+
+
+def routes(*names: tuple[str, str]) -> object:
+    return {"bustime-response": {"routes": [{"rt": rt, "rtnm": rtnm} for rt, rtnm in names]}}
+
+
 def bus(vid: str, tmstmp: str, **fields: object) -> Row:
     return {"vid": vid, "tmstmp": tmstmp, **fields}
 
@@ -87,8 +122,7 @@ def compact(
     table: CompactedTable = BUS_VEHICLE_TABLE,
 ) -> bool:
     build.write_journal(make_journal)
-    repeats = BUS_VEHICLE_REPEATS if table is BUS_VEHICLE_TABLE else TRAIN_POSITION_REPEATS
-    output = TableOutput(store, table, repeats)
+    output = TableOutput(store, table, REPEATS[table.feed])
     return DayCompactor(store, Workspace(work_dir), [output]).compact(DAY)
 
 
@@ -285,3 +319,60 @@ def test_a_bad_raw_file_fails_the_feed_and_keeps_its_earlier_file(
     assert store.get(BUS_KEY) == earlier
     assert message in caplog.text
     assert raw_path in caplog.text
+
+
+def test_a_pattern_fetched_again_keeps_only_the_points_of_its_first_fetch(
+    store: LocalStore,
+    work_dir: Path,
+    tmp_path: Path,
+    build: Day,
+    make_journal: Callable[..., bytes],
+) -> None:
+    first = build.response("bus_patterns", FIRST, patterns(pattern(7, 1, 2)))
+    build.response("bus_patterns", SECOND, patterns(pattern(7, 1, 2, 3), pattern(8, 1)))
+
+    assert compact(store, work_dir, build, make_journal, BUS_PATTERN_TABLE)
+
+    file = read(store, PATTERN_KEY, tmp_path)
+    assert file.columns == [column.name for column in BUS_PATTERN_TABLE.columns]
+    assert file.select("pid, seq, raw_path").fetchall() == [
+        (7, 1, first),
+        (7, 2, first),
+        (8, 1, build.rows[1]["raw_path"]),
+    ]
+
+
+def test_pattern_places_and_distances_are_stored_as_doubles(
+    store: LocalStore,
+    work_dir: Path,
+    tmp_path: Path,
+    build: Day,
+    make_journal: Callable[..., bytes],
+) -> None:
+    build.response("bus_patterns", FIRST, patterns(pattern(7, 1)))
+
+    compact(store, work_dir, build, make_journal, BUS_PATTERN_TABLE)
+
+    file = read(store, PATTERN_KEY, tmp_path).select("ln, lat, lon, pdist")
+    assert [str(kind) for kind in file.types] == ["DOUBLE"] * 4
+    assert file.fetchall() == [(1000.0, 41.8, -87.6, 0.0)]
+
+
+def test_a_route_listed_by_several_polls_is_kept_once_as_first_listed(
+    store: LocalStore,
+    work_dir: Path,
+    tmp_path: Path,
+    build: Day,
+    make_journal: Callable[..., bytes],
+) -> None:
+    build.response("bus_routes", FIRST, routes(("1", "Old Name"), ("X9", "Express")))
+    build.response("bus_routes", SECOND, routes(("1", "New Name"), ("2", "Added")))
+
+    assert compact(store, work_dir, build, make_journal, BUS_ROUTE_TABLE)
+
+    file = read(store, ROUTE_KEY, tmp_path)
+    assert file.select("rt, rtnm, poll_time_utc").fetchall() == [
+        ("1", "Old Name", FIRST),
+        ("X9", "Express", FIRST),
+        ("2", "Added", SECOND),
+    ]

@@ -5,14 +5,24 @@ import sys
 from collections.abc import Sequence
 from datetime import UTC, date, datetime
 
-from lamp_schemas import BUS_VEHICLE_TABLE, TRAIN_POSITION_TABLE
+from lamp_schemas import (
+    BUS_PATTERN_TABLE,
+    BUS_ROUTE_TABLE,
+    BUS_VEHICLE_TABLE,
+    TRAIN_POSITION_TABLE,
+)
 from lamp_storage import Store, configure_storage_logging
 from pydantic import ValidationError
 
 from .coverage import CoverageOutput
 from .dates import RECENT_DATES, UnfinishedDateError, check_finished, recent_finished_dates
 from .day import DayCompactor, Output, Workspace
-from .repeats import BUS_VEHICLE_REPEATS, TRAIN_POSITION_REPEATS
+from .repeats import (
+    BUS_PATTERN_REPEATS,
+    BUS_ROUTE_REPEATS,
+    BUS_VEHICLE_REPEATS,
+    TRAIN_POSITION_REPEATS,
+)
 from .settings import CompactSettings
 from .table_output import TableOutput
 
@@ -52,6 +62,8 @@ def outputs(store: Store) -> list[Output]:
         CoverageOutput(store),
         TableOutput(store, BUS_VEHICLE_TABLE, BUS_VEHICLE_REPEATS),
         TableOutput(store, TRAIN_POSITION_TABLE, TRAIN_POSITION_REPEATS),
+        TableOutput(store, BUS_ROUTE_TABLE, BUS_ROUTE_REPEATS),
+        TableOutput(store, BUS_PATTERN_TABLE, BUS_PATTERN_REPEATS),
     ]
 
 

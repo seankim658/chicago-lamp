@@ -2,7 +2,7 @@ import json
 
 import pytest
 from lamp_compact.rows import InvalidRowError, read_rows
-from lamp_schemas import BUS_VEHICLE_TABLE, TRAIN_POSITION_TABLE, Feed
+from lamp_schemas import BUS_PATTERN_TABLE, BUS_VEHICLE_TABLE, TRAIN_POSITION_TABLE, Feed
 
 # Hand-written pings in the shape CTA documents, holding no CTA data.
 BUS = {
@@ -25,6 +25,19 @@ BUS = {
     "stst": 3600,
     "stsd": "2026-10-31",
 }
+# A stop and a waypoint, in the shape getpatterns sends them.
+PATTERN = {"pid": 5021, "ln": 23749.0, "rtdir": "Eastbound"}
+STOP = {
+    "seq": 1,
+    "lat": 41.848053000001,
+    "lon": -87.80919,
+    "typ": "S",
+    "stpid": "6968",
+    "stpnm": "Example Mall",
+    "pdist": 0.0,
+}
+WAYPOINT = {"seq": 2, "lat": 41.84813, "lon": -87.80919, "typ": "W", "pdist": 0.0}
+ROUTE = {"rt": "X9", "rtnm": "Example Express", "rtclr": "#336633", "rtdd": "X9"}
 TRAIN = {
     "rn": "901",
     "destSt": "30001",
@@ -139,7 +152,8 @@ def test_a_train_field_sent_as_a_number_stops_the_response() -> None:
         (Feed.BUS_VEHICLES, bustime(vehicle=["1001"]), "vehicle entry must be an object"),
         (Feed.TRAIN_POSITIONS, ctatt({"@name": 7}), "route.@name must be text or null, got 7"),
         (Feed.TRAIN_POSITIONS, ctatt(tmst=20261101), "ctatt.tmst must be text or null"),
-        (Feed.BUS_PATTERNS, b"{}", "bus_patterns has no row reader"),
+        (Feed.BUS_PATTERNS, bustime(ptr=[{"pid": 1, "pt": 5}]), "pt entry must be an object"),
+        (Feed.GTFSRT_SERVICE_ALERTS, b"{}", "gtfsrt_service_alerts has no row reader"),
     ],
 )
 def test_a_response_of_the_wrong_shape_says_what_was_wrong(
@@ -147,3 +161,68 @@ def test_a_response_of_the_wrong_shape_says_what_was_wrong(
 ) -> None:
     with pytest.raises(InvalidRowError, match=message):
         read_rows(feed, body)
+
+
+def test_each_pattern_point_is_a_row_carrying_its_pattern() -> None:
+    body = bustime(ptr=[{**PATTERN, "pt": [STOP, WAYPOINT]}])
+
+    rows = read_rows(Feed.BUS_PATTERNS, body)
+
+    assert rows == [
+        {**PATTERN, **STOP, "extra_fields": None},
+        {**PATTERN, **WAYPOINT, "stpid": None, "stpnm": None, "extra_fields": None},
+    ]
+    assert list(rows[0]) == [column.name for column in BUS_PATTERN_TABLE.columns[2:]]
+
+
+def test_a_pattern_with_no_points_still_has_a_row() -> None:
+    [row] = read_rows(Feed.BUS_PATTERNS, bustime(ptr={**PATTERN, "pt": []}))
+
+    assert row["pid"] == PATTERN["pid"]
+    assert row["seq"] is None
+
+
+def test_new_fields_of_a_pattern_and_of_its_points_share_extra_fields() -> None:
+    point = {**STOP, "newPointField": 1}
+    body = bustime(ptr=[{**PATTERN, "dtrid": "D1", "pt": [point]}])
+
+    [row] = read_rows(Feed.BUS_PATTERNS, body)
+
+    assert row["extra_fields"] == {"dtrid": "D1", "newPointField": 1}
+
+
+def test_a_new_field_on_both_a_pattern_and_its_point_stops_the_response() -> None:
+    body = bustime(ptr=[{**PATTERN, "dtrid": "D1", "pt": [{**STOP, "dtrid": "D2"}]}])
+
+    with pytest.raises(InvalidRowError, match="point 0 and its pattern both have the new field"):
+        read_rows(Feed.BUS_PATTERNS, body)
+
+
+@pytest.mark.parametrize(
+    ("value", "accepted"),
+    [(0.5, True), (0, True), (None, True), ("0.5", False), (True, False)],
+    ids=["decimal", "whole number", "null", "text", "true"],
+)
+def test_a_decimal_field_takes_any_json_number(value: object, accepted: bool) -> None:
+    body = bustime(ptr=[{**PATTERN, "pt": [{**STOP, "pdist": value}]}])
+
+    if accepted:
+        [row] = read_rows(Feed.BUS_PATTERNS, body)
+        assert row["pdist"] == value
+    else:
+        with pytest.raises(InvalidRowError, match="field pdist must be double or null"):
+            read_rows(Feed.BUS_PATTERNS, body)
+
+
+def test_a_pattern_field_of_the_wrong_type_names_the_pattern() -> None:
+    body = bustime(ptr=[{**PATTERN, "pid": "5021", "pt": [STOP]}])
+
+    with pytest.raises(InvalidRowError, match="pattern 0 field pid must be integer or null"):
+        read_rows(Feed.BUS_PATTERNS, body)
+
+
+def test_each_route_is_a_row_with_route_numbers_kept_as_text() -> None:
+    rows = read_rows(Feed.BUS_ROUTES, bustime(routes=[ROUTE, {**ROUTE, "rt": "1"}]))
+
+    assert [row["rt"] for row in rows] == ["X9", "1"]
+    assert rows[0] == {**ROUTE, "extra_fields": None}

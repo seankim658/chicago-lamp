@@ -18,7 +18,7 @@ from lamp_storage import Store
 from .day import GatheredDay, RawResponse, Written
 from .duck import identifier, parquet_rows, read_ndjson, write_parquet
 from .fetch import fetch_bodies
-from .repeats import RepeatRule, stamped_instant
+from .repeats import Keep, RepeatRule, stamped_instant
 from .rows import InvalidRowError, Row, read_rows
 
 # Columns only compaction uses, to order rows and find repeats. They never reach the file.
@@ -91,4 +91,7 @@ class TableOutput:
         if self._repeats.stamp is not None:
             key_fields = (*key_fields, _INSTANT.name)
         key = ", ".join(identifier(name) for name in key_fields)
+        if self._repeats.keep is Keep.FIRST_RESPONSE:
+            response = identifier(_RESPONSE.name)
+            return f"{response} = min({response}) OVER (PARTITION BY {key})"
         return f"row_number() OVER (PARTITION BY {key} ORDER BY {order}) = 1"

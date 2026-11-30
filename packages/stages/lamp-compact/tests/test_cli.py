@@ -81,7 +81,7 @@ def test_run_with_no_date_compacts_the_three_most_recent_finished_dates(
 
 
 @pytest.mark.usefixtures("bucket")
-def test_run_writes_the_bus_and_train_files_beside_the_coverage_file(
+def test_run_writes_every_feed_file_beside_the_coverage_file(
     make_row: Callable[..., Row],
     make_journal: Callable[..., bytes],
 ) -> None:
@@ -93,6 +93,8 @@ def test_run_writes_the_bus_and_train_files_beside_the_coverage_file(
     assert main(["run", "--date", "2026-11-27"]) == 0
 
     assert [key for key in bucket_keys() if key.endswith(".parquet")] == [
+        "compacted/bus_patterns/2026-11-27.parquet",
+        "compacted/bus_routes/2026-11-27.parquet",
         "compacted/bus_vehicles/2026-11-27.parquet",
         "compacted/train_positions/2026-11-27.parquet",
         "coverage/2026-11-27.parquet",

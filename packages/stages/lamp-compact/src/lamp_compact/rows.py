@@ -8,15 +8,26 @@ feed.
 """
 
 import json
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 
-from lamp_schemas import BUS_VEHICLE_TABLE, TRAIN_POSITION_TABLE, ColumnType, CompactedTable, Feed
+from lamp_schemas import (
+    BUS_PATTERN_TABLE,
+    BUS_ROUTE_TABLE,
+    BUS_VEHICLE_TABLE,
+    TRAIN_POSITION_TABLE,
+    Column,
+    ColumnType,
+    CompactedTable,
+    Feed,
+)
 
 Row = dict[str, object]
 
 _SHOWN_VALUE_LENGTH = 80
 # Train Tracker names each route entry's line in this field.
 _LINE_FIELD = "@name"
+# Bus Tracker lists a pattern's points in this field.
+_POINTS_FIELD = "pt"
 
 
 class InvalidRowError(ValueError):
@@ -55,8 +66,53 @@ def _train_positions(body: bytes) -> list[Row]:
 
 
 def _entry_row(table: CompactedTable, entry: dict[str, object], label: str) -> Row:
+    row = _typed_fields(table.fields, entry, label)
+    row["extra_fields"] = _extra_fields(entry, _names(table.fields)) or None
+    return row
+
+
+def _bus_patterns(body: bytes) -> list[Row]:
+    response = _object(_json(body), "bustime-response")
+    rows: list[Row] = []
+    for number, pattern in enumerate(_entries(response, "ptr")):
+        rows.extend(_pattern_rows(pattern, f"pattern {number}"))
+    return rows
+
+
+def _pattern_rows(pattern: dict[str, object], label: str) -> list[Row]:
+    """One row per point, each carrying the pattern's fields.
+
+    A pattern with no points still gets one row, so its fields aren't lost.
+    """
+    table = BUS_PATTERN_TABLE
+    shared = _typed_fields(table.response_columns, pattern, label)
+    shared_extra = _extra_fields(pattern, [*_names(table.response_columns), _POINTS_FIELD])
+    points = _entries(pattern, _POINTS_FIELD) or [{}]
+    rows: list[Row] = []
+    for number, point in enumerate(points):
+        point_label = f"{label} point {number}"
+        point_extra = _extra_fields(point, _names(table.fields))
+        clash = shared_extra.keys() & point_extra.keys()
+        if clash:
+            raise InvalidRowError(
+                f"{point_label} and its pattern both have the new field {min(clash)}"
+            )
+        fields = _typed_fields(table.fields, point, point_label)
+        rows.append({**shared, **fields, "extra_fields": {**shared_extra, **point_extra} or None})
+    return rows
+
+
+def _bus_routes(body: bytes) -> list[Row]:
+    response = _object(_json(body), "bustime-response")
+    routes = _entries(response, "routes")
+    return [
+        _entry_row(BUS_ROUTE_TABLE, route, f"route {number}") for number, route in enumerate(routes)
+    ]
+
+
+def _typed_fields(columns: tuple[Column, ...], entry: dict[str, object], label: str) -> Row:
     row: Row = {}
-    for column in table.fields:
+    for column in columns:
         value = entry.get(column.name)
         if not _fits(value, column.type):
             raise InvalidRowError(
@@ -64,10 +120,16 @@ def _entry_row(table: CompactedTable, entry: dict[str, object], label: str) -> R
                 f"got {_show(value)}"
             )
         row[column.name] = value
-    documented = {column.name for column in table.fields}
-    extra = {name: value for name, value in entry.items() if name not in documented}
-    row["extra_fields"] = extra or None
     return row
+
+
+def _extra_fields(entry: dict[str, object], documented: Iterable[str]) -> dict[str, object]:
+    known = set(documented)
+    return {name: value for name, value in entry.items() if name not in known}
+
+
+def _names(columns: tuple[Column, ...]) -> list[str]:
+    return [column.name for column in columns]
 
 
 def _fits(value: object, kind: ColumnType) -> bool:
@@ -77,6 +139,9 @@ def _fits(value: object, kind: ColumnType) -> bool:
         return isinstance(value, str)
     if kind is ColumnType.INTEGER:
         return isinstance(value, int) and not isinstance(value, bool)
+    if kind is ColumnType.DOUBLE:
+        # A whole number is a decimal CTA wrote without its ".0".
+        return isinstance(value, int | float) and not isinstance(value, bool)
     if kind is ColumnType.BOOLEAN:
         return isinstance(value, bool)
     raise InvalidRowError(f"an entry field can't have column type {kind.value}")
@@ -126,4 +191,6 @@ def _show(value: object) -> str:
 _READERS: dict[Feed, Callable[[bytes], list[Row]]] = {
     Feed.BUS_VEHICLES: _bus_vehicles,
     Feed.TRAIN_POSITIONS: _train_positions,
+    Feed.BUS_PATTERNS: _bus_patterns,
+    Feed.BUS_ROUTES: _bus_routes,
 }
