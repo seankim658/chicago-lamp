@@ -14,7 +14,6 @@ from pydantic import ValidationError
 from .buffer_cleanup import BufferCleaner
 from .collector import Collector, Services, steady_feeds
 from .fetch import Fetcher, cta_client, utc_now
-from .gtfs_fetch_age import gtfs_fetch_problem
 from .health import HealthCheck
 from .heartbeat import HeartbeatError, heartbeat_client, send_heartbeat
 from .journal import JournalWriter
@@ -23,6 +22,7 @@ from .poll import PollRunner, Recorder
 from .raw import RawWriter
 from .schedule import Pacer
 from .settings import CollectorSettings, HealthSettings, UploaderSettings
+from .stage_age import GTFS_FETCH, stage_problem
 from .upload import Uploader
 from .upload_log import UploadLog
 
@@ -129,7 +129,7 @@ def check_host(settings: HealthSettings) -> list[str]:
     buffer_dir = settings.lamp_buffer_dir
     check = HealthCheck(LocalStore(buffer_dir), buffer_dir, steady_feeds(settings.api_keys()))
     problems = check.problems(now)
-    gtfs = gtfs_fetch_problem(settings.lamp_gtfs_state_file, now)
+    gtfs = stage_problem(GTFS_FETCH, settings.lamp_gtfs_state_file, now)
     if gtfs is not None:
         problems.append(gtfs)
     for problem in problems:
