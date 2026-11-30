@@ -54,10 +54,10 @@ def test_each_table_names_its_own_feed() -> None:
     ]
 
 
-def test_pattern_rows_carry_their_pattern_before_the_point_fields() -> None:
+def test_pattern_rows_carry_their_pattern_and_point_list_before_the_point_fields() -> None:
     names = [column.name for column in BUS_PATTERN_TABLE.columns]
 
-    assert names[2:6] == ["pid", "ln", "rtdir", "seq"]
+    assert names[2:8] == ["pid", "ln", "rtdir", "dtrid", "point_list", "seq"]
 
 
 def test_pattern_distances_and_places_are_decimal_numbers() -> None:

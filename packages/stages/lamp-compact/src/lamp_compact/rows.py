@@ -9,11 +9,13 @@ feed.
 
 import json
 from collections.abc import Callable, Iterable
+from typing import NamedTuple
 
 from lamp_schemas import (
     BUS_PATTERN_TABLE,
     BUS_ROUTE_TABLE,
     BUS_VEHICLE_TABLE,
+    POINT_LIST,
     TRAIN_POSITION_TABLE,
     Column,
     ColumnType,
@@ -26,8 +28,12 @@ Row = dict[str, object]
 _SHOWN_VALUE_LENGTH = 80
 # Train Tracker names each route entry's line in this field.
 _LINE_FIELD = "@name"
-# Bus Tracker lists a pattern's points in this field.
-_POINTS_FIELD = "pt"
+# Bus Tracker lists a pattern's own points in pt, and a detour's points in dtrpt.
+_POINT_LISTS = ("pt", "dtrpt")
+# The pattern's own fields, without the point list column compaction fills in.
+_PATTERN_FIELDS = tuple(
+    column for column in BUS_PATTERN_TABLE.response_columns if column != POINT_LIST
+)
 
 
 class InvalidRowError(ValueError):
@@ -80,26 +86,40 @@ def _bus_patterns(body: bytes) -> list[Row]:
 
 
 def _pattern_rows(pattern: dict[str, object], label: str) -> list[Row]:
-    """One row per point, each carrying the pattern's fields.
+    """One row per point of each point list, each carrying the pattern's fields.
 
     A pattern with no points still gets one row, so its fields aren't lost.
     """
     table = BUS_PATTERN_TABLE
-    shared = _typed_fields(table.response_columns, pattern, label)
-    shared_extra = _extra_fields(pattern, [*_names(table.response_columns), _POINTS_FIELD])
-    points = _entries(pattern, _POINTS_FIELD) or [{}]
+    shared = _typed_fields(_PATTERN_FIELDS, pattern, label)
+    shared_extra = _extra_fields(pattern, [*_names(_PATTERN_FIELDS), *_POINT_LISTS])
     rows: list[Row] = []
-    for number, point in enumerate(points):
-        point_label = f"{label} point {number}"
-        point_extra = _extra_fields(point, _names(table.fields))
+    for listed in _listed_points(pattern, label) or [_ListedPoint(None, {}, label)]:
+        point_extra = _extra_fields(listed.point, _names(table.fields))
         clash = shared_extra.keys() & point_extra.keys()
         if clash:
             raise InvalidRowError(
-                f"{point_label} and its pattern both have the new field {min(clash)}"
+                f"{listed.label} and its pattern both have the new field {min(clash)}"
             )
-        fields = _typed_fields(table.fields, point, point_label)
-        rows.append({**shared, **fields, "extra_fields": {**shared_extra, **point_extra} or None})
+        fields = _typed_fields(table.fields, listed.point, listed.label)
+        extra = {**shared_extra, **point_extra} or None
+        rows.append({**shared, POINT_LIST.name: listed.list_name, **fields, "extra_fields": extra})
     return rows
+
+
+class _ListedPoint(NamedTuple):
+    list_name: str | None
+    point: dict[str, object]
+    label: str
+
+
+def _listed_points(pattern: dict[str, object], label: str) -> list[_ListedPoint]:
+    """Every point of the pattern, its own points first and then its detour's."""
+    listed: list[_ListedPoint] = []
+    for name in _POINT_LISTS:
+        for number, point in enumerate(_entries(pattern, name)):
+            listed.append(_ListedPoint(name, point, f"{label} {name} point {number}"))
+    return listed
 
 
 def _bus_routes(body: bytes) -> list[Row]:

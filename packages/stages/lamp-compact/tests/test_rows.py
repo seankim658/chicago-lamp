@@ -27,6 +27,7 @@ BUS = {
 }
 # A stop and a waypoint, in the shape getpatterns sends them.
 PATTERN = {"pid": 5021, "ln": 23749.0, "rtdir": "Eastbound"}
+DETOUR = {"pid": 502468, "ln": 89371.52, "rtdir": "Southbound", "dtrid": "D-0001"}
 STOP = {
     "seq": 1,
     "lat": 41.848053000001,
@@ -168,9 +169,10 @@ def test_each_pattern_point_is_a_row_carrying_its_pattern() -> None:
 
     rows = read_rows(Feed.BUS_PATTERNS, body)
 
+    regular = {**PATTERN, "dtrid": None, "point_list": "pt"}
     assert rows == [
-        {**PATTERN, **STOP, "extra_fields": None},
-        {**PATTERN, **WAYPOINT, "stpid": None, "stpnm": None, "extra_fields": None},
+        {**regular, **STOP, "extra_fields": None},
+        {**regular, **WAYPOINT, "stpid": None, "stpnm": None, "extra_fields": None},
     ]
     assert list(rows[0]) == [column.name for column in BUS_PATTERN_TABLE.columns[2:]]
 
@@ -179,22 +181,57 @@ def test_a_pattern_with_no_points_still_has_a_row() -> None:
     [row] = read_rows(Feed.BUS_PATTERNS, bustime(ptr={**PATTERN, "pt": []}))
 
     assert row["pid"] == PATTERN["pid"]
+    assert row["point_list"] is None
     assert row["seq"] is None
+
+
+def test_a_detours_points_follow_its_own_points_and_carry_its_dtrid() -> None:
+    body = bustime(ptr=[{**DETOUR, "pt": [STOP, WAYPOINT], "dtrpt": [STOP]}])
+
+    rows = read_rows(Feed.BUS_PATTERNS, body)
+
+    assert [(row["point_list"], row["seq"]) for row in rows] == [("pt", 1), ("pt", 2), ("dtrpt", 1)]
+    assert {row["dtrid"] for row in rows} == {"D-0001"}
+    assert all(row["extra_fields"] is None for row in rows)
+
+
+def test_a_detour_with_only_detour_points_keeps_them() -> None:
+    rows = read_rows(Feed.BUS_PATTERNS, bustime(ptr={**DETOUR, "dtrpt": [STOP, WAYPOINT]}))
+
+    assert [(row["point_list"], row["seq"]) for row in rows] == [("dtrpt", 1), ("dtrpt", 2)]
+
+
+def test_a_detour_point_of_the_wrong_type_names_its_list() -> None:
+    body = bustime(ptr=[{**DETOUR, "pt": [STOP], "dtrpt": [STOP, {**WAYPOINT, "seq": "2"}]}])
+
+    with pytest.raises(InvalidRowError, match="pattern 0 dtrpt point 1 field seq must be integer"):
+        read_rows(Feed.BUS_PATTERNS, body)
+
+
+def test_a_dtrid_that_is_not_text_stops_the_response() -> None:
+    body = bustime(ptr=[{**DETOUR, "dtrid": 7, "pt": [STOP]}])
+
+    with pytest.raises(InvalidRowError, match="pattern 0 field dtrid must be text or null"):
+        read_rows(Feed.BUS_PATTERNS, body)
 
 
 def test_new_fields_of_a_pattern_and_of_its_points_share_extra_fields() -> None:
     point = {**STOP, "newPointField": 1}
-    body = bustime(ptr=[{**PATTERN, "dtrid": "D1", "pt": [point]}])
+    body = bustime(ptr=[{**PATTERN, "newPatternField": "P1", "pt": [point]}])
 
     [row] = read_rows(Feed.BUS_PATTERNS, body)
 
-    assert row["extra_fields"] == {"dtrid": "D1", "newPointField": 1}
+    assert row["extra_fields"] == {"newPatternField": "P1", "newPointField": 1}
 
 
-def test_a_new_field_on_both_a_pattern_and_its_point_stops_the_response() -> None:
-    body = bustime(ptr=[{**PATTERN, "dtrid": "D1", "pt": [{**STOP, "dtrid": "D2"}]}])
+@pytest.mark.parametrize("point_list", ["pt", "dtrpt"])
+def test_a_new_field_on_both_a_pattern_and_its_point_stops_the_response(point_list: str) -> None:
+    point = {**STOP, "newField": "N2"}
+    body = bustime(ptr=[{**DETOUR, "newField": "N1", point_list: [point]}])
 
-    with pytest.raises(InvalidRowError, match="point 0 and its pattern both have the new field"):
+    with pytest.raises(
+        InvalidRowError, match=f"{point_list} point 0 and its pattern both have the new field"
+    ):
         read_rows(Feed.BUS_PATTERNS, body)
 
 

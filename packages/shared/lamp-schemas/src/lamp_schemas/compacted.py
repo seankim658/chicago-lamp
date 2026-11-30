@@ -75,14 +75,21 @@ TRAIN_POSITION_TABLE = CompactedTable(
     ),
 )
 
+# Which of its pattern's point lists a pattern row's point is listed in, by
+# CTA's name for the list.
+POINT_LIST = Column("point_list", ColumnType.TEXT)
+
 # A pattern row is one point of the pattern, a stop or a waypoint between
-# stops, and carries its pattern's fields. Only stops have stpid and stpnm.
+# stops, and carries its pattern's fields. Only stops have stpid and stpnm. A
+# detour's pattern has a dtrid and lists its detour's points in dtrpt, beside
+# its own points in pt.
 BUS_PATTERN_TABLE = CompactedTable(
     feed=Feed.BUS_PATTERNS,
     response_columns=(
         Column("pid", ColumnType.INTEGER),
         Column("ln", ColumnType.DOUBLE),
-        *_text("rtdir"),
+        *_text("rtdir", "dtrid"),
+        POINT_LIST,
     ),
     fields=(
         Column("seq", ColumnType.INTEGER),

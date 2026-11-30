@@ -342,6 +342,27 @@ def test_a_pattern_fetched_again_keeps_only_the_points_of_its_first_fetch(
     ]
 
 
+def test_a_detour_is_stored_with_its_own_points_then_its_detours(
+    store: LocalStore,
+    work_dir: Path,
+    tmp_path: Path,
+    build: Day,
+    make_journal: Callable[..., bytes],
+) -> None:
+    detour = {**pattern(9, 1, 2), "dtrid": "D-0001", "dtrpt": pattern(9, 1)["pt"]}
+    build.response("bus_patterns", FIRST, patterns(pattern(7, 1), detour))
+
+    assert compact(store, work_dir, build, make_journal, BUS_PATTERN_TABLE)
+
+    file = read(store, PATTERN_KEY, tmp_path)
+    assert file.select("pid, dtrid, point_list, seq, extra_fields").fetchall() == [
+        (7, None, "pt", 1, None),
+        (9, "D-0001", "pt", 1, None),
+        (9, "D-0001", "pt", 2, None),
+        (9, "D-0001", "dtrpt", 1, None),
+    ]
+
+
 def test_pattern_places_and_distances_are_stored_as_doubles(
     store: LocalStore,
     work_dir: Path,
