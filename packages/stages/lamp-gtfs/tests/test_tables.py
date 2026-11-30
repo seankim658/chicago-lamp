@@ -5,7 +5,8 @@ from pathlib import Path
 import duckdb
 import pytest
 from lamp_gtfs.archive import zip_key
-from lamp_gtfs.tables import TABLE_NAMES, InvalidTableError, TableWriter, table_key
+from lamp_gtfs.tables import TABLE_NAMES, InvalidTableError, TableWriter
+from lamp_schemas import gtfs_table_key
 from lamp_storage import LocalStore
 
 SHA256 = "a" * 64
@@ -32,7 +33,7 @@ def read_table(
     store: LocalStore, table: str, tmp_path: Path
 ) -> tuple[list[str], list[tuple[object, ...]]]:
     path = tmp_path / f"{table}.parquet"
-    path.write_bytes(store.get(table_key(SHA256, table)))
+    path.write_bytes(store.get(gtfs_table_key(SHA256, table)))
     result = duckdb.execute("SELECT * FROM read_parquet(?)", [str(path)])
     names = [column[0] for column in result.description]
     return names, result.fetchall()
@@ -56,7 +57,7 @@ def test_each_file_becomes_a_table_of_its_text_unchanged(store: LocalStore, tmp_
 def test_every_column_is_text(store: LocalStore, tmp_path: Path) -> None:
     TableWriter(store).ensure(SHA256, build_zip(CORE))
     path = tmp_path / "calendar.parquet"
-    path.write_bytes(store.get(table_key(SHA256, "calendar")))
+    path.write_bytes(store.get(gtfs_table_key(SHA256, "calendar")))
 
     types = duckdb.execute("DESCRIBE SELECT * FROM read_parquet(?)", [str(path)]).fetchall()
 
@@ -66,9 +67,9 @@ def test_every_column_is_text(store: LocalStore, tmp_path: Path) -> None:
 def test_a_file_the_zip_lacks_has_no_table(store: LocalStore) -> None:
     TableWriter(store).ensure(SHA256, build_zip(CORE))
 
-    assert not store.exists(table_key(SHA256, "shapes"))
-    assert not store.exists(table_key(SHA256, "calendar_dates"))
-    assert not store.exists(table_key(SHA256, "agency"))
+    assert not store.exists(gtfs_table_key(SHA256, "shapes"))
+    assert not store.exists(gtfs_table_key(SHA256, "calendar_dates"))
+    assert not store.exists(gtfs_table_key(SHA256, "agency"))
 
 
 def test_an_empty_field_is_null_and_a_byte_order_mark_is_dropped(
@@ -128,8 +129,8 @@ def test_ensure_reads_the_stored_zip_when_not_given_one(store: LocalStore) -> No
 def test_ensure_leaves_a_version_that_has_tables_alone(store: LocalStore) -> None:
     writer = TableWriter(store)
     writer.ensure(SHA256, build_zip(CORE))
-    before = store.get(table_key(SHA256, "stops"))
+    before = store.get(gtfs_table_key(SHA256, "stops"))
 
     assert not writer.ensure(SHA256, build_zip({**CORE, "stops.txt": "stop_id\nchanged\n"}))
 
-    assert store.get(table_key(SHA256, "stops")) == before
+    assert store.get(gtfs_table_key(SHA256, "stops")) == before

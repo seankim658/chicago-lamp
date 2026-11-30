@@ -9,7 +9,8 @@ from lamp_gtfs.download import Downloader, DownloadError
 from lamp_gtfs.feed import InvalidFeedError
 from lamp_gtfs.fetch import Fetcher, chicago_date
 from lamp_gtfs.state import STATE_FILE_NAME, StateFile
-from lamp_gtfs.tables import TableWriter, table_key
+from lamp_gtfs.tables import TableWriter
+from lamp_schemas import gtfs_table_key
 from lamp_storage import LocalStore
 
 MakeFeed = Callable[..., bytes]
@@ -73,7 +74,7 @@ def test_a_new_zip_gets_its_tables(store: LocalStore, state_dir: Path, make_feed
     report = fetcher(FakeCta(make_feed()), store, state_dir).run(NOW)
 
     assert report.wrote_tables
-    assert store.exists(table_key(report.sha256, "stop_times"))
+    assert store.exists(gtfs_table_key(report.sha256, "stop_times"))
     assert "and wrote its tables" in report.summary()
 
 
@@ -82,13 +83,13 @@ def test_an_unchanged_zip_gets_the_tables_an_earlier_run_left_unwritten(
 ) -> None:
     cta = FakeCta(make_feed())
     first = fetcher(cta, store, state_dir).run(NOW)
-    store.delete(table_key(first.sha256, "trips"))
+    store.delete(gtfs_table_key(first.sha256, "trips"))
 
     again = fetcher(cta, store, state_dir).run(LATER)
 
     assert not again.downloaded
     assert again.wrote_tables
-    assert store.exists(table_key(first.sha256, "trips"))
+    assert store.exists(gtfs_table_key(first.sha256, "trips"))
 
 
 def test_a_zip_with_tables_is_not_written_again(

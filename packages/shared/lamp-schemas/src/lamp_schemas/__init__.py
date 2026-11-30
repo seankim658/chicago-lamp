@@ -33,6 +33,7 @@ from .layout import (
     journal_key,
     raw_key,
 )
+from .schedule import GTFS_TABLES_PREFIX, gtfs_table_key
 
 __all__ = [
     "ATTEMPTS",
@@ -43,6 +44,7 @@ __all__ = [
     "COMPACTED_PREFIX",
     "COVERAGE_PREFIX",
     "EXTRA_FIELDS",
+    "GTFS_TABLES_PREFIX",
     "JOURNAL_COLUMNS",
     "JOURNAL_NAME_FORMAT",
     "JOURNAL_PREFIX",
@@ -63,6 +65,7 @@ __all__ = [
     "collection_date",
     "compacted_key",
     "coverage_key",
+    "gtfs_table_key",
     "journal_folder",
     "journal_key",
     "raw_key",

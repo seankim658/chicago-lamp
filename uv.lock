@@ -727,6 +727,7 @@ source = { editable = "packages/stages/lamp-gtfs" }
 dependencies = [
     { name = "duckdb" },
     { name = "httpx" },
+    { name = "lamp-schemas" },
     { name = "lamp-storage" },
     { name = "pydantic" },
 ]
@@ -735,6 +736,7 @@ dependencies = [
 requires-dist = [
     { name = "duckdb", specifier = ">=2.0.1" },
     { name = "httpx", specifier = ">=0.28.1" },
+    { name = "lamp-schemas", editable = "packages/shared/lamp-schemas" },
     { name = "lamp-storage", editable = "packages/shared/lamp-storage" },
     { name = "pydantic", specifier = ">=2.14.4" },
 ]

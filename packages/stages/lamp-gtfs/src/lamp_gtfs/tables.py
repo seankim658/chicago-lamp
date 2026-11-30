@@ -16,13 +16,13 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 import duckdb
+from lamp_schemas import gtfs_table_key
 from lamp_storage import Store
 
 from .archive import zip_key
 
 logger = logging.getLogger(__name__)
 
-TABLES_PREFIX = "gtfs/tables/"
 # Written in this order, with trips last.
 TABLE_NAMES = ("shapes", "calendar", "calendar_dates", "routes", "stops", "stop_times", "trips")
 _LAST_TABLE = TABLE_NAMES[-1]
@@ -35,16 +35,12 @@ class InvalidTableError(ValueError):
     """A GTFS file in a stored zip can't be read as CSV."""
 
 
-def table_key(sha256: str, table: str) -> str:
-    return f"{TABLES_PREFIX}{sha256}/{table}.parquet"
-
-
 class TableWriter:
     def __init__(self, store: Store) -> None:
         self._store = store
 
     def has_tables(self, sha256: str) -> bool:
-        return self._store.exists(table_key(sha256, _LAST_TABLE))
+        return self._store.exists(gtfs_table_key(sha256, _LAST_TABLE))
 
     def ensure(self, sha256: str, data: bytes | None = None) -> bool:
         """Write the version's tables unless they exist, and return whether it wrote them.
@@ -72,7 +68,7 @@ class TableWriter:
                 if f"{table}.txt" not in names:
                     continue
                 parquet = _convert(archive, table, Path(folder), connection)
-                self._store.put(table_key(sha256, table), parquet.read_bytes())
+                self._store.put(gtfs_table_key(sha256, table), parquet.read_bytes())
                 parquet.unlink()
                 written.append(table)
         return written
