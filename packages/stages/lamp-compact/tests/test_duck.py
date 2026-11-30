@@ -1,6 +1,6 @@
 import json
 from contextlib import closing
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 
 from lamp_compact.duck import DEFAULT_MEMORY_LIMIT_MB, connect, read_ndjson
@@ -14,6 +14,7 @@ def test_every_column_type_reads_from_ndjson(tmp_path: Path) -> None:
         "a_integer": 4521,
         "a_double": 41.848053000001,
         "a_boolean": True,
+        "a_date": "2026-11-27",
         "a_timestamp": "2026-11-25T04:30:00+00:00",
         "a_json": {"newField": "1"},
     }
@@ -30,6 +31,7 @@ def test_every_column_type_reads_from_ndjson(tmp_path: Path) -> None:
         4521,
         41.848053000001,
         True,
+        date(2026, 11, 27),
         datetime(2026, 11, 25, 4, 30, tzinfo=UTC),
         '{"newField":"1"}',
     )

@@ -33,7 +33,14 @@ from .layout import (
     journal_key,
     raw_key,
 )
-from .schedule import GTFS_TABLES_PREFIX, gtfs_table_key
+from .schedule import (
+    GTFS_TABLES_PREFIX,
+    SERVICE_DATE,
+    SERVICE_DATE_COLUMNS,
+    SERVICE_DATES_KEY,
+    STATIC_VERSION,
+    gtfs_table_key,
+)
 
 __all__ = [
     "ATTEMPTS",
@@ -54,6 +61,10 @@ __all__ = [
     "RAW_PATH",
     "RAW_PREFIX",
     "RAW_TIME_FORMAT",
+    "SERVICE_DATE",
+    "SERVICE_DATES_KEY",
+    "SERVICE_DATE_COLUMNS",
+    "STATIC_VERSION",
     "TRAIN_POSITION_TABLE",
     "CallId",
     "Column",

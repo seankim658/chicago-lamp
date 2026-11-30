@@ -59,8 +59,8 @@ def test_fetch_stores_the_zip_and_its_sighting(
     assert keys[1].startswith("gtfs/seen/2026-11-28/")
     sha256 = keys[0].removeprefix("gtfs/").removesuffix(".zip")
     tables = [key for key in keys if key.startswith(f"gtfs/tables/{sha256}/")]
-    assert len(tables) == len(keys) - 2
     assert f"gtfs/tables/{sha256}/trips.parquet" in tables
+    assert keys == sorted([keys[0], keys[1], "gtfs/service_dates.parquet", *tables])
     assert "stored a new GTFS version" in capsys.readouterr().err
 
 
@@ -119,6 +119,7 @@ def test_tables_writes_every_stored_version_that_lacks_them(
 
     trips = [key for key in bucket_keys() if key.endswith("/trips.parquet")]
     assert len(trips) == 2
+    assert "gtfs/service_dates.parquet" in bucket_keys()
     assert "checked 2 GTFS versions, 0 failed" in capsys.readouterr().err
 
 
@@ -133,7 +134,9 @@ def test_tables_exits_1_when_a_version_fails_and_still_writes_the_rest(
 
     assert main(["tables"]) == EXIT_FAILED
 
-    assert f"gtfs/tables/{marker_hash('good')}/trips.parquet" in bucket_keys()
+    keys = bucket_keys()
+    assert f"gtfs/tables/{marker_hash('good')}/trips.parquet" in keys
+    assert "gtfs/service_dates.parquet" not in keys
     assert "1 failed" in capsys.readouterr().err
 
 

@@ -14,6 +14,7 @@ from .archive import Added, GtfsArchive
 from .download import Downloader, DownloadError, schedule_client
 from .feed import InvalidFeedError
 from .fetch import Fetcher, chicago_date
+from .service_dates import InvalidCalendarError, MissingTablesError, ServiceDateMap
 from .settings import FetchSettings
 from .state import StateFile
 from .tables import InvalidTableError, TableWriter
@@ -22,6 +23,16 @@ logger = logging.getLogger(__name__)
 
 EXIT_FAILED = 1
 EXIT_BAD_INPUT = 2
+
+# What a run that reads or writes the archive raises when it fails. Anything else is a bug.
+_SCHEDULE_ERRORS = (
+    InvalidFeedError,
+    InvalidTableError,
+    InvalidCalendarError,
+    MissingTablesError,
+    StorageError,
+    OSError,
+)
 
 
 def main(argv: Sequence[str] | None = None) -> int:
@@ -39,13 +50,12 @@ def fetch() -> int:
     if settings is None:
         return EXIT_BAD_INPUT
     configure_storage_logging(settings.secrets())
-    store = settings.private_store()
     state = StateFile(settings.lamp_gtfs_state_dir)
     with schedule_client() as client:
-        fetcher = Fetcher(Downloader(client), GtfsArchive(store), TableWriter(store), state)
+        fetcher = Fetcher(Downloader(client), settings.private_store(), state)
         try:
             report = fetcher.run(utc_now())
-        except (DownloadError, InvalidFeedError, InvalidTableError, StorageError, OSError) as error:
+        except (DownloadError, *_SCHEDULE_ERRORS) as error:
             logger.error("the GTFS fetch failed: %s", error)
             return EXIT_FAILED
     logger.info("%s", report.summary())
@@ -66,7 +76,8 @@ def import_zip(path: Path, seen_on: date) -> int:
         data = path.read_bytes()
         added = GtfsArchive(store).add(data, seen_on)
         TableWriter(store).ensure(added.sha256, data)
-    except (OSError, InvalidFeedError, InvalidTableError, StorageError) as error:
+        ServiceDateMap(store).write()
+    except _SCHEDULE_ERRORS as error:
         logger.error("could not import %s: %s", path, error)
         return EXIT_FAILED
     logger.info("%s", _import_summary(added, seen_on))
@@ -74,9 +85,11 @@ def import_zip(path: Path, seen_on: date) -> int:
 
 
 def write_missing_tables() -> int:
-    """Write the tables of every stored version that lacks them, reading settings as fetch does.
+    """Write the tables of every stored version that lacks them, then the service date map.
 
-    One version failing doesn't stop the others.
+    Settings are read as fetch reads them. One version failing doesn't stop
+    the others, but leaves the map as it was, since a map can't be built
+    without every version's tables.
     """
     settings = _read_settings(S3Settings)
     if settings is None:
@@ -91,7 +104,14 @@ def write_missing_tables() -> int:
         return EXIT_FAILED
     failed = [sha256 for sha256 in versions if not _write_tables(writer, sha256)]
     logger.info("checked %d GTFS versions, %d failed", len(versions), len(failed))
-    return EXIT_FAILED if failed else 0
+    if failed:
+        return EXIT_FAILED
+    try:
+        ServiceDateMap(store).write()
+    except _SCHEDULE_ERRORS as error:
+        logger.error("could not write the service date map: %s", error)
+        return EXIT_FAILED
+    return 0
 
 
 def _write_tables(writer: TableWriter, sha256: str) -> bool:
@@ -131,7 +151,7 @@ def _parser() -> argparse.ArgumentParser:
     commands.add_parser(
         "tables",
         help="Write the Parquet tables of every GTFS version in LAMP_PRIVATE_BUCKET that "
-        "lacks them. Exit 1 when one can't be written.",
+        "lacks them, then the service date map. Exit 1 when one can't be written.",
     )
     importer = commands.add_parser(
         "import",

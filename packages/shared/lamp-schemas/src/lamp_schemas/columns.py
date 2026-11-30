@@ -9,6 +9,7 @@ class ColumnType(StrEnum):
     INTEGER = "integer"
     DOUBLE = "double"
     BOOLEAN = "boolean"
+    DATE = "date"
     TIMESTAMP = "timestamp"
     JSON = "json"
 

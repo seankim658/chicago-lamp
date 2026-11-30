@@ -5,8 +5,11 @@ from dataclasses import dataclass
 from datetime import date, datetime
 from zoneinfo import ZoneInfo
 
+from lamp_storage import Store
+
 from .archive import GtfsArchive
 from .download import Downloaded, Downloader, DownloadError
+from .service_dates import ServiceDateMap
 from .state import FetchState, StateFile
 from .tables import TableWriter
 
@@ -36,28 +39,31 @@ def chicago_date(now: datetime) -> date:
 
 
 class Fetcher:
-    def __init__(
-        self, downloader: Downloader, archive: GtfsArchive, tables: TableWriter, state: StateFile
-    ) -> None:
+    def __init__(self, downloader: Downloader, store: Store, state: StateFile) -> None:
         self._downloader = downloader
-        self._archive = archive
-        self._tables = tables
+        self._archive = GtfsArchive(store)
+        self._tables = TableWriter(store)
+        self._map = ServiceDateMap(store)
         self._state = state
 
     def run(self, now: datetime) -> FetchReport:
-        """Record today's zip as seen, storing it first if it is new, and make sure it has tables.
+        """Record today's zip as seen, storing it first if it is new, then update what uses it.
 
-        Raise DownloadError, InvalidFeedError, InvalidTableError or
-        StorageError when the run fails. A run that fails before its zip is
-        recorded leaves the saved state as it was, and one that fails on the
-        tables writes them on the next run.
+        Make sure the zip has tables, and rebuild the service date map. Raise
+        DownloadError, InvalidFeedError, InvalidTableError,
+        InvalidCalendarError, MissingTablesError or StorageError when the run
+        fails. A run that fails before its zip is recorded leaves the saved
+        state as it was, and one that fails later redoes the rest next run.
         """
         seen_on = chicago_date(now)
         known = self._known_state()
         result = self._downloader.download(None if known is None else known.validators)
         if isinstance(result, Downloaded):
-            return self._add(result, seen_on)
-        return self._still_seen(known, seen_on)
+            report = self._add(result, seen_on)
+        else:
+            report = self._still_seen(known, seen_on)
+        self._map.write()
+        return report
 
     def _add(self, result: Downloaded, seen_on: date) -> FetchReport:
         added = self._archive.add(result.data, seen_on)

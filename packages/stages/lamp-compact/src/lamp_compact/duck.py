@@ -19,6 +19,7 @@ _DUCKDB_TYPES = {
     ColumnType.INTEGER: "BIGINT",
     ColumnType.DOUBLE: "DOUBLE",
     ColumnType.BOOLEAN: "BOOLEAN",
+    ColumnType.DATE: "DATE",
     ColumnType.TIMESTAMP: "TIMESTAMPTZ",
     ColumnType.JSON: "JSON",
 }

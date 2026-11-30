@@ -5,7 +5,7 @@ from datetime import date
 from pathlib import Path
 
 import pytest
-from lamp_gtfs.archive import GtfsArchive, sighting_key, zip_key
+from lamp_gtfs.archive import GtfsArchive, Sighting, sighting_key, zip_key
 from lamp_gtfs.feed import InvalidFeedError
 from lamp_storage import LocalStore
 
@@ -103,3 +103,21 @@ def test_versions_lists_only_stored_zips(store: LocalStore, make_feed: MakeFeed)
     store.put(f"gtfs/tables/{first.sha256}/trips.parquet", b"table")
 
     assert list(archive.versions()) == sorted([first.sha256, second.sha256])
+
+
+def test_sightings_lists_each_version_on_each_date_it_was_seen(
+    store: LocalStore, make_feed: MakeFeed
+) -> None:
+    archive = GtfsArchive(store)
+    first = archive.add(make_feed(marker="one"), FIRST_DAY)
+    archive.add(make_feed(marker="one"), NEXT_DAY)
+    second = archive.add(make_feed(marker="two"), NEXT_DAY)
+
+    assert sorted(archive.sightings(), key=lambda seen: (seen.seen_on, seen.sha256)) == sorted(
+        [
+            Sighting(first.sha256, FIRST_DAY),
+            Sighting(first.sha256, NEXT_DAY),
+            Sighting(second.sha256, NEXT_DAY),
+        ],
+        key=lambda seen: (seen.seen_on, seen.sha256),
+    )

@@ -20,15 +20,13 @@ from lamp_schemas import gtfs_table_key
 from lamp_storage import Store
 
 from .archive import zip_key
+from .duck import connect, quote
 
 logger = logging.getLogger(__name__)
 
 # Written in this order, with trips last.
 TABLE_NAMES = ("shapes", "calendar", "calendar_dates", "routes", "stops", "stop_times", "trips")
 _LAST_TABLE = TABLE_NAMES[-1]
-# A version's largest file, stop_times.txt, converts well within this. With the
-# zip held in memory too, the fetch stays under its service's memory cap.
-MEMORY_LIMIT_MB = 300
 
 
 class InvalidTableError(ValueError):
@@ -61,7 +59,7 @@ class TableWriter:
         with (
             TemporaryDirectory() as folder,
             zipfile.ZipFile(io.BytesIO(data)) as archive,
-            closing(_connect(Path(folder))) as connection,
+            closing(connect(Path(folder))) as connection,
         ):
             names = set(archive.namelist())
             for table in TABLE_NAMES:
@@ -83,14 +81,14 @@ def _convert(
     # Opened by name, so a path inside the zip can never reach outside the folder.
     with archive.open(f"{table}.txt") as source, text_file.open("wb") as target:
         shutil.copyfileobj(source, target)
-    columns = ", ".join(f"{_quote(name)}: 'VARCHAR'" for name in _header(text_file, table))
+    columns = ", ".join(f"{quote(name)}: 'VARCHAR'" for name in _header(text_file, table))
     # Nothing is guessed, since DuckDB's guess takes a longer row for the header.
     reader = (
-        f"read_csv({_quote(str(text_file))}, auto_detect = false, header = true, "
+        f"read_csv({quote(str(text_file))}, auto_detect = false, header = true, "
         f"columns = {{{columns}}}, delim = ',', quote = '\"', escape = '\"', strict_mode = true)"
     )
     # Every name and path is a quoted literal, so nothing is injected.
-    output = f"{_quote(str(parquet))} (FORMAT parquet, COMPRESSION zstd)"
+    output = f"{quote(str(parquet))} (FORMAT parquet, COMPRESSION zstd)"
     copy = f"COPY (SELECT * FROM {reader}) TO {output}"  # noqa: S608
     try:
         connection.execute(copy)
@@ -111,16 +109,3 @@ def _header(csv_file: Path, table: str) -> list[str]:
     if not header:
         raise InvalidTableError(f"{table}.txt has no header line")
     return header
-
-
-def _connect(spill_dir: Path) -> duckdb.DuckDBPyConnection:
-    connection = duckdb.connect(":memory:")
-    connection.execute(f"SET memory_limit = {_quote(f'{MEMORY_LIMIT_MB}MB')}")
-    connection.execute("SET threads = 1")
-    connection.execute(f"SET temp_directory = {_quote(str(spill_dir))}")
-    return connection
-
-
-def _quote(text: str) -> str:
-    """Text as a SQL string literal."""
-    return "'" + text.replace("'", "''") + "'"

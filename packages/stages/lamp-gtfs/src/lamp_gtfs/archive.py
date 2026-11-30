@@ -21,6 +21,13 @@ ZIP_PREFIX = "gtfs/"
 SEEN_PREFIX = "gtfs/seen/"
 # Other files sit under gtfs/ too, so a stored zip is told apart by its whole key.
 _ZIP_KEY = re.compile(r"gtfs/(?P<sha256>[0-9a-f]{64})\.zip")
+_SIGHTING_KEY = re.compile(r"gtfs/seen/(?P<date>\d{4}-\d{2}-\d{2})/(?P<sha256>[0-9a-f]{64})\.json")
+
+
+@dataclass(frozen=True)
+class Sighting:
+    sha256: str
+    seen_on: date
 
 
 @dataclass(frozen=True)
@@ -52,6 +59,13 @@ class GtfsArchive:
             match = _ZIP_KEY.fullmatch(key)
             if match is not None:
                 yield match["sha256"]
+
+    def sightings(self) -> Iterator[Sighting]:
+        """Every recorded sighting, read from its key, in date order."""
+        for key in self._store.list_keys(SEEN_PREFIX):
+            match = _SIGHTING_KEY.fullmatch(key)
+            if match is not None:
+                yield Sighting(match["sha256"], date.fromisoformat(match["date"]))
 
     def has_version(self, sha256: str) -> bool:
         return self._store.exists(zip_key(sha256))

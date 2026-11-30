@@ -4,13 +4,12 @@ from pathlib import Path
 
 import httpx
 import pytest
-from lamp_gtfs.archive import GtfsArchive, sighting_key, zip_key
+from lamp_gtfs.archive import sighting_key, zip_key
 from lamp_gtfs.download import Downloader, DownloadError
 from lamp_gtfs.feed import InvalidFeedError
 from lamp_gtfs.fetch import Fetcher, chicago_date
 from lamp_gtfs.state import STATE_FILE_NAME, StateFile
-from lamp_gtfs.tables import TableWriter
-from lamp_schemas import gtfs_table_key
+from lamp_schemas import SERVICE_DATES_KEY, gtfs_table_key
 from lamp_storage import LocalStore
 
 MakeFeed = Callable[..., bytes]
@@ -52,7 +51,7 @@ def state_dir(tmp_path: Path) -> Path:
 def fetcher(cta: FakeCta, store: LocalStore, state_dir: Path) -> Fetcher:
     client = httpx.Client(transport=httpx.MockTransport(cta.handle))
     downloader = Downloader(client, "https://cta.example/gtfs.zip")
-    return Fetcher(downloader, GtfsArchive(store), TableWriter(store), StateFile(state_dir))
+    return Fetcher(downloader, store, StateFile(state_dir))
 
 
 def test_sighting_dates_are_chicago_dates() -> None:
@@ -166,7 +165,7 @@ def test_a_304_to_a_request_with_no_conditions_fails(store: LocalStore, state_di
         return httpx.Response(304)
 
     client = httpx.Client(transport=httpx.MockTransport(always_unchanged))
-    run = Fetcher(Downloader(client), GtfsArchive(store), TableWriter(store), StateFile(state_dir))
+    run = Fetcher(Downloader(client), store, StateFile(state_dir))
 
     with pytest.raises(DownloadError, match="no conditions"):
         run.run(NOW)
@@ -184,3 +183,15 @@ def test_a_failed_fetch_keeps_the_saved_state(
         fetcher(cta, store, state_dir).run(LATER)
 
     assert (state_dir / STATE_FILE_NAME).read_bytes() == saved
+
+
+def test_every_fetch_rebuilds_the_service_date_map(
+    store: LocalStore, state_dir: Path, make_feed: MakeFeed
+) -> None:
+    cta = FakeCta(make_feed())
+    fetcher(cta, store, state_dir).run(NOW)
+    store.delete(SERVICE_DATES_KEY)
+
+    fetcher(cta, store, state_dir).run(LATER)
+
+    assert store.exists(SERVICE_DATES_KEY)
