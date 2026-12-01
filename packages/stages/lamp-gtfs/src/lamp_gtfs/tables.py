@@ -16,11 +16,12 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 import duckdb
+from lamp_duck import quote, write_parquet
 from lamp_schemas import gtfs_table_key
 from lamp_storage import Store
 
 from .archive import zip_key
-from .duck import connect, quote
+from .duck import connect
 
 logger = logging.getLogger(__name__)
 
@@ -87,11 +88,9 @@ def _convert(
         f"read_csv({quote(str(text_file))}, auto_detect = false, header = true, "
         f"columns = {{{columns}}}, delim = ',', quote = '\"', escape = '\"', strict_mode = true)"
     )
-    # Every name and path is a quoted literal, so nothing is injected.
-    output = f"{quote(str(parquet))} (FORMAT parquet, COMPRESSION zstd)"
-    copy = f"COPY (SELECT * FROM {reader}) TO {output}"  # noqa: S608
     try:
-        connection.execute(copy)
+        # Every name and path is a quoted literal, so nothing is injected.
+        write_parquet(connection, f"SELECT * FROM {reader}", parquet)  # noqa: S608
     except duckdb.Error as error:
         raise InvalidTableError(f"{table}.txt can't be read as GTFS CSV: {error}") from None
     finally:

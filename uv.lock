@@ -10,6 +10,7 @@ resolution-markers = [
 members = [
     "lamp-collector",
     "lamp-compact",
+    "lamp-duck",
     "lamp-gtfs",
     "lamp-schemas",
     "lamp-storage",
@@ -707,6 +708,7 @@ version = "0.0.0"
 source = { editable = "packages/stages/lamp-compact" }
 dependencies = [
     { name = "duckdb" },
+    { name = "lamp-duck" },
     { name = "lamp-schemas" },
     { name = "lamp-storage" },
     { name = "pydantic" },
@@ -715,10 +717,22 @@ dependencies = [
 [package.metadata]
 requires-dist = [
     { name = "duckdb", specifier = ">=2.0.1" },
+    { name = "lamp-duck", editable = "packages/shared/lamp-duck" },
     { name = "lamp-schemas", editable = "packages/shared/lamp-schemas" },
     { name = "lamp-storage", editable = "packages/shared/lamp-storage" },
     { name = "pydantic", specifier = ">=2.14.4" },
 ]
+
+[[package]]
+name = "lamp-duck"
+version = "0.0.0"
+source = { editable = "packages/shared/lamp-duck" }
+dependencies = [
+    { name = "duckdb" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "duckdb", specifier = ">=2.0.1" }]
 
 [[package]]
 name = "lamp-gtfs"
@@ -727,6 +741,7 @@ source = { editable = "packages/stages/lamp-gtfs" }
 dependencies = [
     { name = "duckdb" },
     { name = "httpx" },
+    { name = "lamp-duck" },
     { name = "lamp-schemas" },
     { name = "lamp-storage" },
     { name = "pydantic" },
@@ -736,6 +751,7 @@ dependencies = [
 requires-dist = [
     { name = "duckdb", specifier = ">=2.0.1" },
     { name = "httpx", specifier = ">=0.28.1" },
+    { name = "lamp-duck", editable = "packages/shared/lamp-duck" },
     { name = "lamp-schemas", editable = "packages/shared/lamp-schemas" },
     { name = "lamp-storage", editable = "packages/shared/lamp-storage" },
     { name = "pydantic", specifier = ">=2.14.4" },

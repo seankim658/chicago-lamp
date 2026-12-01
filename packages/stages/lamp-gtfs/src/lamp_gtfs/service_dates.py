@@ -18,11 +18,12 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 import duckdb
+from lamp_duck import parquet_rows, quote, write_parquet
 from lamp_schemas import SERVICE_DATE, SERVICE_DATES_KEY, STATIC_VERSION, gtfs_table_key
 from lamp_storage import Store
 
 from .archive import GtfsArchive, Sighting
-from .duck import connect, quote
+from .duck import connect
 from .tables import TableWriter
 
 logger = logging.getLogger(__name__)
@@ -64,9 +65,9 @@ class ServiceDateMap:
             for seen in ranges:
                 self._load_calendar(connection, seen.sha256, Path(folder))
             output = Path(folder) / "service_dates.parquet"
-            connection.execute(f"COPY ({_CHOICE}) TO {quote(str(output))} (FORMAT parquet)")
+            write_parquet(connection, _CHOICE, output)
             self._store.put(SERVICE_DATES_KEY, output.read_bytes())
-            mapped = _count(connection, output)
+            mapped = parquet_rows(connection, output)
         logger.info("mapped %d service dates to %d GTFS versions", mapped, len(ranges))
         return mapped
 
@@ -182,12 +183,3 @@ QUALIFY row_number() OVER (
 ) = 1
 ORDER BY day
 """  # noqa: S608
-
-
-def _count(connection: duckdb.DuckDBPyConnection, path: Path) -> int:
-    # The path is a quoted literal, so nothing is injected.
-    row = connection.execute(f"SELECT count(*) FROM read_parquet({quote(str(path))})").fetchone()  # noqa: S608
-    if row is None:
-        raise duckdb.Error(f"DuckDB returned no row count for {path}")
-    count: int = row[0]
-    return count

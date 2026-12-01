@@ -12,11 +12,12 @@ from collections.abc import Iterable
 from pathlib import Path
 from typing import IO
 
+from lamp_duck import identifier, parquet_rows, write_parquet
 from lamp_schemas import Column, ColumnType, CompactedTable, compacted_key
 from lamp_storage import Store
 
 from .day import GatheredDay, RawResponse, Written
-from .duck import identifier, parquet_rows, read_ndjson, write_parquet
+from .duck import read_ndjson
 from .fetch import fetch_bodies
 from .repeats import Keep, RepeatRule, stamped_instant
 from .rows import InvalidRowError, Row, read_rows

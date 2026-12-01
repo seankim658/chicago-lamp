@@ -4,11 +4,12 @@ Rows are sorted by poll, so the same journal always gives the same file and a
 rerun replaces it with an identical one.
 """
 
+from lamp_duck import write_parquet
 from lamp_schemas import JOURNAL_COLUMNS, coverage_key
 from lamp_storage import Store
 
 from .day import GatheredDay, Written
-from .duck import read_ndjson, write_parquet
+from .duck import read_ndjson
 
 _SORT_ORDER = "poll_time_utc, feed, call_index, attempt"
 _PARQUET_FILE = "coverage.parquet"

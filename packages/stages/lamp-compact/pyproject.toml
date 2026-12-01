@@ -5,6 +5,7 @@ description = "Compaction that turns each collection date of raw responses and c
 requires-python = ">=3.12"
 dependencies = [
     "duckdb>=2.0.1",
+    "lamp-duck",
     "lamp-schemas",
     "lamp-storage",
     "pydantic>=2.14.4",
@@ -14,6 +15,7 @@ dependencies = [
 lamp-compact = "lamp_compact.cli:main"
 
 [tool.uv.sources]
+lamp-duck = { workspace = true }
 lamp-schemas = { workspace = true }
 lamp-storage = { workspace = true }
 

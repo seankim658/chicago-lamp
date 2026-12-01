@@ -376,14 +376,14 @@ UV_PYTHON_DOWNLOADS=never UV_LINK_MODE=copy \
     uv sync --locked --no-dev --package lamp-collector --package lamp-gtfs \
     --package lamp-compact --no-editable --python /usr/bin/python3.12 \
     --reinstall-package lamp-collector --reinstall-package lamp-gtfs \
-    --reinstall-package lamp-compact --reinstall-package lamp-schemas \
-    --reinstall-package lamp-storage
+    --reinstall-package lamp-compact --reinstall-package lamp-duck \
+    --reinstall-package lamp-schemas --reinstall-package lamp-storage
 sudo systemctl start chicago-lamp-uploader.timer chicago-lamp-gtfs.timer \
     chicago-lamp-compact.timer
 sudo systemctl restart chicago-lamp-collector
 ```
 
-The project's own packages keep version 0.0.0, so without `--reinstall-package` uv sees them as already installed and keeps the old code. The `uv sync` output must list all five packages with a `~` in front.
+The project's own packages keep version 0.0.0, so without `--reinstall-package` uv sees them as already installed and keeps the old code. The `uv sync` output must list all six packages with a `~` in front.
 
 A run keeps the code it started with, and an upload run can go on for hours, so the first line stops the uploader, the GTFS fetch, compaction and their timers until the new code is in place. Stopping any of them mid-run loses nothing, since the next run carries on where it stopped, or redoes the same dates. Skip the uploader lines until step 11 is done, the GTFS lines until step 12 is done, and the compaction lines until step 13 is done.
 

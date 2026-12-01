@@ -1,0 +1,12 @@
+[project]
+name = "lamp-duck"
+version = "0.0.0"
+description = "DuckDB set up the same way for every batch stage, and the SQL helpers they share"
+requires-python = ">=3.12"
+dependencies = [
+    "duckdb>=2.0.1",
+]
+
+[build-system]
+requires = ["uv_build>=0.13,<0.14"]
+build-backend = "uv_build"
