@@ -1,0 +1,24 @@
+[project]
+name = "lamp-infer"
+version = "0.0.0"
+description = "Event inference that turns each service date of compacted pings into stop events"
+requires-python = ">=3.12"
+dependencies = [
+    "duckdb>=2.0.1",
+    "lamp-duck",
+    "lamp-schemas",
+    "lamp-storage",
+    "pydantic>=2.14.4",
+]
+
+[project.scripts]
+lamp-infer = "lamp_infer.cli:main"
+
+[tool.uv.sources]
+lamp-duck = { workspace = true }
+lamp-schemas = { workspace = true }
+lamp-storage = { workspace = true }
+
+[build-system]
+requires = ["uv_build>=0.13,<0.14"]
+build-backend = "uv_build"

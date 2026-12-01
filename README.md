@@ -8,10 +8,10 @@ Data used by this project is provided by the Chicago Transit Authority and is su
 
 The repository is a uv workspace. Each package lives at `packages/<layer>/<name>`, and its layer decides what it may import.
 
-| Layer    | Packages                                      | May import             |
-| -------- | --------------------------------------------- | ---------------------- |
-| `shared` | `lamp-storage`, `lamp-schemas`, `lamp-duck`   | Nothing in the repo    |
-| `stages` | `lamp-collector`, `lamp-compact`, `lamp-gtfs` | Only `shared` packages |
+| Layer    | Packages                                                    | May import             |
+| -------- | ----------------------------------------------------------- | ---------------------- |
+| `shared` | `lamp-storage`, `lamp-schemas`, `lamp-duck`                 | Nothing in the repo    |
+| `stages` | `lamp-collector`, `lamp-compact`, `lamp-gtfs`, `lamp-infer` | Only `shared` packages |
 
 Packages in the same layer never import each other. The check script enforces this.
 

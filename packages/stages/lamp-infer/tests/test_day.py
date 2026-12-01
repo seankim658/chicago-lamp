@@ -1,0 +1,170 @@
+from collections.abc import Callable, Sequence
+from datetime import UTC, date, datetime
+from pathlib import Path
+
+import pytest
+from lamp_infer.day import BUS_PINGS, DayInference, GatheredServiceDay, Workspace, Written
+from lamp_storage import LocalStore, StorageError
+
+DAY = date(2026, 11, 27)
+NEXT = date(2026, 11, 28)
+VERSION = "ddbf306e" + "0" * 56
+
+PutPings = Callable[..., None]
+PutServiceDates = Callable[[Sequence[tuple[date, str]]], None]
+
+
+def ping(vid: str, instant: datetime) -> dict[str, object]:
+    return {"vid": vid, "tmstmp_utc": instant, "stsd": DAY.isoformat()}
+
+
+class RecordingOutput:
+    """An output that notes what it was given to read, and can be made to fail."""
+
+    def __init__(self, fail: bool = False) -> None:
+        self.seen: list[tuple[str | None, list[tuple[str, datetime]]]] = []
+        self._fail = fail
+
+    @property
+    def name(self) -> str:
+        return "recording"
+
+    def write(self, gathered: GatheredServiceDay) -> Written:
+        if self._fail:
+            raise StorageError("the bucket is unreachable")
+        # The view name is a constant, so nothing is injected.
+        pings = gathered.connection.execute(
+            f"SELECT vid, tmstmp_utc FROM {BUS_PINGS} ORDER BY tmstmp_utc"  # noqa: S608
+        ).fetchall()
+        self.seen.append((gathered.static_version, pings))
+        return Written("events/bus/recorded.parquet", len(pings))
+
+
+@pytest.fixture
+def both_dates(put_pings: PutPings) -> None:
+    put_pings(DAY)
+    put_pings(NEXT)
+
+
+def test_outputs_read_the_pings_of_the_date_and_the_next_one_with_its_gtfs_version(
+    store: LocalStore,
+    work_dir: Path,
+    put_pings: PutPings,
+    put_service_dates: PutServiceDates,
+) -> None:
+    evening = datetime(2026, 11, 28, 5, tzinfo=UTC)
+    after_midnight = datetime(2026, 11, 28, 6, 10, tzinfo=UTC)
+    put_pings(DAY, ping("1", evening))
+    put_pings(NEXT, ping("1", after_midnight))
+    put_service_dates([(DAY, VERSION), (NEXT, "f" * 64)])
+    output = RecordingOutput()
+
+    assert DayInference(store, Workspace(work_dir), [output]).infer(DAY)
+
+    assert output.seen == [(VERSION, [("1", evening), ("1", after_midnight)])]
+
+
+@pytest.mark.usefixtures("both_dates")
+def test_a_service_date_no_gtfs_version_covers_is_still_inferred_without_one(
+    store: LocalStore,
+    work_dir: Path,
+    put_service_dates: PutServiceDates,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    put_service_dates([(NEXT, VERSION)])
+    output = RecordingOutput()
+
+    assert DayInference(store, Workspace(work_dir), [output]).infer(DAY)
+
+    assert output.seen == [(None, [])]
+    assert f"service date {DAY} has no GTFS version" in caplog.text
+
+
+@pytest.mark.parametrize(
+    ("missing", "key"),
+    [
+        ("this date", "compacted/bus_vehicles/2026-11-27.parquet"),
+        ("next date", "compacted/bus_vehicles/2026-11-28.parquet"),
+        ("map", "gtfs/service_dates.parquet"),
+    ],
+)
+def test_a_missing_input_fails_the_date_naming_its_file(
+    store: LocalStore,
+    work_dir: Path,
+    put_pings: PutPings,
+    put_service_dates: PutServiceDates,
+    caplog: pytest.LogCaptureFixture,
+    missing: str,
+    key: str,
+) -> None:
+    if missing != "this date":
+        put_pings(DAY)
+    if missing != "next date":
+        put_pings(NEXT)
+    if missing != "map":
+        put_service_dates([(DAY, VERSION)])
+    output = RecordingOutput()
+
+    assert not DayInference(store, Workspace(work_dir), [output]).infer(DAY)
+
+    assert output.seen == []
+    assert f"could not infer service date {DAY}: {key} is not in storage" in caplog.text
+
+
+def test_a_ping_file_compacted_before_instants_were_kept_fails_the_date(
+    store: LocalStore,
+    work_dir: Path,
+    put_pings: PutPings,
+    put_service_dates: PutServiceDates,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    put_pings(DAY)
+    put_pings(NEXT, drop=["tmstmp_utc"])
+    put_service_dates([(DAY, VERSION)])
+
+    assert not DayInference(store, Workspace(work_dir), [RecordingOutput()]).infer(DAY)
+
+    expected = "compacted/bus_vehicles/2026-11-28.parquet lacks the columns tmstmp_utc"
+    assert expected in caplog.text
+
+
+@pytest.mark.usefixtures("both_dates")
+def test_a_map_listing_the_date_twice_fails_it(
+    store: LocalStore,
+    work_dir: Path,
+    put_service_dates: PutServiceDates,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    put_service_dates([(DAY, VERSION), (DAY, "f" * 64)])
+
+    assert not DayInference(store, Workspace(work_dir), [RecordingOutput()]).infer(DAY)
+
+    assert f"gtfs/service_dates.parquet lists {DAY} 2 times, not once" in caplog.text
+
+
+@pytest.mark.usefixtures("both_dates")
+def test_a_failing_output_fails_the_date_but_the_others_still_write(
+    store: LocalStore,
+    work_dir: Path,
+    put_service_dates: PutServiceDates,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    put_service_dates([(DAY, VERSION)])
+    working = RecordingOutput()
+    outputs = [RecordingOutput(fail=True), working]
+
+    assert not DayInference(store, Workspace(work_dir), outputs).infer(DAY)
+
+    assert working.seen == [(VERSION, [])]
+    assert "could not write recording for service date 2026-11-27" in caplog.text
+
+
+@pytest.mark.usefixtures("both_dates")
+def test_the_work_folder_is_left_empty(
+    store: LocalStore, work_dir: Path, put_service_dates: PutServiceDates
+) -> None:
+    put_service_dates([(DAY, VERSION)])
+
+    DayInference(store, Workspace(work_dir), [RecordingOutput()]).infer(DAY)
+
+    assert list(work_dir.iterdir()) == []
