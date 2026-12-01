@@ -12,7 +12,13 @@ from pathlib import Path
 
 import duckdb
 from lamp_duck import quote
-from lamp_schemas import BUS_VEHICLE_TABLE, SERVICE_DATES_KEY, Feed, compacted_key
+from lamp_schemas import (
+    BUS_VEHICLE_TABLE,
+    COMPACTED_PREFIX,
+    SERVICE_DATES_KEY,
+    CompactedTable,
+    compacted_key,
+)
 from lamp_storage import Store
 
 
@@ -21,7 +27,15 @@ class MissingInputError(ValueError):
 
 
 class InvalidInputError(ValueError):
-    """A file inference needs is in storage but lacks columns it reads."""
+    """A file inference needs is in storage but holds something it can't read."""
+
+
+@dataclass(frozen=True)
+class CompactedFile:
+    """A collection date's compacted file of one feed, downloaded."""
+
+    collection_date: date
+    path: Path
 
 
 @dataclass(frozen=True)
@@ -29,41 +43,69 @@ class BusInputs:
     """A service date's bus ping files, its own collection date first, and the date map."""
 
     day: date
-    ping_files: tuple[Path, Path]
+    ping_files: tuple[CompactedFile, CompactedFile]
     service_dates: Path
 
 
-class InputLoader:
-    def __init__(self, store: Store, connection: duckdb.DuckDBPyConnection) -> None:
+class InputFiles:
+    """Downloads into one work folder, each checked before it is read."""
+
+    def __init__(self, store: Store, connection: duckdb.DuckDBPyConnection, folder: Path) -> None:
         self._store = store
         self._connection = connection
+        self._folder = folder
 
-    def bus(self, day: date, folder: Path) -> BusInputs:
-        """Download the service date's bus inputs into folder, checking each ping file's columns."""
+    def bus(self, day: date) -> BusInputs:
         following = day + timedelta(days=1)
-        ping_files = (self._pings(day, folder), self._pings(following, folder))
-        service_dates = self._download(SERVICE_DATES_KEY, folder / "service_dates.parquet")
-        return BusInputs(day, ping_files, service_dates)
+        pings = (
+            self.compacted(BUS_VEHICLE_TABLE, day),
+            self.compacted(BUS_VEHICLE_TABLE, following),
+        )
+        return BusInputs(day, pings, self.download(SERVICE_DATES_KEY))
 
-    def _pings(self, collection_date: date, folder: Path) -> Path:
-        key = compacted_key(Feed.BUS_VEHICLES, collection_date)
-        path = self._download(key, folder / f"bus_vehicles-{collection_date.isoformat()}.parquet")
-        _check_columns(self._connection, key, path)
-        return path
+    def compacted(self, table: CompactedTable, collection_date: date) -> CompactedFile:
+        """The date's compacted file of the table's feed, which must have every column."""
+        key = compacted_key(table.feed, collection_date)
+        path = self.download(key)
+        _check_columns(self._connection, table, key, path)
+        return CompactedFile(collection_date, path)
 
-    def _download(self, key: str, path: Path) -> Path:
+    def compacted_dates(self, table: CompactedTable) -> list[date]:
+        """Every collection date with a compacted file of the table's feed, oldest first."""
+        prefix = f"{COMPACTED_PREFIX}{table.feed.value}/"
+        return sorted(_key_date(prefix, key) for key in self._store.list_keys(prefix))
+
+    def download(self, key: str) -> Path:
         if not self._store.exists(key):
             raise MissingInputError(f"{key} is not in storage")
+        path = self._folder / key.replace("/", "-")
         path.write_bytes(self._store.get(key))
         return path
 
 
-def _check_columns(connection: duckdb.DuckDBPyConnection, key: str, path: Path) -> None:
+def _check_columns(
+    connection: duckdb.DuckDBPyConnection, table: CompactedTable, key: str, path: Path
+) -> None:
     # The path is a quoted literal, so nothing is injected.
     described = connection.execute(f"DESCRIBE SELECT * FROM read_parquet({quote(str(path))})")  # noqa: S608
     present = {row[0] for row in described.fetchall()}
-    missing = [column.name for column in BUS_VEHICLE_TABLE.columns if column.name not in present]
+    missing = [column.name for column in table.columns if column.name not in present]
     if missing:
         raise InvalidInputError(
             f"{key} lacks the columns {', '.join(missing)}, so it must be compacted again"
         )
+
+
+def _key_date(prefix: str, key: str) -> date:
+    name = key.removeprefix(prefix)
+    try:
+        if not name.endswith(_PARQUET):
+            raise ValueError
+        return date.fromisoformat(name.removesuffix(_PARQUET))
+    except ValueError:
+        raise InvalidInputError(
+            f"{key} is not a compacted file, which is named {prefix}YYYY-MM-DD{_PARQUET}"
+        ) from None
+
+
+_PARQUET = ".parquet"

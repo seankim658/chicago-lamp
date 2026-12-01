@@ -20,7 +20,8 @@ import duckdb
 from lamp_duck import connect, quote
 from lamp_storage import StorageError, Store
 
-from .inputs import BusInputs, InputLoader, InvalidInputError, MissingInputError
+from .inputs import BusInputs, InputFiles, InvalidInputError, MissingInputError
+from .patterns import PatternCounts, find_segment_patterns
 from .schedule import static_version
 from .settings import DEFAULT_MEMORY_LIMIT_MB
 from .tables import BUS_PINGS
@@ -46,6 +47,7 @@ class GatheredServiceDay:
     bus: BusInputs
     static_version: str | None
     trip_pings: TripPingCounts
+    patterns: PatternCounts
     connection: duckdb.DuckDBPyConnection
 
 
@@ -90,32 +92,56 @@ class DayInference:
     def _gather(
         self, day: date, folder: Path, connection: duckdb.DuckDBPyConnection
     ) -> GatheredServiceDay:
-        bus = InputLoader(self._store, connection).bus(day, folder)
+        files = InputFiles(self._store, connection, folder)
+        bus = files.bus(day)
         version = static_version(connection, bus.service_dates, day)
         _create_ping_view(connection, bus)
         trip_pings = build_trip_pings(connection, day)
-        if version is None:
-            logger.warning(
-                "service date %s has no GTFS version, so its events will have no schedule columns",
-                day,
-            )
-        logger.info(
-            "gathered service date %s with GTFS version %s: %d bus pings in trips, "
-            "%d behind where their trip had reached, %d with no trip",
-            day,
-            version,
-            trip_pings.kept,
-            trip_pings.behind,
-            trip_pings.without_trip,
-        )
-        return GatheredServiceDay(day, folder, bus, version, trip_pings, connection)
+        patterns = find_segment_patterns(connection, files)
+        gathered = GatheredServiceDay(day, folder, bus, version, trip_pings, patterns, connection)
+        _log_gathered(gathered)
+        return gathered
 
 
 def _create_ping_view(connection: duckdb.DuckDBPyConnection, bus: BusInputs) -> None:
-    files = ", ".join(quote(str(path)) for path in bus.ping_files)
-    # The view name is a constant and the paths quoted literals, so nothing is injected.
-    query = f"CREATE VIEW {BUS_PINGS} AS SELECT * FROM read_parquet([{files}])"  # noqa: S608
+    """A view of both ping files, each row with the collection date of the file it came from."""
+    # Dates and paths are quoted literals and the view name a constant, so nothing is injected.
+    selects = [
+        f"SELECT *, DATE {quote(file.collection_date.isoformat())} AS collection_date "  # noqa: S608
+        f"FROM read_parquet({quote(str(file.path))})"
+        for file in bus.ping_files
+    ]
+    query = f"CREATE VIEW {BUS_PINGS} AS {' UNION ALL '.join(selects)}"
     connection.execute(query)
+
+
+def _log_gathered(gathered: GatheredServiceDay) -> None:
+    day = gathered.day
+    if gathered.static_version is None:
+        logger.warning(
+            "service date %s has no GTFS version, so its events will have no schedule columns",
+            day,
+        )
+    trips = gathered.trip_pings
+    logger.info(
+        "service date %s: %d bus pings in trips, %d behind where their trip had reached, "
+        "%d with no trip",
+        day,
+        trips.kept,
+        trips.behind,
+        trips.without_trip,
+    )
+    patterns = gathered.patterns
+    logger.info(
+        "service date %s: %d trip segments, %d with no pattern definition, "
+        "%d stops with no ID or distance, %d pattern dates read, GTFS version %s",
+        day,
+        patterns.segments,
+        patterns.without_definition,
+        patterns.stops_without_place,
+        patterns.dates_read,
+        gathered.static_version,
+    )
 
 
 def _write(output: Output, gathered: GatheredServiceDay) -> bool:

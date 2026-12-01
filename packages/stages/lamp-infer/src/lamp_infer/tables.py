@@ -4,3 +4,7 @@
 BUS_PINGS = "bus_pings"
 # The service date's bus pings sorted into trips, one row per ping kept.
 BUS_TRIP_PINGS = "bus_trip_pings"
+# Each trip segment, the pattern it ran on and the definition of it that applies.
+BUS_SEGMENT_PATTERNS = "bus_segment_patterns"
+# The stops of each pattern definition a segment uses.
+BUS_PATTERN_STOPS = "bus_pattern_stops"

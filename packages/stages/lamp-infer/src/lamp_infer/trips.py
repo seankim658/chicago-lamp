@@ -80,7 +80,7 @@ def _count(
 _UNIQUE = "unique_bus_pings"
 _RANKED = "ranked_bus_pings"
 # The fields trips need.
-_TRIP_FIELDS = "vid, tmstmp_utc, tatripid, stsd, stst, rt, pid, pdist, psgld"
+_TRIP_FIELDS = "vid, tmstmp_utc, collection_date, tatripid, stsd, stst, rt, pid, pdist, psgld"
 
 _CREATE_UNIQUE = f"""
 CREATE TEMP TABLE {_UNIQUE} AS
@@ -130,6 +130,7 @@ SELECT
     rt,
     pid,
     segment,
+    collection_date,
     tmstmp_utc,
     pdist,
     psgld

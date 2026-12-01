@@ -8,6 +8,7 @@ import pytest
 from lamp_duck import identifier, quote
 from lamp_infer.tables import BUS_PINGS
 from lamp_schemas import (
+    BUS_PATTERN_TABLE,
     BUS_VEHICLE_TABLE,
     SERVICE_DATE_COLUMNS,
     SERVICE_DATES_KEY,
@@ -112,10 +113,30 @@ def ping_connection(tmp_path: Path) -> Iterator[Callable[..., duckdb.DuckDBPyCon
         made.append(connection)
         columns = BUS_VEHICLE_TABLE.columns
         create_table(connection, "staged_pings", columns, ping_rows(columns, pings))
-        # The view name is a constant, so nothing is injected.
-        connection.execute(f"CREATE VIEW {BUS_PINGS} AS SELECT * FROM staged_pings")  # noqa: S608
+        # Each ping's collection date is its poll's Chicago date, as its file's would be.
+        collection_date = "CAST(timezone('America/Chicago', poll_time_utc) AS DATE)"
+        # The view name and expression are constants, so nothing is injected.
+        connection.execute(
+            f"CREATE VIEW {BUS_PINGS} AS "  # noqa: S608
+            f"SELECT *, {collection_date} AS collection_date FROM staged_pings"
+        )
         return connection
 
     yield make
     for connection in made:
         connection.close()
+
+
+@pytest.fixture
+def put_patterns(store: LocalStore, tmp_path: Path) -> Callable[..., None]:
+    """Store a collection date's compacted pattern file holding the points, unset fields null.
+
+    Columns named in drop are left out, as in a file compacted by older code.
+    """
+
+    def put(day: date, *points: Ping, drop: Sequence[str] = ()) -> None:
+        columns = [column for column in BUS_PATTERN_TABLE.columns if column.name not in drop]
+        rows = ping_rows(columns, points)
+        store.put(compacted_key(Feed.BUS_PATTERNS, day), parquet(tmp_path, columns, rows))
+
+    return put
