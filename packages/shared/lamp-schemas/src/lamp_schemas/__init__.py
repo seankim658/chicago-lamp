@@ -12,6 +12,7 @@ from .compacted import (
     TRAIN_POSITION_TABLE,
     CompactedTable,
 )
+from .events import TimeMethod
 from .feeds import Feed
 from .journal import JOURNAL_COLUMNS, Status
 from .layout import (
@@ -73,6 +74,7 @@ __all__ = [
     "Feed",
     "InvalidCallError",
     "Status",
+    "TimeMethod",
     "collection_date",
     "compacted_key",
     "coverage_key",

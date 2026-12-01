@@ -8,3 +8,5 @@ BUS_TRIP_PINGS = "bus_trip_pings"
 BUS_SEGMENT_PATTERNS = "bus_segment_patterns"
 # The stops of each pattern definition a segment uses.
 BUS_PATTERN_STOPS = "bus_pattern_stops"
+# When each trip segment arrived at and left each stop it passed.
+BUS_STOP_CROSSINGS = "bus_stop_crossings"

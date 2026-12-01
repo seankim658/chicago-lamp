@@ -1,0 +1,184 @@
+from collections.abc import Callable
+from datetime import UTC, date, datetime, timedelta
+from pathlib import Path
+
+import duckdb
+import pytest
+from lamp_infer.crossings import CrossingCounts, build_stop_crossings
+from lamp_infer.inputs import InputFiles
+from lamp_infer.patterns import find_segment_patterns
+from lamp_infer.tables import BUS_STOP_CROSSINGS
+from lamp_infer.trips import build_trip_pings
+from lamp_storage import LocalStore
+
+DAY = date(2026, 11, 27)
+# 10 pm on 27 November in Chicago.
+START = datetime(2026, 11, 28, 4, 0, tzinfo=UTC)
+
+Row = dict[str, object]
+MakeConnection = Callable[..., duckdb.DuckDBPyConnection]
+PutPatterns = Callable[..., None]
+Crossing = tuple[object, ...]
+
+
+def ping(seconds: int, pdist: int, pid: int = 501) -> Row:
+    instant = START + timedelta(seconds=seconds)
+    trip = {"tatripid": "T1", "stsd": DAY.isoformat(), "vid": "1001", "pid": pid}
+    return {"poll_time_utc": instant, "tmstmp_utc": instant, "pdist": pdist, **trip}
+
+
+def stop(seq: int, pdist: float, pid: int = 501, **fields: object) -> Row:
+    point = {"pid": pid, "point_list": "pt", "seq": seq, "typ": "S", "stpid": f"S{seq}"}
+    return {**point, "pdist": pdist, **fields}
+
+
+def at(seconds: int) -> datetime:
+    return START + timedelta(seconds=seconds)
+
+
+@pytest.fixture
+def cross(
+    ping_connection: MakeConnection, store: LocalStore, tmp_path: Path, put_patterns: PutPatterns
+) -> Callable[..., tuple[list[Crossing], CrossingCounts]]:
+    """Cross the stops with the pings, and return each crossing's stop, times and methods."""
+
+    def run(stops: list[Row], *pings: Row) -> tuple[list[Crossing], CrossingCounts]:
+        put_patterns(DAY, *stops)
+        connection = ping_connection(*pings)
+        build_trip_pings(connection, DAY)
+        folder = tmp_path / "downloads"
+        folder.mkdir(exist_ok=True)
+        find_segment_patterns(connection, InputFiles(store, connection, folder))
+        counts = build_stop_crossings(connection)
+        query = (
+            "SELECT stpid, arrival_dt, arrival_method, departure_dt, departure_method, "  # noqa: S608
+            f"dwell_time_seconds FROM {BUS_STOP_CROSSINGS}"
+        )
+        return connection.execute(query).fetchall(), counts
+
+    return run
+
+
+Cross = Callable[..., tuple[list[Crossing], CrossingCounts]]
+
+
+def test_a_stop_between_two_pings_is_crossed_in_proportion_to_distance(cross: Cross) -> None:
+    crossings, counts = cross([stop(1, 250.0)], ping(0, 0), ping(60, 1000))
+
+    assert crossings == [("S1", at(15), "interpolated", at(15), "interpolated", None)]
+    assert counts == CrossingCounts(
+        stops=1, observed=0, interpolated=1, too_far_apart=0, unbracketed=0
+    )
+
+
+def test_an_interpolated_time_is_rounded_to_the_whole_second(cross: Cross) -> None:
+    # A third of the way through a minute is 20 seconds, at 19.98.
+    crossings, _ = cross([stop(1, 333.0)], ping(0, 0), ping(60, 1000))
+
+    assert crossings[0][1] == at(20)
+
+
+def test_two_pings_within_the_stop_radius_are_seen_arriving_and_leaving(cross: Cross) -> None:
+    pings = (ping(0, 1000), ping(60, 1050), ping(120, 1080), ping(180, 2000))
+
+    crossings, counts = cross([stop(1, 1040.0)], *pings)
+
+    assert crossings == [("S1", at(0), "observed", at(120), "observed", 120)]
+    assert counts.observed == 1
+
+
+def test_one_ping_within_the_stop_radius_is_not_enough_to_see_the_bus_there(
+    cross: Cross,
+) -> None:
+    crossings, _ = cross([stop(1, 1000.0)], ping(0, 0), ping(60, 950), ping(120, 2000))
+
+    # 50 of the 1050 feet between the pings, in a minute, is 2.86 seconds.
+    assert crossings == [("S1", at(63), "interpolated", at(63), "interpolated", None)]
+
+
+def test_a_bus_standing_at_a_stop_is_seen_there_for_as_long_as_it_stood(cross: Cross) -> None:
+    crossings, _ = cross([stop(1, 520.0)], ping(0, 500), ping(60, 500), ping(120, 800))
+
+    assert crossings == [("S1", at(0), "observed", at(60), "observed", 60)]
+
+
+def test_a_stop_after_a_bus_stood_still_is_crossed_from_its_last_standing_ping(
+    cross: Cross,
+) -> None:
+    crossings, _ = cross([stop(1, 650.0)], ping(0, 500), ping(60, 500), ping(120, 800))
+
+    assert crossings[0][1] == at(90)
+
+
+def test_pings_exactly_the_gap_limit_apart_still_place_a_crossing(cross: Cross) -> None:
+    crossings, _ = cross([stop(1, 500.0)], ping(0, 0), ping(120, 1000))
+
+    assert crossings[0][1:3] == (at(60), "interpolated")
+
+
+def test_pings_further_apart_than_the_gap_limit_leave_the_stop_without_times(
+    cross: Cross,
+) -> None:
+    crossings, counts = cross([stop(1, 500.0)], ping(0, 0), ping(121, 1000))
+
+    assert crossings == [("S1", None, None, None, None, None)]
+    assert counts == CrossingCounts(
+        stops=1, observed=0, interpolated=0, too_far_apart=1, unbracketed=0
+    )
+
+
+def test_a_stop_at_the_first_ping_with_none_short_of_it_has_no_times(cross: Cross) -> None:
+    crossings, counts = cross([stop(1, 0.0), stop(2, 500.0)], ping(0, 0), ping(60, 1000))
+
+    assert crossings == [
+        ("S1", None, None, None, None, None),
+        ("S2", at(30), "interpolated", at(30), "interpolated", None),
+    ]
+    assert counts.unbracketed == 1
+
+
+def test_a_stop_exactly_at_a_later_ping_is_crossed_at_that_ping(cross: Cross) -> None:
+    crossings, _ = cross([stop(1, 600.0)], ping(0, 0), ping(60, 600), ping(120, 1200))
+
+    assert crossings[0][1:3] == (at(60), "interpolated")
+
+
+def test_stops_beyond_the_pings_of_a_trip_were_not_passed(cross: Cross) -> None:
+    stops = [stop(1, 100.0), stop(2, 500.0), stop(3, 5000.0)]
+
+    crossings, _ = cross(stops, ping(0, 300), ping(60, 900))
+
+    assert [crossing[0] for crossing in crossings] == ["S2"]
+
+
+def test_each_segment_crosses_the_stops_of_its_own_pattern(cross: Cross) -> None:
+    stops = [stop(1, 500.0), stop(1, 500.0, pid=502) | {"stpid": "P1"}]
+    pings = (ping(0, 0), ping(60, 1000), ping(120, 0, pid=502), ping(180, 1000, pid=502))
+
+    crossings, _ = cross(stops, *pings)
+
+    assert [(crossing[0], crossing[1]) for crossing in crossings] == [
+        ("S1", at(30)),
+        ("P1", at(150)),
+    ]
+
+
+def test_a_segment_whose_pattern_was_never_defined_crosses_nothing(cross: Cross) -> None:
+    crossings, counts = cross([stop(1, 500.0, pid=777)], ping(0, 0), ping(60, 1000))
+
+    assert crossings == []
+    assert counts.stops == 0
+
+
+def test_a_detour_crossing_keeps_its_detour_mark(
+    ping_connection: MakeConnection, store: LocalStore, tmp_path: Path, put_patterns: PutPatterns
+) -> None:
+    put_patterns(DAY, stop(1, 500.0, dtrid="D-0001"))
+    connection = ping_connection(ping(0, 0), ping(60, 1000))
+    build_trip_pings(connection, DAY)
+    find_segment_patterns(connection, InputFiles(store, connection, tmp_path))
+
+    build_stop_crossings(connection)
+
+    query = f"SELECT stpid, detoured FROM {BUS_STOP_CROSSINGS}"  # noqa: S608
+    assert connection.execute(query).fetchall() == [("S1", True)]

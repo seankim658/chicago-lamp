@@ -20,6 +20,7 @@ import duckdb
 from lamp_duck import connect, quote
 from lamp_storage import StorageError, Store
 
+from .crossings import CrossingCounts, build_stop_crossings
 from .inputs import BusInputs, InputFiles, InvalidInputError, MissingInputError
 from .patterns import PatternCounts, find_segment_patterns
 from .schedule import static_version
@@ -48,6 +49,7 @@ class GatheredServiceDay:
     static_version: str | None
     trip_pings: TripPingCounts
     patterns: PatternCounts
+    crossings: CrossingCounts
     connection: duckdb.DuckDBPyConnection
 
 
@@ -98,7 +100,10 @@ class DayInference:
         _create_ping_view(connection, bus)
         trip_pings = build_trip_pings(connection, day)
         patterns = find_segment_patterns(connection, files)
-        gathered = GatheredServiceDay(day, folder, bus, version, trip_pings, patterns, connection)
+        crossings = build_stop_crossings(connection)
+        gathered = GatheredServiceDay(
+            day, folder, bus, version, trip_pings, patterns, crossings, connection
+        )
         _log_gathered(gathered)
         return gathered
 
@@ -141,6 +146,17 @@ def _log_gathered(gathered: GatheredServiceDay) -> None:
         patterns.stops_without_place,
         patterns.dates_read,
         gathered.static_version,
+    )
+    crossings = gathered.crossings
+    logger.info(
+        "service date %s: %d stops passed, %d observed, %d interpolated, "
+        "%d between pings too far apart, %d with no ping short of the stop",
+        day,
+        crossings.stops,
+        crossings.observed,
+        crossings.interpolated,
+        crossings.too_far_apart,
+        crossings.unbracketed,
     )
 
 
