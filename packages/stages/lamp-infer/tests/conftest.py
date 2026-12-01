@@ -13,21 +13,10 @@ from lamp_schemas import (
     SERVICE_DATE_COLUMNS,
     SERVICE_DATES_KEY,
     Column,
-    ColumnType,
     Feed,
     compacted_key,
 )
 from lamp_storage import LocalStore
-
-_DUCKDB_TYPES = {
-    ColumnType.TEXT: "VARCHAR",
-    ColumnType.INTEGER: "BIGINT",
-    ColumnType.DOUBLE: "DOUBLE",
-    ColumnType.BOOLEAN: "BOOLEAN",
-    ColumnType.DATE: "DATE",
-    ColumnType.TIMESTAMP: "TIMESTAMPTZ",
-    ColumnType.JSON: "JSON",
-}
 
 Ping = dict[str, object]
 
@@ -52,7 +41,7 @@ def create_table(
 ) -> None:
     """A table with the columns and rows, typed as a stage would write them."""
     definition = ", ".join(
-        f"{identifier(column.name)} {_DUCKDB_TYPES[column.type]}" for column in columns
+        f"{identifier(column.name)} {column.type.duckdb_type}" for column in columns
     )
     connection.execute(f"CREATE TABLE {identifier(name)} ({definition})")
     if rows:

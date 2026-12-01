@@ -90,3 +90,10 @@ def test_ping_rows_carry_their_utc_instant_just_before_extra_fields(
 def test_rows_that_are_not_pings_have_no_instant(table: CompactedTable) -> None:
     assert table.instant is None
     assert table.columns[-1] == EXTRA_FIELDS
+
+
+def test_every_column_type_has_a_duckdb_type_and_timestamps_keep_their_zone() -> None:
+    types = {kind: kind.duckdb_type for kind in ColumnType}
+
+    assert types[ColumnType.TIMESTAMP] == "TIMESTAMPTZ"
+    assert len(set(types.values())) == len(types)

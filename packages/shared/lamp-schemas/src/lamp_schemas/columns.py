@@ -13,6 +13,22 @@ class ColumnType(StrEnum):
     TIMESTAMP = "timestamp"
     JSON = "json"
 
+    @property
+    def duckdb_type(self) -> str:
+        """The DuckDB type that holds the column's values, with timestamps aware of time zone."""
+        return _DUCKDB_TYPES[self]
+
+
+_DUCKDB_TYPES = {
+    ColumnType.TEXT: "VARCHAR",
+    ColumnType.INTEGER: "BIGINT",
+    ColumnType.DOUBLE: "DOUBLE",
+    ColumnType.BOOLEAN: "BOOLEAN",
+    ColumnType.DATE: "DATE",
+    ColumnType.TIMESTAMP: "TIMESTAMPTZ",
+    ColumnType.JSON: "JSON",
+}
+
 
 @dataclass(frozen=True)
 class Column:
