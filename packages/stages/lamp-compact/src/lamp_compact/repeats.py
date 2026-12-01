@@ -4,8 +4,8 @@ A row is named by its key fields, and for a ping also by the instant CTA
 stamped on it. CTA stamps a ping with Chicago local time as text, and when
 daylight saving time ends the same text names two instants an hour apart. Each
 time is read with whichever of Chicago's offsets puts it nearest the poll that
-saw it, since a ping is never far from its poll. The instant only tells
-repeats apart, and compacted files keep CTA's text.
+saw it, since a ping is never far from its poll. Compacted files keep CTA's
+text and the instant beside it.
 """
 
 from collections.abc import Mapping

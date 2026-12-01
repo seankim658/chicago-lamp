@@ -4,7 +4,8 @@ Every good response the journal names is read into rows, one response at a
 time, so memory stays flat however many responses a date holds. DuckDB then
 drops the rows its feed's repeat rule calls repeats and writes the rest in poll
 order, so the same raw files always give the same file and a rerun replaces it
-with an identical one.
+with an identical one. A ping's instant, which tells its repeats apart, is kept
+in the file too.
 """
 
 import json
@@ -22,15 +23,19 @@ from .fetch import fetch_bodies
 from .repeats import Keep, RepeatRule, stamped_instant
 from .rows import InvalidRowError, Row, read_rows
 
-# Columns only compaction uses, to order rows and find repeats. They never reach the file.
+# Columns only compaction uses, to order rows. They never reach the file.
 _RESPONSE = Column("_response", ColumnType.INTEGER)
 _ROW = Column("_row", ColumnType.INTEGER)
-_INSTANT = Column("_instant", ColumnType.TIMESTAMP)
-_WORK_COLUMNS = (_RESPONSE, _ROW, _INSTANT)
+_WORK_COLUMNS = (_RESPONSE, _ROW)
 
 
 class TableOutput:
     def __init__(self, store: Store, table: CompactedTable, repeats: RepeatRule) -> None:
+        if (table.instant is None) != (repeats.stamp is None):
+            raise ValueError(
+                f"{table.feed.value} needs a time stamp rule exactly when its table has an "
+                f"instant column, got instant {table.instant} and stamp {repeats.stamp}"
+            )
         self._store = store
         self._table = table
         self._repeats = repeats
@@ -63,18 +68,20 @@ class TableOutput:
                     "poll_time_utc": response.poll_time_utc.isoformat(),
                     "raw_path": response.raw_path,
                     **row,
+                    **self._instant(row, response),
                     _RESPONSE.name: number,
                     _ROW.name: row_number,
-                    _INSTANT.name: self._instant(row, response),
                 }
         except InvalidRowError as error:
             raise InvalidRowError(f"raw file {response.raw_path}: {error}") from None
 
-    def _instant(self, row: Row, response: RawResponse) -> str | None:
+    def _instant(self, row: Row, response: RawResponse) -> Row:
+        """The row's instant column, or nothing for a table without one."""
         stamp = self._repeats.stamp
-        if stamp is None:
-            return None
-        return stamped_instant(stamp, row, response.poll_time_utc).isoformat()
+        column = self._table.instant
+        if stamp is None or column is None:
+            return {}
+        return {column.name: stamped_instant(stamp, row, response.poll_time_utc).isoformat()}
 
     def _query(self, rows: Path) -> str:
         names = ", ".join(identifier(column.name) for column in self._table.columns)
@@ -89,8 +96,8 @@ class TableOutput:
     def _first_seen(self, order: str) -> str:
         """A condition true only for the rows the repeat rule keeps."""
         key_fields = self._repeats.fields
-        if self._repeats.stamp is not None:
-            key_fields = (*key_fields, _INSTANT.name)
+        if self._table.instant is not None:
+            key_fields = (*key_fields, self._table.instant.name)
         key = ", ".join(identifier(name) for name in key_fields)
         if self._repeats.keep is Keep.FIRST_RESPONSE:
             response = identifier(_RESPONSE.name)

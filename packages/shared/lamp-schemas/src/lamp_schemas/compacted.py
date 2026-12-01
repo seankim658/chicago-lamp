@@ -4,8 +4,9 @@ A row starts with where its entry came from, then any values it takes from the
 rest of its response, then one column per field CTA documents for the entry, named
 as CTA names it. Values stay as CTA sent them, and times stay Chicago local
 text, since a converted time would hide which hour was meant when the clocks
-go back. Fields CTA adds later go in extra_fields, so the columns of every
-date's file stay the same.
+go back. A ping also carries the instant of its time stamp in UTC, worked out
+once here so every later stage reads the same instant. Fields CTA adds later
+go in extra_fields, so the columns of every date's file stay the same.
 """
 
 from dataclasses import dataclass
@@ -23,11 +24,21 @@ class CompactedTable:
     feed: Feed
     response_columns: tuple[Column, ...]
     fields: tuple[Column, ...]
+    # A ping's time stamp as a UTC instant, for a feed whose rows are pings.
+    instant: Column | None = None
 
     @property
     def columns(self) -> tuple[Column, ...]:
         """Every column of the file, in order."""
-        return (POLL_TIME, RAW_PATH, *self.response_columns, *self.fields, EXTRA_FIELDS)
+        instant = () if self.instant is None else (self.instant,)
+        return (
+            POLL_TIME,
+            RAW_PATH,
+            *self.response_columns,
+            *self.fields,
+            *instant,
+            EXTRA_FIELDS,
+        )
 
 
 def _text(*names: str) -> tuple[Column, ...]:
@@ -49,6 +60,7 @@ BUS_VEHICLE_TABLE = CompactedTable(
         Column("stst", ColumnType.INTEGER),
         *_text("stsd"),
     ),
+    instant=Column("tmstmp_utc", ColumnType.TIMESTAMP),
 )
 
 # A train's line is the name of the route entry it is listed under, and tmst is
@@ -73,6 +85,7 @@ TRAIN_POSITION_TABLE = CompactedTable(
         "lon",
         "heading",
     ),
+    instant=Column("prdt_utc", ColumnType.TIMESTAMP),
 )
 
 # Which of its pattern's point lists a pattern row's point is listed in, by

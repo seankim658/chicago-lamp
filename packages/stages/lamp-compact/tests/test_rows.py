@@ -2,7 +2,14 @@ import json
 
 import pytest
 from lamp_compact.rows import InvalidRowError, read_rows
-from lamp_schemas import BUS_PATTERN_TABLE, BUS_VEHICLE_TABLE, TRAIN_POSITION_TABLE, Feed
+from lamp_schemas import (
+    BUS_PATTERN_TABLE,
+    BUS_VEHICLE_TABLE,
+    EXTRA_FIELDS,
+    TRAIN_POSITION_TABLE,
+    CompactedTable,
+    Feed,
+)
 
 # Hand-written pings in the shape CTA documents, holding no CTA data.
 BUS = {
@@ -58,6 +65,12 @@ TRAIN = {
 }
 
 
+def read_columns(table: CompactedTable) -> list[str]:
+    """The columns read from a response, which leave out where it came from and its instant."""
+    columns = (*table.response_columns, *table.fields, EXTRA_FIELDS)
+    return [column.name for column in columns]
+
+
 def bustime(**response: object) -> bytes:
     return json.dumps({"bustime-response": response}).encode()
 
@@ -71,7 +84,7 @@ def test_a_bus_ping_keeps_every_documented_field_as_cta_sent_it() -> None:
     [row] = read_rows(Feed.BUS_VEHICLES, bustime(vehicle=[BUS]))
 
     assert row == {**BUS, "extra_fields": None}
-    assert list(row) == [column.name for column in BUS_VEHICLE_TABLE.columns[2:]]
+    assert list(row) == read_columns(BUS_VEHICLE_TABLE)
 
 
 def test_a_lone_bus_ping_sent_as_an_object_is_read_like_a_list_of_one() -> None:
@@ -129,7 +142,7 @@ def test_every_train_row_carries_its_line_and_the_response_time() -> None:
     ]
     assert {row["tmst"] for row in rows} == {"2026-11-01T01:30:20"}
     assert rows[0] == {"line": "red", "tmst": "2026-11-01T01:30:20", **TRAIN, "extra_fields": None}
-    assert list(rows[0]) == [column.name for column in TRAIN_POSITION_TABLE.columns[2:]]
+    assert list(rows[0]) == read_columns(TRAIN_POSITION_TABLE)
 
 
 def test_a_line_with_no_trains_has_no_rows() -> None:
@@ -174,7 +187,7 @@ def test_each_pattern_point_is_a_row_carrying_its_pattern() -> None:
         {**regular, **STOP, "extra_fields": None},
         {**regular, **WAYPOINT, "stpid": None, "stpnm": None, "extra_fields": None},
     ]
-    assert list(rows[0]) == [column.name for column in BUS_PATTERN_TABLE.columns[2:]]
+    assert list(rows[0]) == read_columns(BUS_PATTERN_TABLE)
 
 
 def test_a_pattern_with_no_points_still_has_a_row() -> None:

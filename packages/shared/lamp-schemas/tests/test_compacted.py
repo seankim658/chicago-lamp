@@ -7,6 +7,7 @@ from lamp_schemas import (
     POLL_TIME,
     RAW_PATH,
     TRAIN_POSITION_TABLE,
+    Column,
     ColumnType,
     CompactedTable,
     Feed,
@@ -71,3 +72,21 @@ def test_pattern_distances_and_places_are_decimal_numbers() -> None:
 
 def test_route_fields_are_all_text() -> None:
     assert all(column.type is ColumnType.TEXT for column in BUS_ROUTE_TABLE.fields)
+
+
+@pytest.mark.parametrize(
+    ("table", "name"),
+    [(BUS_VEHICLE_TABLE, "tmstmp_utc"), (TRAIN_POSITION_TABLE, "prdt_utc")],
+    ids=["bus_vehicles", "train_positions"],
+)
+def test_ping_rows_carry_their_utc_instant_just_before_extra_fields(
+    table: CompactedTable, name: str
+) -> None:
+    assert table.instant == Column(name, ColumnType.TIMESTAMP)
+    assert table.columns[-2] == table.instant
+
+
+@pytest.mark.parametrize("table", [BUS_PATTERN_TABLE, BUS_ROUTE_TABLE], ids=["patterns", "routes"])
+def test_rows_that_are_not_pings_have_no_instant(table: CompactedTable) -> None:
+    assert table.instant is None
+    assert table.columns[-1] == EXTRA_FIELDS

@@ -188,12 +188,69 @@ def test_the_same_time_text_an_hour_apart_when_clocks_go_back_is_two_pings(
 
     compact(store, work_dir, build, make_journal)
 
-    polls = read(store, BUS_KEY, tmp_path).select("poll_time_utc").fetchall()
+    rows = read(store, BUS_KEY, tmp_path).select("poll_time_utc, tmstmp, tmstmp_utc").fetchall()
     # Compared in UTC, since Python never finds a time in the repeated hour equal across zones.
-    assert [poll.astimezone(UTC) for (poll,) in polls] == [
-        datetime(2026, 11, 1, 6, 30, 30, tzinfo=UTC),
-        datetime(2026, 11, 1, 7, 30, 30, tzinfo=UTC),
+    assert [
+        (poll.astimezone(UTC), text, instant.astimezone(UTC)) for poll, text, instant in rows
+    ] == [
+        (
+            datetime(2026, 11, 1, 6, 30, 30, tzinfo=UTC),
+            "20261101 01:30:15",
+            datetime(2026, 11, 1, 6, 30, 15, tzinfo=UTC),
+        ),
+        (
+            datetime(2026, 11, 1, 7, 30, 30, tzinfo=UTC),
+            "20261101 01:30:15",
+            datetime(2026, 11, 1, 7, 30, 15, tzinfo=UTC),
+        ),
     ]
+
+
+def test_a_bus_ping_keeps_its_chicago_time_text_and_gains_its_utc_instant(
+    store: LocalStore,
+    work_dir: Path,
+    tmp_path: Path,
+    build: Day,
+    make_journal: Callable[..., bytes],
+) -> None:
+    build.response("bus_vehicles", FIRST, buses(bus("1", "20261124 22:29:50")))
+
+    compact(store, work_dir, build, make_journal)
+
+    file = read(store, BUS_KEY, tmp_path).select("tmstmp, tmstmp_utc")
+    assert [str(kind) for kind in file.types] == ["VARCHAR", "TIMESTAMP WITH TIME ZONE"]
+    assert file.fetchall() == [
+        ("20261124 22:29:50", datetime(2026, 11, 25, 4, 29, 50, tzinfo=UTC)),
+    ]
+
+
+def test_a_train_ping_gains_the_utc_instant_of_its_prdt(
+    store: LocalStore,
+    work_dir: Path,
+    tmp_path: Path,
+    build: Day,
+    make_journal: Callable[..., bytes],
+) -> None:
+    red = {"@name": "red", "train": [train("901", "2026-11-24T22:29:50")]}
+    build.response("train_positions", FIRST, trains(red))
+
+    compact(store, work_dir, build, make_journal, TRAIN_POSITION_TABLE)
+
+    assert read(store, TRAIN_KEY, tmp_path).select("prdt, prdt_utc").fetchall() == [
+        ("2026-11-24T22:29:50", datetime(2026, 11, 25, 4, 29, 50, tzinfo=UTC)),
+    ]
+
+
+@pytest.mark.parametrize(
+    ("table", "repeats"),
+    [(BUS_VEHICLE_TABLE, BUS_ROUTE_REPEATS), (BUS_ROUTE_TABLE, BUS_VEHICLE_REPEATS)],
+    ids=["instant without a stamp", "stamp without an instant"],
+)
+def test_a_table_and_repeat_rule_that_disagree_on_time_stamps_are_refused(
+    store: LocalStore, table: CompactedTable, repeats: RepeatRule
+) -> None:
+    with pytest.raises(ValueError, match="needs a time stamp rule exactly when"):
+        TableOutput(store, table, repeats)
 
 
 def test_trains_are_told_apart_by_line_and_run(
