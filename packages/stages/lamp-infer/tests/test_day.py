@@ -3,7 +3,8 @@ from datetime import UTC, date, datetime
 from pathlib import Path
 
 import pytest
-from lamp_infer.day import BUS_PINGS, DayInference, GatheredServiceDay, Workspace, Written
+from lamp_infer.day import DayInference, GatheredServiceDay, Workspace, Written
+from lamp_infer.tables import BUS_TRIP_PINGS
 from lamp_storage import LocalStore, StorageError
 
 DAY = date(2026, 11, 27)
@@ -14,8 +15,10 @@ PutPings = Callable[..., None]
 PutServiceDates = Callable[[Sequence[tuple[date, str]]], None]
 
 
-def ping(vid: str, instant: datetime) -> dict[str, object]:
-    return {"vid": vid, "tmstmp_utc": instant, "stsd": DAY.isoformat()}
+def ping(vid: str, instant: datetime, pdist: int) -> dict[str, object]:
+    """A ping of a trip that started on DAY."""
+    trip = {"tatripid": "T1", "stsd": DAY.isoformat(), "pid": 501}
+    return {"vid": vid, "tmstmp_utc": instant, "poll_time_utc": instant, "pdist": pdist, **trip}
 
 
 class RecordingOutput:
@@ -34,7 +37,7 @@ class RecordingOutput:
             raise StorageError("the bucket is unreachable")
         # The view name is a constant, so nothing is injected.
         pings = gathered.connection.execute(
-            f"SELECT vid, tmstmp_utc FROM {BUS_PINGS} ORDER BY tmstmp_utc"  # noqa: S608
+            f"SELECT vid, tmstmp_utc FROM {BUS_TRIP_PINGS} ORDER BY tmstmp_utc"  # noqa: S608
         ).fetchall()
         self.seen.append((gathered.static_version, pings))
         return Written("events/bus/recorded.parquet", len(pings))
@@ -46,22 +49,26 @@ def both_dates(put_pings: PutPings) -> None:
     put_pings(NEXT)
 
 
-def test_outputs_read_the_pings_of_the_date_and_the_next_one_with_its_gtfs_version(
+def test_outputs_read_the_trips_of_the_date_and_the_next_one_with_its_gtfs_version(
     store: LocalStore,
     work_dir: Path,
     put_pings: PutPings,
     put_service_dates: PutServiceDates,
+    caplog: pytest.LogCaptureFixture,
 ) -> None:
     evening = datetime(2026, 11, 28, 5, tzinfo=UTC)
     after_midnight = datetime(2026, 11, 28, 6, 10, tzinfo=UTC)
-    put_pings(DAY, ping("1", evening))
-    put_pings(NEXT, ping("1", after_midnight))
+    behind = datetime(2026, 11, 28, 6, 11, tzinfo=UTC)
+    put_pings(DAY, ping("1", evening, 100), {"vid": "9", "tmstmp_utc": evening})
+    put_pings(NEXT, ping("1", after_midnight, 900), ping("1", behind, 800))
     put_service_dates([(DAY, VERSION), (NEXT, "f" * 64)])
     output = RecordingOutput()
 
     assert DayInference(store, Workspace(work_dir), [output]).infer(DAY)
 
     assert output.seen == [(VERSION, [("1", evening), ("1", after_midnight)])]
+    expected = "2 bus pings in trips, 1 behind where their trip had reached, 1 with no trip"
+    assert expected in caplog.text
 
 
 @pytest.mark.usefixtures("both_dates")

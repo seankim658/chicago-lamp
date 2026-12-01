@@ -1,10 +1,12 @@
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Iterator, Sequence
 from datetime import date
 from pathlib import Path
 
 import duckdb
+import lamp_duck
 import pytest
 from lamp_duck import identifier, quote
+from lamp_infer.tables import BUS_PINGS
 from lamp_schemas import (
     BUS_VEHICLE_TABLE,
     SERVICE_DATE_COLUMNS,
@@ -41,19 +43,34 @@ def work_dir(tmp_path: Path) -> Path:
     return work
 
 
-def parquet(folder: Path, columns: Sequence[Column], rows: Sequence[Sequence[object]]) -> bytes:
-    """A Parquet file with the columns and rows, as a stage would write it."""
-    path = folder / "staged.parquet"
+def create_table(
+    connection: duckdb.DuckDBPyConnection,
+    name: str,
+    columns: Sequence[Column],
+    rows: Sequence[Sequence[object]],
+) -> None:
+    """A table with the columns and rows, typed as a stage would write them."""
     definition = ", ".join(
         f"{identifier(column.name)} {_DUCKDB_TYPES[column.type]}" for column in columns
     )
+    connection.execute(f"CREATE TABLE {identifier(name)} ({definition})")
+    if rows:
+        marks = ", ".join("?" for _ in columns)
+        # The marks are constants, and values are parameters.
+        connection.executemany(f"INSERT INTO {identifier(name)} VALUES ({marks})", rows)  # noqa: S608
+
+
+def ping_rows(columns: Sequence[Column], pings: Sequence[Ping]) -> list[list[object]]:
+    """Each ping's values in column order, with unset fields null."""
+    return [[ping.get(column.name) for column in columns] for ping in pings]
+
+
+def parquet(folder: Path, columns: Sequence[Column], rows: Sequence[Sequence[object]]) -> bytes:
+    """A Parquet file with the columns and rows, as a stage would write it."""
+    path = folder / "staged.parquet"
     with duckdb.connect() as connection:
         connection.execute("SET TimeZone = 'UTC'")
-        connection.execute(f"CREATE TABLE staged ({definition})")
-        if rows:
-            marks = ", ".join("?" for _ in columns)
-            # The marks are constants, and values are parameters.
-            connection.executemany(f"INSERT INTO staged VALUES ({marks})", rows)  # noqa: S608
+        create_table(connection, "staged", columns, rows)
         connection.execute(f"COPY staged TO {quote(str(path))} (FORMAT parquet)")
     data = path.read_bytes()
     path.unlink()
@@ -69,7 +86,7 @@ def put_pings(store: LocalStore, tmp_path: Path) -> Callable[..., None]:
 
     def put(day: date, *pings: Ping, drop: Sequence[str] = ()) -> None:
         columns = [column for column in BUS_VEHICLE_TABLE.columns if column.name not in drop]
-        rows = [[ping.get(column.name) for column in columns] for ping in pings]
+        rows = ping_rows(columns, pings)
         store.put(compacted_key(Feed.BUS_VEHICLES, day), parquet(tmp_path, columns, rows))
 
     return put
@@ -83,3 +100,22 @@ def put_service_dates(
         store.put(SERVICE_DATES_KEY, parquet(tmp_path, SERVICE_DATE_COLUMNS, mapped))
 
     return put
+
+
+@pytest.fixture
+def ping_connection(tmp_path: Path) -> Iterator[Callable[..., duckdb.DuckDBPyConnection]]:
+    """Make a connection whose bus ping view holds the pings, as a gathered date's does."""
+    made: list[duckdb.DuckDBPyConnection] = []
+
+    def make(*pings: Ping) -> duckdb.DuckDBPyConnection:
+        connection = lamp_duck.connect(tmp_path, 256)
+        made.append(connection)
+        columns = BUS_VEHICLE_TABLE.columns
+        create_table(connection, "staged_pings", columns, ping_rows(columns, pings))
+        # The view name is a constant, so nothing is injected.
+        connection.execute(f"CREATE VIEW {BUS_PINGS} AS SELECT * FROM staged_pings")  # noqa: S608
+        return connection
+
+    yield make
+    for connection in made:
+        connection.close()

@@ -23,11 +23,10 @@ from lamp_storage import StorageError, Store
 from .inputs import BusInputs, InputLoader, InvalidInputError, MissingInputError
 from .schedule import static_version
 from .settings import DEFAULT_MEMORY_LIMIT_MB
+from .tables import BUS_PINGS
+from .trips import TripPingCounts, build_trip_pings
 
 logger = logging.getLogger(__name__)
-
-# A view of both collection dates' bus pings, which outputs read.
-BUS_PINGS = "bus_pings"
 
 
 @dataclass(frozen=True)
@@ -46,6 +45,7 @@ class GatheredServiceDay:
     folder: Path
     bus: BusInputs
     static_version: str | None
+    trip_pings: TripPingCounts
     connection: duckdb.DuckDBPyConnection
 
 
@@ -93,13 +93,22 @@ class DayInference:
         bus = InputLoader(self._store, connection).bus(day, folder)
         version = static_version(connection, bus.service_dates, day)
         _create_ping_view(connection, bus)
+        trip_pings = build_trip_pings(connection, day)
         if version is None:
             logger.warning(
                 "service date %s has no GTFS version, so its events will have no schedule columns",
                 day,
             )
-        logger.info("gathered service date %s with GTFS version %s", day, version)
-        return GatheredServiceDay(day, folder, bus, version, connection)
+        logger.info(
+            "gathered service date %s with GTFS version %s: %d bus pings in trips, "
+            "%d behind where their trip had reached, %d with no trip",
+            day,
+            version,
+            trip_pings.kept,
+            trip_pings.behind,
+            trip_pings.without_trip,
+        )
+        return GatheredServiceDay(day, folder, bus, version, trip_pings, connection)
 
 
 def _create_ping_view(connection: duckdb.DuckDBPyConnection, bus: BusInputs) -> None:
