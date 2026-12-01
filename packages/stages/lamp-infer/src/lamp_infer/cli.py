@@ -5,10 +5,12 @@ import logging
 import sys
 from collections.abc import Sequence
 from datetime import UTC, date, datetime
+from importlib.metadata import version
 
-from lamp_storage import configure_storage_logging
+from lamp_storage import Store, configure_storage_logging
 from pydantic import ValidationError
 
+from .bus_events import BusEventOutput
 from .dates import RECENT_DATES, UnreadyDateError, check_ready, recent_ready_dates
 from .day import DayInference, Output, Workspace
 from .settings import InferSettings
@@ -39,14 +41,15 @@ def run(asked: Sequence[date] | None) -> int:
         return EXIT_BAD_INPUT
     configure_storage_logging(settings.secrets())
     workspace = Workspace(settings.lamp_infer_work_dir, settings.lamp_infer_memory_limit_mb)
-    inference = DayInference(settings.private_store(), workspace, outputs())
+    store = settings.private_store()
+    inference = DayInference(store, workspace, outputs(store, version("lamp-infer")))
     results = [inference.infer(day) for day in days]
     return 0 if all(results) else EXIT_FAILED
 
 
-def outputs() -> list[Output]:
-    """Every file inference writes for a service date, none until the first is built."""
-    return []
+def outputs(store: Store, pipeline_version: str) -> list[Output]:
+    """Every file inference writes for a service date."""
+    return [BusEventOutput(store, pipeline_version)]
 
 
 def utc_now() -> datetime:

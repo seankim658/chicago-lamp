@@ -12,7 +12,7 @@ from .compacted import (
     TRAIN_POSITION_TABLE,
     CompactedTable,
 )
-from .events import TimeMethod
+from .events import EVENT_COLUMNS, EVENTS_PREFIX, Mode, TimeMethod, event_key
 from .feeds import Feed
 from .journal import JOURNAL_COLUMNS, Status
 from .layout import (
@@ -51,6 +51,8 @@ __all__ = [
     "CHICAGO",
     "COMPACTED_PREFIX",
     "COVERAGE_PREFIX",
+    "EVENTS_PREFIX",
+    "EVENT_COLUMNS",
     "EXTRA_FIELDS",
     "GTFS_TABLES_PREFIX",
     "JOURNAL_COLUMNS",
@@ -73,11 +75,13 @@ __all__ = [
     "CompactedTable",
     "Feed",
     "InvalidCallError",
+    "Mode",
     "Status",
     "TimeMethod",
     "collection_date",
     "compacted_key",
     "coverage_key",
+    "event_key",
     "gtfs_table_key",
     "journal_folder",
     "journal_key",
