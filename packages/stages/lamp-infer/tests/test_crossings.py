@@ -102,6 +102,46 @@ def test_a_bus_standing_at_a_stop_is_seen_there_for_as_long_as_it_stood(cross: C
     assert crossings == [("S1", at(0), "observed", at(60), "observed", 60)]
 
 
+def test_a_ping_within_the_radius_of_two_stops_counts_toward_the_nearer_one(
+    cross: Cross,
+) -> None:
+    # The stops are 150 feet apart, so the pings at 1060, 1080 and 1100 are
+    # within 100 feet of both. Counted toward both, the first stop's departure
+    # would come after the second stop's arrival.
+    pings = (ping(0, 950), ping(60, 1060), ping(120, 1080), ping(180, 1100), ping(240, 1400))
+
+    crossings, _ = cross([stop(1, 1000.0), stop(2, 1150.0)], *pings)
+
+    assert crossings == [
+        ("S1", at(0), "observed", at(60), "observed", 60),
+        ("S2", at(120), "observed", at(180), "observed", 60),
+    ]
+
+
+def test_a_ping_halfway_between_two_stops_counts_toward_the_earlier_one(cross: Cross) -> None:
+    pings = (ping(0, 960), ping(60, 1050), ping(120, 1120), ping(180, 1400))
+
+    crossings, _ = cross([stop(1, 1000.0), stop(2, 1100.0)], *pings)
+
+    # S2 keeps one ping, so it is crossed 50 of the 70 feet into the minute
+    # from 1050 to 1120, at 42.86 seconds.
+    assert crossings == [
+        ("S1", at(0), "observed", at(60), "observed", 60),
+        ("S2", at(103), "interpolated", at(103), "interpolated", None),
+    ]
+
+
+def test_a_ping_nearer_a_stop_the_trip_did_not_pass_does_not_count_toward_the_next(
+    cross: Cross,
+) -> None:
+    pings = (ping(0, 50), ping(60, 60), ping(120, 110), ping(180, 400))
+
+    crossings, _ = cross([stop(1, 0.0), stop(2, 120.0)], *pings)
+
+    # 10 of the 290 feet from 110 to 400, in a minute, is 2.07 seconds.
+    assert crossings == [("S2", at(122), "interpolated", at(122), "interpolated", None)]
+
+
 def test_a_stop_after_a_bus_stood_still_is_crossed_from_its_last_standing_ping(
     cross: Cross,
 ) -> None:

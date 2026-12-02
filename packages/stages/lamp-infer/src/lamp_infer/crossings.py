@@ -1,14 +1,18 @@
 """When each trip segment arrived at and left each stop it passed.
 
 A segment passed a stop when the stop's distance lies between the segment's
-first and last ping. When two or more of its pings are within the stop radius,
-the bus was seen at the stop: arrival is the first of them and departure the
-last, and dwell is the time between. Otherwise the stop's crossing is worked
-out between the last ping short of the stop and the next ping, which is at or
-past it, in proportion to distance. That time is both arrival and departure, to
-the whole second, as pings are, and dwell is unknown. When those two pings are
-too far apart in time, or no ping lies short of the stop, the bus passed the
-stop at a time the pings can't tell, so the times are null.
+first and last ping. A ping within the stop radius of a stop of its pattern is
+at the nearest one, or the earlier of two equally near, so two stops closer
+together than twice the radius never share a ping. When two or more of a
+segment's pings are at a stop, the bus was seen there: arrival is the first of
+them and departure the last, and dwell is the time between. Since a segment's
+pings never go back along its pattern, each stop's pings then come after the
+previous stop's. Otherwise the stop's crossing is worked out between the last
+ping short of the stop and the next ping, which is at or past it, in proportion
+to distance. That time is both arrival and departure, to the whole second, as
+pings are, and dwell is unknown. When those two pings are too far apart in
+time, or no ping lies short of the stop, the bus passed the stop at a time the
+pings can't tell, so the times are null.
 """
 
 from dataclasses import dataclass
@@ -69,14 +73,27 @@ JOIN {BUS_PATTERN_STOPS} st ON st.pid = sp.pid AND st.fetched_on = sp.fetched_on
 WHERE st.pdist BETWEEN r.first_pdist AND r.last_pdist
 """  # noqa: S608
 
-# The pings of each stop's segment within the stop radius.
+# Each ping within the stop radius of a stop of its segment's pattern, with the
+# nearest such stop, or the earlier of two equally near.
+_AT_STOP = f"""
+SELECT p.tatripid, p.vid, p.segment, p.tmstmp_utc, st.seq AS stop_seq
+FROM {BUS_TRIP_PINGS} p
+JOIN {BUS_SEGMENT_PATTERNS} sp USING ({_SEGMENT})
+JOIN {BUS_PATTERN_STOPS} st
+    ON st.pid = sp.pid AND st.fetched_on = sp.fetched_on
+    AND p.pdist BETWEEN st.pdist - {STOP_RADIUS_FEET} AND st.pdist + {STOP_RADIUS_FEET}
+QUALIFY row_number() OVER (
+    PARTITION BY p.tatripid, p.vid, p.segment, p.tmstmp_utc
+    ORDER BY abs(p.pdist - st.pdist), st.seq
+) = 1
+"""  # noqa: S608
+
+# How many of each segment's pings were at each stop, and the first and last.
 _NEAR = f"""
-SELECT s.tatripid, s.vid, s.segment, s.stop_seq, count(*) AS pings,
-    min(p.tmstmp_utc) AS first_near, max(p.tmstmp_utc) AS last_near
-FROM {_PASSED} s
-JOIN {BUS_TRIP_PINGS} p ON {_SAME_SEGMENT}
-WHERE abs(p.pdist - s.stop_pdist) <= {STOP_RADIUS_FEET}
-GROUP BY s.tatripid, s.vid, s.segment, s.stop_seq
+SELECT {_SEGMENT}, stop_seq, count(*) AS pings,
+    min(tmstmp_utc) AS first_near, max(tmstmp_utc) AS last_near
+FROM ({_AT_STOP})
+GROUP BY {_SEGMENT}, stop_seq
 """  # noqa: S608
 
 # Each step a segment moved forward between two pings. A bus standing still
