@@ -1,3 +1,4 @@
+import logging
 from collections.abc import Callable, Sequence
 from datetime import UTC, date, datetime
 from pathlib import Path
@@ -56,6 +57,7 @@ def test_outputs_read_the_trips_of_the_date_and_the_next_one_with_its_gtfs_versi
     put_service_dates: PutServiceDates,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
+    caplog.set_level(logging.INFO)
     evening = datetime(2026, 11, 28, 5, tzinfo=UTC)
     after_midnight = datetime(2026, 11, 28, 6, 10, tzinfo=UTC)
     behind = datetime(2026, 11, 28, 6, 11, tzinfo=UTC)
