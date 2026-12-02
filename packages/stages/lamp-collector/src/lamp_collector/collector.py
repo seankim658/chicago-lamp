@@ -1,8 +1,9 @@
 """Every feed polling at once, each in its own thread, until stopped.
 
-Before polling starts, a journal row torn by a crash is dropped and the saved
-route list and pattern definitions are loaded. Bus vehicle polls wait for a
-route list, and the other feeds don't wait for them. If a feed's thread dies,
+Before polling starts, a journal row torn by a crash is dropped, and the saved
+route list and the pattern definitions saved that day are loaded. Bus vehicle
+polls wait for a route list, and the other feeds don't wait for them. If a
+feed's thread dies,
 the whole collector stops with an error, so the service manager restarts it
 instead of leaving that feed silent.
 """
@@ -13,7 +14,7 @@ from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import timedelta
 
-from lamp_schemas import Feed
+from lamp_schemas import Feed, collection_date
 from lamp_storage import LocalStore
 
 from .budget import CallBudget
@@ -99,7 +100,9 @@ class Collector:
         if repaired is not None:
             logger.warning("dropped a row left half-written by a crash from %s", repaired)
         self._routes.load_newest()
-        logger.info("%d bus pattern definitions are already saved", self._patterns.load_known())
+        today = collection_date(self._services.pacer.now())
+        saved = self._patterns.load_known(today)
+        logger.info("%d bus pattern definitions are already saved for %s", saved, today)
         for feed in self._feeds:
             logger.info("polling %s every %s", feed, INTERVALS[feed])
         if not set(GTFS_REALTIME_FEEDS) & set(self._feeds):
