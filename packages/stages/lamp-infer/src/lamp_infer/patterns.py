@@ -8,8 +8,10 @@ when it runs past midnight into a date with a newer definition.
 Compacted pattern files are read from the newest date back, and only until
 every segment has its definition, so a date with fresh definitions reads only
 its own files. A detour's pattern is used with its own points, as any other
-pattern is, and its segments are marked as detoured. A stop without an ID or a
-distance can't be placed, so it is left out and counted.
+pattern is, and its segments are marked as detoured. Each segment also takes
+its definition's direction, which says whether a change of pattern began a new
+journey. A stop without an ID or a distance can't be placed, so it is left out
+and counted.
 """
 
 from dataclasses import dataclass
@@ -112,14 +114,14 @@ GROUP BY {_SEGMENT}
 
 _CREATE_POINTS = f"""
 CREATE TEMP TABLE {_POINTS} (
-    fetched_on DATE, pid BIGINT, dtrid VARCHAR, point_list VARCHAR, seq BIGINT,
+    fetched_on DATE, pid BIGINT, rtdir VARCHAR, dtrid VARCHAR, point_list VARCHAR, seq BIGINT,
     typ VARCHAR, stpid VARCHAR, stpnm VARCHAR, pdist DOUBLE
 )
 """
 
 _INSERT_POINTS = (
     f"INSERT INTO {_POINTS} "  # noqa: S608
-    "SELECT ?, pid, dtrid, point_list, seq, typ, stpid, stpnm, pdist "
+    "SELECT ?, pid, rtdir, dtrid, point_list, seq, typ, stpid, stpnm, pdist "
     "FROM read_parquet({source}) "
     f"WHERE pid IN (SELECT pid FROM {_SEGMENTS})"
 )
@@ -138,7 +140,7 @@ _COUNT_UNDEFINED = f"SELECT count(*) FROM ({_DEFINITIONS}) WHERE fetched_on IS N
 
 _CREATE_SEGMENT_PATTERNS = f"""
 CREATE TABLE {BUS_SEGMENT_PATTERNS} AS
-SELECT d.tatripid, d.vid, d.segment, d.pid, d.fetched_on,
+SELECT d.tatripid, d.vid, d.segment, d.pid, d.fetched_on, any_value(p.rtdir) AS rtdir,
     coalesce(bool_or(p.dtrid IS NOT NULL), false) AS detoured
 FROM ({_DEFINITIONS}) d
 LEFT JOIN {_POINTS} p ON p.pid = d.pid AND p.fetched_on = d.fetched_on

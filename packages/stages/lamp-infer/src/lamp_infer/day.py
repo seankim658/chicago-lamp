@@ -22,6 +22,7 @@ from lamp_storage import StorageError, Store
 
 from .crossings import CrossingCounts, build_stop_crossings
 from .inputs import BusInputs, InputFiles, InvalidInputError, MissingInputError
+from .journeys import JourneyCounts, build_segment_journeys
 from .patterns import PatternCounts, find_segment_patterns
 from .schedule import static_version
 from .settings import DEFAULT_MEMORY_LIMIT_MB
@@ -49,6 +50,7 @@ class GatheredServiceDay:
     static_version: str | None
     trip_pings: TripPingCounts
     patterns: PatternCounts
+    journeys: JourneyCounts
     crossings: CrossingCounts
     connection: duckdb.DuckDBPyConnection
 
@@ -100,9 +102,10 @@ class DayInference:
         _create_ping_view(connection, bus)
         trip_pings = build_trip_pings(connection, day)
         patterns = find_segment_patterns(connection, files)
+        journeys = build_segment_journeys(connection)
         crossings = build_stop_crossings(connection)
         gathered = GatheredServiceDay(
-            day, folder, bus, version, trip_pings, patterns, crossings, connection
+            day, folder, bus, version, trip_pings, patterns, journeys, crossings, connection
         )
         _log_gathered(gathered)
         return gathered
@@ -146,6 +149,19 @@ def _log_gathered(gathered: GatheredServiceDay) -> None:
         patterns.stops_without_place,
         patterns.dates_read,
         gathered.static_version,
+    )
+    journeys = gathered.journeys
+    logger.info(
+        "service date %s: %d bus journeys, with new ones at %d route changes, "
+        "%d returns to service, %d restarts, %d direction changes "
+        "and %d pattern changes of unknown direction",
+        day,
+        journeys.journeys,
+        trips.route_changes,
+        trips.out_of_service,
+        trips.restarts,
+        journeys.direction_changes,
+        journeys.unknown_directions,
     )
     crossings = gathered.crossings
     logger.info(

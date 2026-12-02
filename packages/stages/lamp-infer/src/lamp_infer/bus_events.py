@@ -1,12 +1,14 @@
-"""The bus event file of a service date, one row per trip per stop it passed.
+"""The bus event file of a service date, one row per journey per stop it passed.
 
-A trip's key is built from its service date, tatripid and vid, so the same
-pings always give the same keys. Stops are numbered in the order the trip
-passed them, across every pattern it ran on. Travel time runs from the
-previous stop's departure to this stop's arrival, and is null when either is
-unknown. Passenger load is the last one a ping of the trip reported at or
-before its departure from the stop. Route and stop are Bus Tracker's IDs.
-The columns that need the trip's GTFS match are left null.
+Each journey is a trip of its own in the file. Its key is built from its
+service date, tatripid, vid and the UTC instant of its first ping, written as
+`YYYYMMDDTHHMMSSZ`, so the same pings always give the same keys. Stops are
+numbered in the order the journey passed them, across every pattern it ran on.
+Travel time runs from the previous stop's departure to this stop's arrival,
+within one journey, and is null when either is unknown. Passenger load is the
+last one a ping of the bus reported at or before its departure from the stop.
+Route and stop are Bus Tracker's IDs. The columns that need the trip's GTFS
+match are left null.
 """
 
 from datetime import date
@@ -16,7 +18,7 @@ from lamp_schemas import EVENT_COLUMNS, Mode, event_key
 from lamp_storage import Store
 
 from .day import GatheredServiceDay, Written
-from .tables import BUS_STOP_CROSSINGS, BUS_TRIP_PINGS
+from .tables import BUS_SEGMENT_JOURNEYS, BUS_STOP_CROSSINGS, BUS_TRIP_PINGS
 
 
 class BusEventOutput:
@@ -42,7 +44,10 @@ def bus_event_query(day: date, static_version: str | None, pipeline_version: str
     values = {
         **_EVENT_VALUES,
         "service_date": f"DATE {quote(day.isoformat())}",
-        "trip_key": f"{quote(day.isoformat())} || ':' || c.tatripid || ':' || c.vid",
+        "trip_key": (
+            f"{quote(day.isoformat())} || ':' || c.tatripid || ':' || c.vid || ':' || "
+            "strftime(timezone('UTC', c.journey_start), '%Y%m%dT%H%M%SZ')"
+        ),
         "static_version": "NULL" if static_version is None else quote(static_version),
         "pipeline_version": quote(pipeline_version),
     }
@@ -78,8 +83,8 @@ _EVENT_VALUES = {
     "detoured": "c.detoured",
 }
 
-# Each crossing with its segment's route, its place in the trip and the
-# previous stop's departure.
+# Each crossing with its segment's route and journey, its place in the journey
+# and the previous stop's departure.
 _NUMBERED = f"""
 WITH routes AS (
     SELECT tatripid, vid, segment, arg_min(rt, tmstmp_utc) AS rt
@@ -87,12 +92,15 @@ WITH routes AS (
     GROUP BY tatripid, vid, segment
 ),
 numbered AS (
-    SELECT x.*, r.rt,
-        row_number() OVER trip_order AS stop_sequence,
-        lag(x.departure_dt) OVER trip_order AS previous_departure
+    SELECT x.*, r.rt, u.journey_start,
+        row_number() OVER journey_order AS stop_sequence,
+        lag(x.departure_dt) OVER journey_order AS previous_departure
     FROM {BUS_STOP_CROSSINGS} x
     JOIN routes r USING (tatripid, vid, segment)
-    WINDOW trip_order AS (PARTITION BY x.tatripid, x.vid ORDER BY x.segment, x.stop_seq)
+    JOIN {BUS_SEGMENT_JOURNEYS} u USING (tatripid, vid, segment)
+    WINDOW journey_order AS (
+        PARTITION BY x.tatripid, x.vid, u.journey_start ORDER BY x.segment, x.stop_seq
+    )
 )"""  # noqa: S608
 
 # The trip's last ping at or before its departure from each stop.

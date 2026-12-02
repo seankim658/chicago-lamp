@@ -31,10 +31,12 @@ def ping(seconds: int, pdist: int, psgld: str = "EMPTY", pid: int = 501) -> Row:
     return {"poll_time_utc": instant, "tmstmp_utc": instant, "pdist": pdist, "psgld": psgld, **trip}
 
 
-def stop(seq: int, pdist: float, pid: int = 501, stpid: str | None = None) -> Row:
+def stop(
+    seq: int, pdist: float, pid: int = 501, stpid: str | None = None, rtdir: str = "Northbound"
+) -> Row:
     stop_id = f"S{seq}" if stpid is None else stpid
-    point = {"pid": pid, "point_list": "pt", "seq": seq, "typ": "S", "stpid": stop_id}
-    return {**point, "pdist": pdist}
+    point = {"pid": pid, "rtdir": rtdir, "point_list": "pt", "seq": seq, "typ": "S"}
+    return {**point, "stpid": stop_id, "pdist": pdist}
 
 
 @pytest.fixture
@@ -66,6 +68,9 @@ def infer(
 
 Infer = Callable[..., duckdb.DuckDBPyRelation]
 
+# The key of the trip whose first ping is at START.
+TRIP_KEY = "2026-11-27:1053:8001:20261128T040000Z"
+
 TRIP = (
     ping(0, 0, "EMPTY"),
     ping(30, 20, "HALF_EMPTY"),
@@ -83,9 +88,9 @@ def test_a_trip_has_one_event_per_stop_in_the_order_it_passed_them(infer: Infer)
         "arrival_dt, arrival_method, departure_dt, departure_method"
     )
     assert events.select(columns).fetchall() == [
-        ("2026-11-27:1053:8001", 1, "S1", at(0), "observed", at(30), "observed"),
-        ("2026-11-27:1053:8001", 2, "S2", at(59), "interpolated", at(59), "interpolated"),
-        ("2026-11-27:1053:8001", 3, "S3", at(120), "interpolated", at(120), "interpolated"),
+        (TRIP_KEY, 1, "S1", at(0), "observed", at(30), "observed"),
+        (TRIP_KEY, 2, "S2", at(59), "interpolated", at(59), "interpolated"),
+        (TRIP_KEY, 3, "S3", at(120), "interpolated", at(120), "interpolated"),
     ]
 
 
@@ -132,8 +137,42 @@ def test_a_trip_that_changes_pattern_numbers_its_stops_straight_through(infer: I
 
     events = infer(stops, *pings)
 
-    rows = events.select("stop_sequence, stop_id, pattern_id, travel_time_seconds").fetchall()
-    assert rows == [(1, "S1", "501", None), (2, "P1", "502", 120)]
+    columns = "trip_key, stop_sequence, stop_id, pattern_id, travel_time_seconds"
+    rows = events.select(columns).fetchall()
+    assert rows == [(TRIP_KEY, 1, "S1", "501", None), (TRIP_KEY, 2, "P1", "502", 120)]
+
+
+def test_a_trip_that_changes_direction_is_two_trips(infer: Infer) -> None:
+    stops = [stop(1, 500.0), stop(1, 500.0, pid=502, stpid="P1", rtdir="Southbound")]
+    pings = (ping(0, 0), ping(60, 1000), ping(120, 0, pid=502), ping(180, 1000, pid=502))
+
+    events = infer(stops, *pings)
+
+    rows = events.select("trip_key, stop_sequence, stop_id, travel_time_seconds").fetchall()
+    assert rows == [
+        (TRIP_KEY, 1, "S1", None),
+        ("2026-11-27:1053:8001:20261128T040200Z", 1, "P1", None),
+    ]
+
+
+def test_a_bus_that_runs_its_pattern_again_makes_a_trip_of_each_journey(infer: Infer) -> None:
+    # The bus runs 3,000 feet, then waits 20 minutes at the start of its
+    # pattern before running it again.
+    pings = (ping(0, 0), ping(30, 20), ping(90, 1000), ping(150, 3000))
+    again = (ping(1350, 0), ping(1380, 20), ping(1440, 1000), ping(1500, 3000))
+
+    events = infer(STOPS, *pings, *again)
+
+    rows = events.select("trip_key, stop_sequence, arrival_dt, travel_time_seconds").fetchall()
+    second = "2026-11-27:1053:8001:20261128T042230Z"
+    assert rows == [
+        (TRIP_KEY, 1, at(0), None),
+        (TRIP_KEY, 2, at(59), 29),
+        (TRIP_KEY, 3, at(105), 46),
+        (second, 1, at(1350), None),
+        (second, 2, at(1409), 29),
+        (second, 3, at(1455), 46),
+    ]
 
 
 def test_events_carry_the_bus_route_and_versions_and_leave_gtfs_columns_null(

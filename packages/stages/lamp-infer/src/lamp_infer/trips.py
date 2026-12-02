@@ -1,17 +1,28 @@
-"""A service date's bus pings sorted into trips, keeping only the pings stop crossings can use.
+"""A service date's bus pings sorted into trip segments, keeping only the pings crossings can use.
 
-A trip is one vehicle running one trip of the schedule, named by tatripid, vid
-and stsd, and its service date is its stsd. A ping polled on both sides of
-midnight is in both collection dates' files, so it is kept once, as its first
-poll saw it. A ping without a trip, a pattern or a distance can't place a
-crossing, so it is left out.
+Bus Tracker names a bus's trip by tatripid, vid and stsd, and the trip's
+service date is its stsd. A ping polled on both sides of midnight is in both
+collection dates' files, so it is kept once, as its first poll saw it. A ping
+without a trip, a pattern or a distance can't place a crossing, so it is left
+out.
 
-Within a trip, a ping's distance is compared only with pings on the same
-pattern, since each pattern measures distance from its own start, so a trip
-that changes pattern starts a new segment. GPS error can put a bus behind where
-it already was, and a ping behind the furthest point its segment has reached is
-left out, so no stop is crossed twice. A ping at the same distance is kept,
-since a bus standing at a stop reports the same distance more than once.
+A trip is cut into segments, each on one pattern, since each pattern measures
+distance from its own start. A segment ends when the bus changes pattern or
+route, waits more than 30 minutes between pings, or restarts its pattern. Bus
+Tracker can keep one tatripid on a bus for many journeys along a route, so a
+long wait or a restart means a new journey, as a route change does. A restart
+is a fall of more than 2,500 feet from the bus's previous ping on the same
+pattern, unless the bus's next ping comes within 120 seconds and is back at or
+past where the fall began, since a bus can't drive that far back so soon and
+such a ping is a GPS error. Each segment's first ping says whether the segment
+starts a new journey, which every cut but a pattern change does. A pattern
+change starts a new journey only when it changes direction, which is known
+once the segment's pattern definition is found.
+
+GPS error can also put a bus a little behind where it already was, and a ping
+behind the furthest point its segment has reached is left out, so no stop is
+crossed twice. A ping at the same distance is kept, since a bus standing at a
+stop reports the same distance more than once.
 """
 
 from dataclasses import dataclass
@@ -22,17 +33,30 @@ import duckdb
 from .inputs import InvalidInputError
 from .tables import BUS_PINGS, BUS_TRIP_PINGS
 
+# A wait longer than this between two pings means the bus left service.
+OUT_OF_SERVICE_MINUTES = 30
+# A fall back along a pattern longer than this means the bus started it again.
+RESTART_FEET = 2500
+# A bus back past where it fell from within this time never left, so its fall was a GPS error.
+GLITCH_SECONDS = 120
+
 _STSD_FORMAT = "%Y-%m-%d"
 _TRIP = "tatripid, vid"
 
 
 @dataclass(frozen=True)
 class TripPingCounts:
-    """How many of the date's pings were kept, and why the others were not."""
+    """How many of the date's pings were kept, why the others were not, and why segments split.
+
+    A segment start with more than one cause is counted under each.
+    """
 
     kept: int
     behind: int
     without_trip: int
+    route_changes: int
+    out_of_service: int
+    restarts: int
 
 
 def build_trip_pings(connection: duckdb.DuckDBPyConnection, day: date) -> TripPingCounts:
@@ -47,9 +71,25 @@ def build_trip_pings(connection: duckdb.DuckDBPyConnection, day: date) -> TripPi
     connection.execute(_CREATE_RANKED, [day.isoformat()])
     connection.execute(f"DROP TABLE {_UNIQUE}")
     behind = _count(connection, _COUNT_BEHIND)
+    route_changes, out_of_service, restarts = _cuts(connection)
     connection.execute(_CREATE_TRIP_PINGS)
     connection.execute(f"DROP TABLE {_RANKED}")
-    return TripPingCounts(_count(connection, _COUNT_KEPT), behind, without_trip)
+    return TripPingCounts(
+        kept=_count(connection, _COUNT_KEPT),
+        behind=behind,
+        without_trip=without_trip,
+        route_changes=route_changes,
+        out_of_service=out_of_service,
+        restarts=restarts,
+    )
+
+
+def _cuts(connection: duckdb.DuckDBPyConnection) -> tuple[int, int, int]:
+    row = connection.execute(_COUNT_CUTS).fetchone()
+    if row is None:
+        raise duckdb.Error(f"DuckDB returned no counts for {_COUNT_CUTS}")
+    route_changes, out_of_service, restarts = row
+    return route_changes, out_of_service, restarts
 
 
 def _check_stsd(connection: duckdb.DuckDBPyConnection) -> None:
@@ -95,27 +135,58 @@ _HAS_TRIP = (
 
 _COUNT_WITHOUT_TRIP = f"SELECT count(*) FROM {_UNIQUE} WHERE NOT ({_HAS_TRIP})"  # noqa: S608
 
-# Each of the date's trip pings, with its segment and the furthest distance
-# its segment reached before it.
+# Each of the date's trip pings, with why a segment starts at it, its segment
+# and the furthest distance its segment reached before it.
 _CREATE_RANKED = f"""
 CREATE TEMP TABLE {_RANKED} AS
 WITH on_date AS (
     SELECT * FROM {_UNIQUE} WHERE {_HAS_TRIP} AND stsd = ?
 ),
-with_previous AS (
-    SELECT *, lag(pid) OVER (PARTITION BY {_TRIP} ORDER BY tmstmp_utc) AS previous_pid
+with_neighbours AS (
+    SELECT *,
+        lag(pid) OVER trip_order AS previous_pid,
+        lag(rt) OVER trip_order AS previous_rt,
+        lag(tmstmp_utc) OVER trip_order AS previous_time,
+        lag(pdist) OVER (PARTITION BY {_TRIP}, pid ORDER BY tmstmp_utc) AS previous_on_pattern,
+        lead(pid) OVER trip_order AS next_pid,
+        lead(pdist) OVER trip_order AS next_pdist,
+        lead(tmstmp_utc) OVER trip_order AS next_time
     FROM on_date
+    WINDOW trip_order AS (PARTITION BY {_TRIP} ORDER BY tmstmp_utc)
+),
+with_causes AS (
+    SELECT *,
+        coalesce(rt <> previous_rt, false) AS route_changed,
+        coalesce(
+            date_diff('second', previous_time, tmstmp_utc) > {OUT_OF_SERVICE_MINUTES * 60}, false
+        ) AS out_of_service,
+        coalesce(previous_on_pattern - pdist > {RESTART_FEET}, false)
+            AND NOT coalesce(
+                next_pid = pid AND next_pdist >= previous_on_pattern
+                    AND date_diff('second', tmstmp_utc, next_time) <= {GLITCH_SECONDS},
+                false
+            ) AS restarted
+    FROM with_neighbours
 ),
 segmented AS (
-    SELECT *, sum(CASE WHEN pid IS DISTINCT FROM previous_pid THEN 1 ELSE 0 END)
-        OVER (PARTITION BY {_TRIP} ORDER BY tmstmp_utc) AS segment
-    FROM with_previous
+    SELECT *,
+        previous_time IS NULL OR route_changed OR out_of_service OR restarted AS starts_journey,
+        sum(CASE WHEN pid IS DISTINCT FROM previous_pid OR route_changed OR out_of_service
+            OR restarted THEN 1 ELSE 0 END) OVER (PARTITION BY {_TRIP} ORDER BY tmstmp_utc)
+            AS segment
+    FROM with_causes
 )
 SELECT *, max(pdist) OVER (
     PARTITION BY {_TRIP}, segment ORDER BY tmstmp_utc
     ROWS BETWEEN UNBOUNDED PRECEDING AND 1 PRECEDING
 ) AS furthest_before
 FROM segmented
+"""  # noqa: S608
+
+_COUNT_CUTS = f"""
+SELECT count(*) FILTER (WHERE route_changed), count(*) FILTER (WHERE out_of_service),
+    count(*) FILTER (WHERE restarted)
+FROM {_RANKED}
 """  # noqa: S608
 
 _COUNT_BEHIND = f"SELECT count(*) FROM {_RANKED} WHERE pdist < furthest_before"  # noqa: S608
@@ -130,6 +201,7 @@ SELECT
     rt,
     pid,
     segment,
+    starts_journey,
     collection_date,
     tmstmp_utc,
     pdist,
