@@ -12,7 +12,8 @@ ping short of the stop and the next ping, which is at or past it, in proportion
 to distance. That time is both arrival and departure, to the whole second, as
 pings are, and dwell is unknown. When those two pings are too far apart in
 time, or no ping lies short of the stop, the bus passed the stop at a time the
-pings can't tell, so the times are null.
+pings can't tell, so the times are null. Each crossing keeps its segment's
+pattern, direction and detour mark.
 """
 
 from dataclasses import dataclass
@@ -65,7 +66,7 @@ WITH ranges AS (
     FROM {BUS_TRIP_PINGS}
     GROUP BY {_SEGMENT}
 )
-SELECT sp.tatripid, sp.vid, sp.segment, sp.pid, sp.fetched_on, sp.detoured,
+SELECT sp.tatripid, sp.vid, sp.segment, sp.pid, sp.fetched_on, sp.rtdir, sp.detoured,
     st.seq AS stop_seq, st.stpid, st.stpnm, st.pdist AS stop_pdist
 FROM {BUS_SEGMENT_PATTERNS} sp
 JOIN ranges r USING ({_SEGMENT})
@@ -132,7 +133,7 @@ _CROSSING = (
 _CREATE_CROSSINGS = f"""
 CREATE TABLE {BUS_STOP_CROSSINGS} AS
 WITH timed AS (
-    SELECT b.tatripid, b.vid, b.segment, b.pid, b.fetched_on, b.detoured,
+    SELECT b.tatripid, b.vid, b.segment, b.pid, b.fetched_on, b.rtdir, b.detoured,
         b.stop_seq, b.stpid, b.stpnm, b.stop_pdist,
         CASE WHEN {_OBSERVED} THEN n.first_near WHEN {_INTERPOLATED} THEN {_CROSSING}
             END AS arrival_dt,
@@ -147,7 +148,8 @@ WITH timed AS (
     FROM ({_BRACKETED}) b
     LEFT JOIN ({_NEAR}) n USING (tatripid, vid, segment, stop_seq)
 )
-SELECT tatripid, vid, segment, pid, fetched_on, detoured, stop_seq, stpid, stpnm, stop_pdist,
+SELECT tatripid, vid, segment, pid, fetched_on, rtdir, detoured,
+    stop_seq, stpid, stpnm, stop_pdist,
     arrival_dt, method AS arrival_method, departure_dt, method AS departure_method,
     dwell_time_seconds, too_far_apart
 FROM timed
