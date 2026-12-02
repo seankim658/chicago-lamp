@@ -177,3 +177,43 @@ def test_the_work_folder_is_left_empty(
     DayInference(store, Workspace(work_dir), [RecordingOutput()]).infer(DAY)
 
     assert list(work_dir.iterdir()) == []
+
+
+@pytest.mark.usefixtures("both_dates")
+def test_a_missing_gtfs_table_fails_the_date_naming_it(
+    store: LocalStore,
+    work_dir: Path,
+    put_service_dates: PutServiceDates,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    put_service_dates([(DAY, VERSION)])
+    key = f"gtfs/tables/{VERSION}/trips.parquet"
+    store.delete(key)
+    output = RecordingOutput()
+
+    assert not DayInference(store, Workspace(work_dir), [output]).infer(DAY)
+
+    assert output.seen == []
+    assert f"could not infer service date {DAY}: {key} is not in storage" in caplog.text
+
+
+@pytest.mark.usefixtures("both_dates")
+def test_the_gtfs_ids_the_version_offers_are_logged(
+    store: LocalStore,
+    work_dir: Path,
+    put_service_dates: PutServiceDates,
+    put_gtfs: Callable[..., None],
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    caplog.set_level(logging.INFO)
+    put_service_dates([(DAY, VERSION)])
+    trips = [("22", "0", "North"), ("22", "1", "South"), ("22", "0", "East"), ("22", "1", "East")]
+    put_gtfs(VERSION, routes=[("22", "3")], stops=[("1001",)], trips=trips)
+
+    assert DayInference(store, Workspace(work_dir), [RecordingOutput()]).infer(DAY)
+
+    expected = (
+        f"GTFS version {VERSION} has 1 bus routes, 1 stops and 2 bus route directions, "
+        "and 1 route directions with no single direction_id"
+    )
+    assert expected in caplog.text

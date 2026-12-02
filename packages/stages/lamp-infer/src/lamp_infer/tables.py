@@ -1,5 +1,11 @@
 """The names of the DuckDB tables and views a service date's work builds, in the order built."""
 
+# The bus routes of the date's GTFS version.
+GTFS_BUS_ROUTES = "gtfs_bus_routes"
+# The stops of the date's GTFS version.
+GTFS_STOPS = "gtfs_stops"
+# Each bus route direction of the date's GTFS version, named as Bus Tracker names it.
+GTFS_BUS_DIRECTIONS = "gtfs_bus_directions"
 # Both collection dates' bus pings, as compacted.
 BUS_PINGS = "bus_pings"
 # The service date's bus pings sorted into trip segments, one row per ping kept.

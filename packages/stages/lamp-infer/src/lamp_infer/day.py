@@ -21,6 +21,7 @@ from lamp_duck import connect, quote
 from lamp_storage import StorageError, Store
 
 from .crossings import CrossingCounts, build_stop_crossings
+from .gtfs_ids import GtfsIdCounts, load_gtfs_ids
 from .inputs import BusInputs, InputFiles, InvalidInputError, MissingInputError
 from .invariants import BrokenInvariantError
 from .journeys import JourneyCounts, build_segment_journeys
@@ -49,6 +50,7 @@ class GatheredServiceDay:
     folder: Path
     bus: BusInputs
     static_version: str | None
+    gtfs_ids: GtfsIdCounts
     trip_pings: TripPingCounts
     patterns: PatternCounts
     journeys: JourneyCounts
@@ -107,13 +109,23 @@ class DayInference:
         files = InputFiles(self._store, connection, folder)
         bus = files.bus(day)
         version = static_version(connection, bus.service_dates, day)
+        gtfs_ids = load_gtfs_ids(connection, files, version)
         _create_ping_view(connection, bus)
         trip_pings = build_trip_pings(connection, day)
         patterns = find_segment_patterns(connection, files)
         journeys = build_segment_journeys(connection)
         crossings = build_stop_crossings(connection)
         gathered = GatheredServiceDay(
-            day, folder, bus, version, trip_pings, patterns, journeys, crossings, connection
+            day,
+            folder,
+            bus,
+            version,
+            gtfs_ids,
+            trip_pings,
+            patterns,
+            journeys,
+            crossings,
+            connection,
         )
         _log_gathered(gathered)
         return gathered
@@ -133,11 +145,7 @@ def _create_ping_view(connection: duckdb.DuckDBPyConnection, bus: BusInputs) -> 
 
 def _log_gathered(gathered: GatheredServiceDay) -> None:
     day = gathered.day
-    if gathered.static_version is None:
-        logger.warning(
-            "service date %s has no GTFS version, so its events will have no schedule columns",
-            day,
-        )
+    _log_schedule(gathered)
     trips = gathered.trip_pings
     logger.info(
         "service date %s: %d bus pings in trips, %d behind where their trip had reached, "
@@ -181,6 +189,27 @@ def _log_gathered(gathered: GatheredServiceDay) -> None:
         crossings.interpolated,
         crossings.too_far_apart,
         crossings.unbracketed,
+    )
+
+
+def _log_schedule(gathered: GatheredServiceDay) -> None:
+    if gathered.static_version is None:
+        logger.warning(
+            "service date %s has no GTFS version, so its events will have no GTFS IDs "
+            "or schedule columns",
+            gathered.day,
+        )
+        return
+    ids = gathered.gtfs_ids
+    logger.info(
+        "service date %s: GTFS version %s has %d bus routes, %d stops and "
+        "%d bus route directions, and %d route directions with no single direction_id",
+        gathered.day,
+        gathered.static_version,
+        ids.bus_routes,
+        ids.stops,
+        ids.bus_directions,
+        ids.ambiguous_directions,
     )
 
 

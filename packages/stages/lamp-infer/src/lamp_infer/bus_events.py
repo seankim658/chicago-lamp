@@ -7,20 +7,50 @@ numbered in the order the journey passed them, across every pattern it ran on.
 Travel time runs from the previous stop's departure to this stop's arrival,
 within one journey, and is null when either is unknown. Passenger load is the
 last one a ping of the bus reported at or before its departure from the stop.
-Route and stop are Bus Tracker's IDs. The columns that need the trip's GTFS
+Route, stop and direction are the date's GTFS IDs, each null where the GTFS
+version has no match for Bus Tracker's or the date has no version, and the
+events left without one are counted. The columns that need the trip's GTFS
 match are left null. A file that breaks an event rule is not stored, so the
 date's earlier file stays.
 """
 
+import logging
+from dataclasses import dataclass
 from datetime import date
 
+import duckdb
 from lamp_duck import identifier, parquet_rows, quote, write_parquet
 from lamp_schemas import EVENT_COLUMNS, Mode, event_key
 from lamp_storage import Store
 
 from .day import GatheredServiceDay, Written
 from .invariants import check_events
-from .tables import BUS_SEGMENT_JOURNEYS, BUS_STOP_CROSSINGS, BUS_TRIP_PINGS
+from .tables import (
+    BUS_SEGMENT_JOURNEYS,
+    BUS_STOP_CROSSINGS,
+    BUS_TRIP_PINGS,
+    GTFS_BUS_DIRECTIONS,
+    GTFS_BUS_ROUTES,
+    GTFS_STOPS,
+)
+
+logger = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True)
+class UnmatchedCounts:
+    """How many events found no GTFS ID, and among how many distinct Bus Tracker values.
+
+    An event whose route has no match has no direction either, so it is
+    counted only under routes.
+    """
+
+    route_events: int
+    routes: int
+    stop_events: int
+    stops: int
+    direction_events: int
+    directions: int
 
 
 class BusEventOutput:
@@ -39,7 +69,30 @@ class BusEventOutput:
         check_events(gathered.connection, path)
         key = event_key(Mode.BUS, gathered.day)
         self._store.put(key, path.read_bytes())
+        _log_unmatched(gathered.day, _unmatched_counts(gathered.connection))
         return Written(key, parquet_rows(gathered.connection, path))
+
+
+def _unmatched_counts(connection: duckdb.DuckDBPyConnection) -> UnmatchedCounts:
+    row = connection.execute(f"{_MATCHED}\n{_COUNT_UNMATCHED}").fetchone()
+    if row is None:
+        raise duckdb.Error("DuckDB returned no counts of events without GTFS IDs")
+    return UnmatchedCounts(*row)
+
+
+def _log_unmatched(day: date, counts: UnmatchedCounts) -> None:
+    logger.info(
+        "service date %s: %d bus events with no GTFS route among %d routes, "
+        "%d with no GTFS stop among %d stops, "
+        "%d with no GTFS direction among %d route directions",
+        day,
+        counts.route_events,
+        counts.routes,
+        counts.stop_events,
+        counts.stops,
+        counts.direction_events,
+        counts.directions,
+    )
 
 
 def bus_event_query(day: date, static_version: str | None, pipeline_version: str) -> str:
@@ -60,18 +113,18 @@ def bus_event_query(day: date, static_version: str | None, pipeline_version: str
     )
     order = f"{identifier('trip_key')}, {identifier('stop_sequence')}"
     # Names are constants and values quoted literals, so nothing is injected.
-    return f"{_NUMBERED}\nSELECT\n    {columns}\nFROM numbered c\n{_LOAD_JOIN}\nORDER BY {order}"
+    return f"{_MATCHED}\nSELECT\n    {columns}\nFROM matched c\n{_LOAD_JOIN}\nORDER BY {order}"
 
 
 # What each event column holds, other than those set by the date and version.
 _EVENT_VALUES = {
     "mode": quote(Mode.BUS.value),
-    "route_id": "c.rt",
-    "direction_id": "NULL",
+    "route_id": "c.gtfs_route_id",
+    "direction_id": "c.gtfs_direction_id",
     "trip_id": "NULL",
     "vehicle_label": "c.vid",
     "pattern_id": "CAST(c.pid AS VARCHAR)",
-    "stop_id": "c.stpid",
+    "stop_id": "c.gtfs_stop_id",
     "parent_station": "NULL",
     "stop_sequence": "c.stop_sequence",
     "arrival_dt": "c.arrival_dt",
@@ -86,9 +139,10 @@ _EVENT_VALUES = {
     "detoured": "c.detoured",
 }
 
-# Each crossing with its segment's route and journey, its place in the journey
-# and the previous stop's departure.
-_NUMBERED = f"""
+# Each crossing with its segment's route and journey, its place in the journey,
+# the previous stop's departure, and the GTFS IDs of its route, stop and
+# direction.
+_MATCHED = f"""
 WITH routes AS (
     SELECT tatripid, vid, segment, arg_min(rt, tmstmp_utc) AS rt
     FROM {BUS_TRIP_PINGS}
@@ -104,7 +158,27 @@ numbered AS (
     WINDOW journey_order AS (
         PARTITION BY x.tatripid, x.vid, u.journey_start ORDER BY x.segment, x.stop_seq
     )
+),
+matched AS (
+    SELECT n.*, gr.route_id AS gtfs_route_id, gs.stop_id AS gtfs_stop_id,
+        gd.direction_id AS gtfs_direction_id
+    FROM numbered n
+    LEFT JOIN {GTFS_BUS_ROUTES} gr ON gr.route_id = n.rt
+    LEFT JOIN {GTFS_STOPS} gs ON gs.stop_id = n.stpid
+    LEFT JOIN {GTFS_BUS_DIRECTIONS} gd ON gd.route_id = n.rt AND gd.rtdir = n.rtdir
 )"""  # noqa: S608
+
+_NO_ROUTE = "gtfs_route_id IS NULL"
+_NO_STOP = "gtfs_stop_id IS NULL"
+_NO_DIRECTION = "gtfs_route_id IS NOT NULL AND gtfs_direction_id IS NULL"
+
+_COUNT_UNMATCHED = f"""
+SELECT count(*) FILTER (WHERE {_NO_ROUTE}), count(DISTINCT rt) FILTER (WHERE {_NO_ROUTE}),
+    count(*) FILTER (WHERE {_NO_STOP}), count(DISTINCT stpid) FILTER (WHERE {_NO_STOP}),
+    count(*) FILTER (WHERE {_NO_DIRECTION}),
+    count(DISTINCT (rt, rtdir)) FILTER (WHERE {_NO_DIRECTION})
+FROM matched
+"""  # noqa: S608
 
 # The trip's last ping at or before its departure from each stop.
 _LOAD_JOIN = f"""ASOF LEFT JOIN {BUS_TRIP_PINGS} load

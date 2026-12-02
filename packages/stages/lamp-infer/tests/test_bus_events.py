@@ -1,3 +1,4 @@
+import logging
 from collections.abc import Callable, Sequence
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
@@ -18,6 +19,8 @@ EVENTS_KEY = "events/bus/2026-11-27.parquet"
 
 Row = dict[str, object]
 PutRows = Callable[..., None]
+PutGtfs = Callable[..., None]
+Gtfs = dict[str, list[tuple[str | None, ...]]]
 PutServiceDates = Callable[[Sequence[tuple[date, str]]], None]
 
 
@@ -39,6 +42,15 @@ def stop(
     return {**point, "stpid": stop_id, "pdist": pdist}
 
 
+# A GTFS version with route 22 running north as direction 0 and south as 1,
+# the stops the tests use, and a rail route and stop.
+GTFS: Gtfs = {
+    "routes": [("22", "3"), ("Red", "1")],
+    "stops": [("S1",), ("S2",), ("S3",), ("P1",), ("40380",)],
+    "trips": [("22", "0", "North"), ("22", "1", "South"), ("Red", "0", "North")],
+}
+
+
 @pytest.fixture
 def infer(
     store: LocalStore,
@@ -47,16 +59,19 @@ def infer(
     put_pings: PutRows,
     put_patterns: PutRows,
     put_service_dates: PutServiceDates,
+    put_gtfs: PutGtfs,
 ) -> Callable[..., duckdb.DuckDBPyRelation]:
     """Infer DAY from the stops and pings, and return the bus event file it wrote."""
 
     def run(
-        stops: list[Row], *pings: Row, version: str | None = VERSION
+        stops: list[Row], *pings: Row, version: str | None = VERSION, gtfs: Gtfs = GTFS
     ) -> duckdb.DuckDBPyRelation:
         put_pings(DAY, *pings)
         put_pings(NEXT)
         put_patterns(DAY, *stops)
         put_service_dates([] if version is None else [(DAY, version)])
+        if version is not None:
+            put_gtfs(version, **gtfs)
         output = BusEventOutput(store, "0.0.0")
         assert DayInference(store, Workspace(work_dir), [output]).infer(DAY)
         path = tmp_path / "events.parquet"
@@ -175,24 +190,89 @@ def test_a_bus_that_runs_its_pattern_again_makes_a_trip_of_each_journey(infer: I
     ]
 
 
-def test_events_carry_the_bus_route_and_versions_and_leave_gtfs_columns_null(
+def test_events_carry_their_gtfs_ids_and_versions_and_leave_trip_columns_null(
     infer: Infer,
 ) -> None:
     events = infer(STOPS, *TRIP)
 
     columns = (
-        "service_date, mode, route_id, vehicle_label, detoured, static_version, "
-        "pipeline_version, direction_id, trip_id, parent_station, scheduled_travel_time, "
+        "service_date, mode, route_id, direction_id, stop_id, vehicle_label, detoured, "
+        "static_version, pipeline_version, trip_id, parent_station, scheduled_travel_time, "
         "headway_seconds"
     )
     first = events.select(columns).fetchall()[0]
-    assert first == (DAY, "bus", "22", "8001", False, VERSION, "0.0.0", *[None] * 5)
+    assert first == (DAY, "bus", "22", 0, "S1", "8001", False, VERSION, "0.0.0", *[None] * 4)
 
 
-def test_a_date_without_a_gtfs_version_has_none_in_its_events(infer: Infer) -> None:
+def test_a_route_direction_takes_the_direction_id_of_its_gtfs_direction(infer: Infer) -> None:
+    south = [stop(1, 500.0, rtdir="Southbound")]
+
+    events = infer(south, ping(0, 0), ping(60, 1000))
+
+    assert events.select("route_id, direction_id").fetchall() == [("22", 1)]
+
+
+def test_a_route_gtfs_lacks_has_no_route_or_direction_but_keeps_its_stops(
+    infer: Infer, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.INFO)
+    pings = [{**each, "rt": "19"} for each in TRIP]
+
+    events = infer(STOPS, *pings)
+
+    rows = events.select("route_id, direction_id, stop_id").fetchall()
+    assert rows == [(None, None, "S1"), (None, None, "S2"), (None, None, "S3")]
+    assert "3 bus events with no GTFS route among 1 routes" in caplog.text
+
+
+def test_a_stop_gtfs_lacks_has_no_stop_id_but_keeps_its_times(
+    infer: Infer, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.INFO)
+    stops = [stop(1, 0.0), stop(2, 500.0, stpid="11514"), stop(3, 1500.0)]
+
+    events = infer(stops, *TRIP)
+
+    rows = events.select("stop_id, arrival_dt").fetchall()
+    assert rows == [("S1", at(0)), (None, at(59)), ("S3", at(120))]
+    assert "1 with no GTFS stop among 1 stops" in caplog.text
+
+
+def test_a_route_direction_gtfs_doesnt_name_has_no_direction_id(
+    infer: Infer, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.INFO)
+    east = [stop(1, 500.0, rtdir="Eastbound")]
+
+    events = infer(east, ping(0, 0), ping(60, 1000))
+
+    assert events.select("route_id, direction_id").fetchall() == [("22", None)]
+    assert "1 with no GTFS direction among 1 route directions" in caplog.text
+
+
+def test_a_route_direction_whose_trips_have_both_direction_ids_has_neither(
+    infer: Infer,
+) -> None:
+    gtfs = {**GTFS, "trips": [("22", "0", "North"), ("22", "1", "North")]}
+
+    events = infer([stop(1, 500.0)], ping(0, 0), ping(60, 1000), gtfs=gtfs)
+
+    assert events.select("route_id, direction_id").fetchall() == [("22", None)]
+
+
+def test_a_bus_route_matches_no_gtfs_route_of_another_mode(infer: Infer) -> None:
+    pings = [{**each, "rt": "Red"} for each in (ping(0, 0), ping(60, 1000))]
+
+    events = infer([stop(1, 500.0)], *pings)
+
+    assert events.select("route_id, direction_id").fetchall() == [(None, None)]
+
+
+def test_a_date_without_a_gtfs_version_has_no_gtfs_ids_in_its_events(infer: Infer) -> None:
     events = infer(STOPS, *TRIP, version=None)
 
-    assert {version for (version,) in events.select("static_version").fetchall()} == {None}
+    rows = events.select("static_version, route_id, direction_id, stop_id").distinct()
+    assert rows.fetchall() == [(None, None, None, None)]
 
 
 def test_the_file_has_every_event_column_with_its_declared_type(infer: Infer) -> None:

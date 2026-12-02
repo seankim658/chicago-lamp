@@ -6,6 +6,7 @@ column, since a date missing either would give trips that look complete when
 they are not.
 """
 
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date, timedelta
 from pathlib import Path
@@ -18,6 +19,7 @@ from lamp_schemas import (
     SERVICE_DATES_KEY,
     CompactedTable,
     compacted_key,
+    gtfs_table_key,
 )
 from lamp_storage import Store
 
@@ -67,8 +69,25 @@ class InputFiles:
         """The date's compacted file of the table's feed, which must have every column."""
         key = compacted_key(table.feed, collection_date)
         path = self.download(key)
-        _check_columns(self._connection, table, key, path)
+        missing = _missing_columns(
+            self._connection, path, [column.name for column in table.columns]
+        )
+        if missing:
+            raise InvalidInputError(
+                f"{key} lacks the columns {', '.join(missing)}, so it must be compacted again"
+            )
         return CompactedFile(collection_date, path)
+
+    def gtfs_table(self, version: str, table: str, columns: Sequence[str]) -> Path:
+        """One table of the GTFS version, such as trips, which must have the columns."""
+        key = gtfs_table_key(version, table)
+        path = self.download(key)
+        missing = _missing_columns(self._connection, path, columns)
+        if missing:
+            raise InvalidInputError(
+                f"{key} lacks the columns {', '.join(missing)}, so its GTFS IDs can't be read"
+            )
+        return path
 
     def compacted_dates(self, table: CompactedTable) -> list[date]:
         """Every collection date with a compacted file of the table's feed, oldest first."""
@@ -83,17 +102,13 @@ class InputFiles:
         return path
 
 
-def _check_columns(
-    connection: duckdb.DuckDBPyConnection, table: CompactedTable, key: str, path: Path
-) -> None:
+def _missing_columns(
+    connection: duckdb.DuckDBPyConnection, path: Path, columns: Sequence[str]
+) -> list[str]:
     # The path is a quoted literal, so nothing is injected.
     described = connection.execute(f"DESCRIBE SELECT * FROM read_parquet({quote(str(path))})")  # noqa: S608
     present = {row[0] for row in described.fetchall()}
-    missing = [column.name for column in table.columns if column.name not in present]
-    if missing:
-        raise InvalidInputError(
-            f"{key} lacks the columns {', '.join(missing)}, so it must be compacted again"
-        )
+    return [column for column in columns if column not in present]
 
 
 def _key_date(prefix: str, key: str) -> date:

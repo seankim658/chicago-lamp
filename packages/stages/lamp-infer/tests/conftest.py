@@ -13,8 +13,10 @@ from lamp_schemas import (
     SERVICE_DATE_COLUMNS,
     SERVICE_DATES_KEY,
     Column,
+    ColumnType,
     Feed,
     compacted_key,
+    gtfs_table_key,
 )
 from lamp_storage import LocalStore
 
@@ -82,12 +84,50 @@ def put_pings(store: LocalStore, tmp_path: Path) -> Callable[..., None]:
     return put
 
 
+# The GTFS columns inference reads, each text as the schedule archive writes it.
+GTFS_COLUMNS = {
+    "routes": ("route_id", "route_type"),
+    "stops": ("stop_id",),
+    "trips": ("route_id", "direction_id", "direction"),
+}
+
+
+@pytest.fixture
+def put_gtfs(store: LocalStore, tmp_path: Path) -> Callable[..., None]:
+    """Store a GTFS version's tables, each holding the rows given for it and empty otherwise.
+
+    Each row lists its table's columns in GTFS_COLUMNS order. Columns named in
+    drop are left out of every table.
+    """
+
+    def put(
+        version: str,
+        drop: Sequence[str] = (),
+        **rows: Sequence[Sequence[object]],
+    ) -> None:
+        for table, names in GTFS_COLUMNS.items():
+            kept = [index for index, name in enumerate(names) if name not in drop]
+            columns = [Column(names[index], ColumnType.TEXT) for index in kept]
+            values = [[row[index] for index in kept] for row in rows.get(table, ())]
+            store.put(gtfs_table_key(version, table), parquet(tmp_path, columns, values))
+
+    return put
+
+
 @pytest.fixture
 def put_service_dates(
-    store: LocalStore, tmp_path: Path
+    store: LocalStore, tmp_path: Path, put_gtfs: Callable[..., None]
 ) -> Callable[[Sequence[tuple[date, str]]], None]:
+    """Store the service date map, and empty GTFS tables for each version it maps.
+
+    A version the schedule archive maps always has its tables, so call put_gtfs
+    afterwards to give a version rows.
+    """
+
     def put(mapped: Sequence[tuple[date, str]]) -> None:
         store.put(SERVICE_DATES_KEY, parquet(tmp_path, SERVICE_DATE_COLUMNS, mapped))
+        for version in {version for _, version in mapped}:
+            put_gtfs(version)
 
     return put
 
