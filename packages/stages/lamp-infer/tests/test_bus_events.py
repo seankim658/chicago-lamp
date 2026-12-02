@@ -221,3 +221,31 @@ def test_inferring_a_date_again_writes_the_same_file(
     DayInference(store, Workspace(work_dir), [BusEventOutput(store, "0.0.0")]).infer(DAY)
 
     assert store.get(EVENTS_KEY) == first
+
+
+def test_events_that_break_a_rule_are_not_stored_and_the_earlier_file_stays(
+    store: LocalStore,
+    work_dir: Path,
+    put_pings: PutRows,
+    put_patterns: PutRows,
+    put_service_dates: PutServiceDates,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    # Two stops at one distance can't be told apart. Every ping near them counts
+    # toward the first, so the second is crossed as the bus reaches them,
+    # before the bus leaves the first.
+    put_pings(DAY, ping(0, 900), ping(60, 1000), ping(120, 1000), ping(180, 1300))
+    put_pings(NEXT)
+    put_patterns(DAY, stop(1, 1000.0), stop(2, 1000.0))
+    put_service_dates([(DAY, VERSION)])
+    store.put(EVENTS_KEY, b"earlier file")
+    inference = DayInference(store, Workspace(work_dir), [BusEventOutput(store, "0.0.0")])
+
+    assert not inference.infer(DAY)
+
+    assert store.get(EVENTS_KEY) == b"earlier file"
+    assert (
+        "could not write bus events for service date 2026-11-27: the events break 2 event "
+        f"rules: times don't go back as stops go on, broken by 1 row such as {TRIP_KEY} stop 2; "
+        f"travel time is not below 0, broken by 1 row such as {TRIP_KEY} stop 2"
+    ) in caplog.text

@@ -22,6 +22,7 @@ from lamp_storage import StorageError, Store
 
 from .crossings import CrossingCounts, build_stop_crossings
 from .inputs import BusInputs, InputFiles, InvalidInputError, MissingInputError
+from .invariants import BrokenInvariantError
 from .journeys import JourneyCounts, build_segment_journeys
 from .patterns import PatternCounts, find_segment_patterns
 from .schedule import static_version
@@ -71,7 +72,14 @@ class Output(Protocol):
 
 
 # What a failing date or output raises. Anything else is a bug and stops the run.
-INFERENCE_ERRORS = (MissingInputError, InvalidInputError, StorageError, duckdb.Error, OSError)
+INFERENCE_ERRORS = (
+    MissingInputError,
+    InvalidInputError,
+    BrokenInvariantError,
+    StorageError,
+    duckdb.Error,
+    OSError,
+)
 
 
 class DayInference:

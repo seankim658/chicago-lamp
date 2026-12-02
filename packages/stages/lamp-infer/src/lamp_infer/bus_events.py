@@ -8,7 +8,8 @@ Travel time runs from the previous stop's departure to this stop's arrival,
 within one journey, and is null when either is unknown. Passenger load is the
 last one a ping of the bus reported at or before its departure from the stop.
 Route and stop are Bus Tracker's IDs. The columns that need the trip's GTFS
-match are left null.
+match are left null. A file that breaks an event rule is not stored, so the
+date's earlier file stays.
 """
 
 from datetime import date
@@ -18,6 +19,7 @@ from lamp_schemas import EVENT_COLUMNS, Mode, event_key
 from lamp_storage import Store
 
 from .day import GatheredServiceDay, Written
+from .invariants import check_events
 from .tables import BUS_SEGMENT_JOURNEYS, BUS_STOP_CROSSINGS, BUS_TRIP_PINGS
 
 
@@ -34,6 +36,7 @@ class BusEventOutput:
         path = gathered.folder / "bus_events.parquet"
         query = bus_event_query(gathered.day, gathered.static_version, self._pipeline_version)
         write_parquet(gathered.connection, query, path)
+        check_events(gathered.connection, path)
         key = event_key(Mode.BUS, gathered.day)
         self._store.put(key, path.read_bytes())
         return Written(key, parquet_rows(gathered.connection, path))
