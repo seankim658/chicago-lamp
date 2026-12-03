@@ -17,6 +17,7 @@ from lamp_collector.cli import (
     main,
     stop_on_signals,
 )
+from lamp_collector.health import HealthCheck
 from lamp_collector.logs import configure_logging
 from lamp_storage import LocalStore, configure_storage_logging
 from moto import mock_aws
@@ -38,8 +39,10 @@ def no_settings(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         "LAMP_HEALTH_PING_URL",
         "LAMP_GTFS_PING_URL",
         "LAMP_COMPACT_PING_URL",
+        "LAMP_INFER_PING_URL",
         "LAMP_GTFS_STATE_FILE",
         "LAMP_COMPACT_STATE_FILE",
+        "LAMP_INFER_STATE_FILE",
     ):
         monkeypatch.delenv(variable, raising=False)
 
@@ -186,6 +189,40 @@ def test_health_watches_compaction_only_once_its_state_file_is_set(
     monkeypatch.setenv("LAMP_COMPACT_STATE_FILE", str(tmp_path / "compact-state.json"))
     main(["health"])
     assert "compact: no nightly run has succeeded, since" in log.getvalue()
+
+
+def test_health_watches_inference_only_once_its_state_file_is_set(
+    empty_buffer: Path, log: io.StringIO, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    main(["health"])
+    assert "infer:" not in log.getvalue()
+
+    monkeypatch.setenv("LAMP_INFER_STATE_FILE", str(tmp_path / "infer-state.json"))
+    main(["health"])
+    assert "infer: no nightly run has succeeded, since" in log.getvalue()
+
+
+def test_health_sends_inference_to_its_own_check(
+    empty_buffer: Path, log: io.StringIO, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    sent: dict[str, bytes] = {}
+
+    def switch(request: httpx.Request) -> httpx.Response:
+        sent[str(request.url)] = request.content
+        return httpx.Response(200, text="OK")
+
+    monkeypatch.setenv("LAMP_HEALTH_PING_URL", PING_URL)
+    monkeypatch.setenv("LAMP_INFER_PING_URL", f"{PING_URL}-infer")
+    monkeypatch.setenv("LAMP_INFER_STATE_FILE", str(tmp_path / "infer-state.json"))
+    monkeypatch.setattr(
+        cli, "heartbeat_client", lambda: httpx.Client(transport=httpx.MockTransport(switch))
+    )
+
+    assert main(["health"]) == EXIT_UNHEALTHY
+
+    assert sent.keys() == {f"{PING_URL}/fail", f"{PING_URL}-infer/fail"}
+    assert b"infer:" not in sent[f"{PING_URL}/fail"]
+    assert sent[f"{PING_URL}-infer/fail"].startswith(b"infer: no nightly run")
 
 
 def test_health_sends_each_stage_to_its_own_check_and_the_rest_to_the_host(
@@ -349,3 +386,21 @@ def test_upload_needs_no_cta_keys_and_names_its_missing_settings(
     assert "lamp_private_bucket" in error
     assert "cta_bus_key" not in error
     assert STORAGE_KEY not in error
+
+
+def test_a_healthy_host_names_each_stage_it_watched(
+    empty_buffer: Path, log: io.StringIO, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(HealthCheck, "problems", lambda _self, _now: [])
+    for stage in ("gtfs", "compact", "infer"):
+        state = tmp_path / f"{stage}-state.json"
+        state.write_text("{}\n")
+        monkeypatch.setenv(f"LAMP_{stage.upper()}_STATE_FILE", str(state))
+
+    assert main(["health"]) == 0
+
+    assert (
+        "a GTFS fetch succeeded in the last 24 hours, "
+        "a nightly compaction succeeded in the last 26 hours, "
+        "and a nightly inference succeeded in the last 26 hours"
+    ) in log.getvalue()

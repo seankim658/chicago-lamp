@@ -25,6 +25,9 @@ GTFS_FETCH = Stage("gtfs", "fetch", timedelta(hours=24))
 # Compaction runs nightly, so this alerts within about 2 hours of a night it
 # fails, before the next night's run.
 COMPACT_RUN = Stage("compact", "nightly run", timedelta(hours=26))
+# Inference runs straight after each nightly compaction that succeeds, so this
+# too alerts within about 2 hours of a night it fails or doesn't run.
+INFER_RUN = Stage("infer", "nightly run", timedelta(hours=26))
 
 
 def stage_problem(stage: Stage, state_file: Path, now: datetime) -> str | None:

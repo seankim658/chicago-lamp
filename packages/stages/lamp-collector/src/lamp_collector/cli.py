@@ -25,7 +25,7 @@ from .poll import PollRunner, Recorder
 from .raw import RawWriter
 from .schedule import Pacer
 from .settings import CollectorSettings, HealthSettings, UploaderSettings
-from .stage_age import COMPACT_RUN, GTFS_FETCH, Stage, stage_problem
+from .stage_age import COMPACT_RUN, GTFS_FETCH, INFER_RUN, Stage, stage_problem
 from .upload import Uploader
 from .upload_log import UploadLog
 
@@ -53,9 +53,10 @@ def main(argv: Sequence[str] | None = None) -> int:
         help="Check LAMP_BUFFER_DIR for a feed with no successful poll in 10 minutes, "
         "for a file still not uploaded 2 hours after it was due, and for under 10 GB of "
         "free disk, check that LAMP_GTFS_STATE_FILE shows a GTFS fetch in the last 24 "
-        "hours and, when set, that LAMP_COMPACT_STATE_FILE shows a nightly compaction "
-        "in the last 26 hours. Report the GTFS and compaction results to "
-        "LAMP_GTFS_PING_URL and LAMP_COMPACT_PING_URL when they are set, and everything "
+        "hours and, when each is set, that LAMP_COMPACT_STATE_FILE and "
+        "LAMP_INFER_STATE_FILE show a nightly compaction and inference in the last 26 "
+        "hours. Report the GTFS, compaction and inference results to LAMP_GTFS_PING_URL, "
+        "LAMP_COMPACT_PING_URL and LAMP_INFER_PING_URL when they are set, and everything "
         "else to LAMP_HEALTH_PING_URL when it is set. Exit 1 when a problem is found.",
     )
     upload_command = commands.add_parser(
@@ -134,17 +135,22 @@ def check_host(settings: HealthSettings) -> Found:
     now = utc_now()
     buffer_dir = settings.lamp_buffer_dir
     check = HealthCheck(LocalStore(buffer_dir), buffer_dir, steady_feeds(settings.api_keys()))
-    compact_state = settings.lamp_compact_state_file
     found = Found(
         host=check.problems(now),
         gtfs=_stage_problems(GTFS_FETCH, settings.lamp_gtfs_state_file, now),
-        compact=None if compact_state is None else _stage_problems(COMPACT_RUN, compact_state, now),
+        compact=_watched_problems(COMPACT_RUN, settings.lamp_compact_state_file, now),
+        infer=_watched_problems(INFER_RUN, settings.lamp_infer_state_file, now),
     )
     for problem in found.all():
         logger.warning("%s", problem)
     if not found.all():
-        logger.info("%s", _all_well(watching_compaction=compact_state is not None))
+        logger.info("%s", _all_well(found))
     return found
+
+
+def _watched_problems(stage: Stage, state_file: Path | None, now: datetime) -> list[str] | None:
+    """The stage's problems, or None when it isn't watched because its state file isn't set."""
+    return None if state_file is None else _stage_problems(stage, state_file, now)
 
 
 def _stage_problems(stage: Stage, state_file: Path, now: datetime) -> list[str]:
@@ -152,14 +158,16 @@ def _stage_problems(stage: Stage, state_file: Path, now: datetime) -> list[str]:
     return [] if problem is None else [problem]
 
 
-def _all_well(*, watching_compaction: bool) -> str:
+def _all_well(found: Found) -> str:
     checked = [
         "every feed polled successfully in the last 10 minutes",
         "every file due over 2 hours ago is uploaded",
         "a GTFS fetch succeeded in the last 24 hours",
     ]
-    if watching_compaction:
+    if found.compact is not None:
         checked.append("a nightly compaction succeeded in the last 26 hours")
+    if found.infer is not None:
+        checked.append("a nightly inference succeeded in the last 26 hours")
     return f"{', '.join(checked[:-1])}, and {checked[-1]}"
 
 

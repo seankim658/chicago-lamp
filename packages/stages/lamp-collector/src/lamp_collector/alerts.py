@@ -20,9 +20,10 @@ class Found:
     host: list[str]
     gtfs: list[str]
     compact: list[str] | None
+    infer: list[str] | None
 
     def all(self) -> list[str]:
-        return [*self.host, *self.gtfs, *(self.compact or [])]
+        return [*self.host, *self.gtfs, *(self.compact or []), *(self.infer or [])]
 
 
 def heartbeats(found: Found, settings: HealthSettings) -> list[Heartbeat]:
@@ -32,6 +33,7 @@ def heartbeats(found: Found, settings: HealthSettings) -> list[Heartbeat]:
     stages = (
         ("LAMP_GTFS_PING_URL", settings.lamp_gtfs_ping_url, found.gtfs),
         ("LAMP_COMPACT_PING_URL", settings.lamp_compact_ping_url, found.compact),
+        ("LAMP_INFER_PING_URL", settings.lamp_infer_ping_url, found.infer),
     )
     for setting, url, problems in stages:
         if problems is None:

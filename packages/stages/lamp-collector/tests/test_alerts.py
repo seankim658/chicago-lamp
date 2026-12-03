@@ -8,12 +8,20 @@ from lamp_collector.settings import HealthSettings
 HOST_URL = "https://hc-ping.example/host"
 GTFS_URL = "https://hc-ping.example/gtfs"
 COMPACT_URL = "https://hc-ping.example/compact"
-FOUND = Found(host=["disk: low"], gtfs=["gtfs: old"], compact=["compact: old"])
+INFER_URL = "https://hc-ping.example/infer"
+FOUND = Found(
+    host=["disk: low"], gtfs=["gtfs: old"], compact=["compact: old"], infer=["infer: old"]
+)
 
 
 @pytest.fixture(autouse=True)
 def no_ping_urls(monkeypatch: pytest.MonkeyPatch) -> None:
-    for variable in ("LAMP_HEALTH_PING_URL", "LAMP_GTFS_PING_URL", "LAMP_COMPACT_PING_URL"):
+    for variable in (
+        "LAMP_HEALTH_PING_URL",
+        "LAMP_GTFS_PING_URL",
+        "LAMP_COMPACT_PING_URL",
+        "LAMP_INFER_PING_URL",
+    ):
         monkeypatch.delenv(variable, raising=False)
 
 
@@ -36,12 +44,14 @@ def test_each_stage_with_its_own_url_reports_only_its_own_problems(tmp_path: Pat
         lamp_health_ping_url=HOST_URL,
         lamp_gtfs_ping_url=GTFS_URL,
         lamp_compact_ping_url=COMPACT_URL,
+        lamp_infer_ping_url=INFER_URL,
     )
 
     assert heartbeats(FOUND, urls) == [
         Heartbeat("LAMP_HEALTH_PING_URL", HOST_URL, ("disk: low",)),
         Heartbeat("LAMP_GTFS_PING_URL", GTFS_URL, ("gtfs: old",)),
         Heartbeat("LAMP_COMPACT_PING_URL", COMPACT_URL, ("compact: old",)),
+        Heartbeat("LAMP_INFER_PING_URL", INFER_URL, ("infer: old",)),
     ]
 
 
@@ -49,14 +59,14 @@ def test_a_stage_without_its_own_url_reports_to_the_host(tmp_path: Path) -> None
     urls = settings(tmp_path, lamp_health_ping_url=HOST_URL, lamp_compact_ping_url=COMPACT_URL)
 
     assert heartbeats(FOUND, urls) == [
-        Heartbeat("LAMP_HEALTH_PING_URL", HOST_URL, ("disk: low", "gtfs: old")),
+        Heartbeat("LAMP_HEALTH_PING_URL", HOST_URL, ("disk: low", "gtfs: old", "infer: old")),
         Heartbeat("LAMP_COMPACT_PING_URL", COMPACT_URL, ("compact: old",)),
     ]
 
 
 def test_a_stage_not_watched_reports_nowhere(tmp_path: Path) -> None:
     urls = settings(tmp_path, lamp_health_ping_url=HOST_URL, lamp_compact_ping_url=COMPACT_URL)
-    found = Found(host=[], gtfs=[], compact=None)
+    found = Found(host=[], gtfs=[], compact=None, infer=None)
 
     assert heartbeats(found, urls) == [Heartbeat("LAMP_HEALTH_PING_URL", HOST_URL, ())]
 
