@@ -233,7 +233,7 @@ These steps use Cloudflare R2. Any S3-compatible service works the same way.
 
 ## 12. Archive the GTFS schedule
 
-Every 6 hours, the GTFS fetch asks CTA for its schedule zip. A new version is stored in the private bucket under its SHA-256, and each Chicago date a version is seen on is recorded under `gtfs/seen/`. Each version's files are also written as Parquet tables under `gtfs/tables/{sha256}/`, and every run rebuilds `gtfs/service_dates.parquet`, which says which version each service date uses. Later stages read both. When CTA says the zip is unchanged, nothing is downloaded. CTA keeps only its current zip online, so a version missed is lost for good.
+Every 6 hours, the GTFS fetch asks CTA for its schedule zip. A new version is stored in the private bucket under its SHA-256, and each Chicago date a version is seen on is recorded under `gtfs/seen/`. Each version's files are also written as Parquet tables under `gtfs/tables/{sha256}/`, and every run rebuilds `gtfs/service_dates.parquet`, which says which version each service date uses and which of its services run that day. Later stages read both. When CTA says the zip is unchanged, nothing is downloaded. CTA keeps only its current zip online, so a version missed is lost for good.
 
 1. Add the settings.
 

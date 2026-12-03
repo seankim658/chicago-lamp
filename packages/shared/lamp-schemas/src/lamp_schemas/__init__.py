@@ -39,6 +39,7 @@ from .schedule import (
     SERVICE_DATE,
     SERVICE_DATE_COLUMNS,
     SERVICE_DATES_KEY,
+    SERVICE_IDS,
     STATIC_VERSION,
     gtfs_table_key,
 )
@@ -67,6 +68,7 @@ __all__ = [
     "SERVICE_DATE",
     "SERVICE_DATES_KEY",
     "SERVICE_DATE_COLUMNS",
+    "SERVICE_IDS",
     "STATIC_VERSION",
     "TRAIN_POSITION_TABLE",
     "CallId",

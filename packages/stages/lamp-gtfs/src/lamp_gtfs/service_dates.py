@@ -1,5 +1,8 @@
 """The map of service dates to the GTFS version each date uses, rebuilt whole from the archive.
 
+Each date also lists the services of its version that run on it, so a later
+stage can tell which of the version's trips were scheduled that day.
+
 A version has service on a date when one of its services runs then, by its
 calendar's weekdays and date range, with its calendar dates adding or
 removing single days. Of the versions with service on a date, the date uses
@@ -19,7 +22,13 @@ from tempfile import TemporaryDirectory
 
 import duckdb
 from lamp_duck import parquet_rows, quote, write_parquet
-from lamp_schemas import SERVICE_DATE, SERVICE_DATES_KEY, STATIC_VERSION, gtfs_table_key
+from lamp_schemas import (
+    SERVICE_DATE,
+    SERVICE_DATES_KEY,
+    SERVICE_IDS,
+    STATIC_VERSION,
+    gtfs_table_key,
+)
 from lamp_storage import Store
 
 from .archive import GtfsArchive, Sighting
@@ -168,10 +177,13 @@ running AS (
     SELECT sha256, service_id, day FROM days WHERE exception_type = '1'
 ),
 candidates AS (
-    SELECT DISTINCT r.sha256, r.day, s.first_seen, s.last_seen
+    SELECT r.sha256, r.day, s.first_seen, s.last_seen,
+        list(r.service_id ORDER BY r.service_id) AS service_ids
     FROM running r JOIN seen s USING (sha256)
+    GROUP BY ALL
 )
-SELECT day AS {SERVICE_DATE.name}, sha256 AS {STATIC_VERSION.name}
+SELECT day AS {SERVICE_DATE.name}, sha256 AS {STATIC_VERSION.name},
+    service_ids AS {SERVICE_IDS.name}
 FROM candidates
 QUALIFY row_number() OVER (
     PARTITION BY day

@@ -59,6 +59,15 @@ def read_map(store: LocalStore, tmp_path: Path) -> dict[date, str]:
     return dict(rows)
 
 
+def read_services(store: LocalStore, tmp_path: Path) -> dict[date, list[str]]:
+    path = tmp_path / "map.parquet"
+    path.write_bytes(store.get(SERVICE_DATES_KEY))
+    rows = duckdb.execute(
+        "SELECT service_date, service_ids FROM read_parquet(?)", [str(path)]
+    ).fetchall()
+    return dict(rows)
+
+
 def days(first: date, last: date) -> list[date]:
     return [first + timedelta(days=offset) for offset in range((last - first).days + 1)]
 
@@ -99,6 +108,42 @@ def test_calendar_dates_add_and_remove_single_days(store: LocalStore, tmp_path: 
         date(2026, 12, 5),
         date(2026, 12, 13),
     ]
+
+
+def test_each_date_lists_the_services_running_on_it_in_order(
+    store: LocalStore, tmp_path: Path
+) -> None:
+    # 2026-11-30 is a Monday, and 2026-12-05 a Saturday.
+    add_version(
+        store,
+        [date(2026, 11, 30)],
+        calendar=calendar(
+            f"wk,{WEEKDAYS},20261130,20261206",
+            "sat,0,0,0,0,0,1,0,20261130,20261206",
+            f"all,{EVERY_DAY},20261130,20261206",
+        ),
+        calendar_dates=calendar_dates("wk,20261201,2", "holiday,20261201,1"),
+    )
+
+    ServiceDateMap(store).write()
+
+    services = read_services(store, tmp_path)
+    assert services[date(2026, 11, 30)] == ["all", "wk"]
+    assert services[date(2026, 12, 1)] == ["all", "holiday"]
+    assert services[date(2026, 12, 5)] == ["all", "sat"]
+
+
+def test_a_date_lists_only_the_services_of_the_version_it_uses(
+    store: LocalStore, tmp_path: Path
+) -> None:
+    add_version(store, [date(2026, 11, 1)], calendar=calendar(f"a,{EVERY_DAY},20261101,20261231"))
+    add_version(store, [date(2026, 11, 20)], calendar=calendar(f"b,{EVERY_DAY},20261101,20261231"))
+
+    ServiceDateMap(store).write()
+
+    services = read_services(store, tmp_path)
+    assert services[date(2026, 11, 19)] == ["a"]
+    assert services[date(2026, 11, 20)] == ["b"]
 
 
 def test_a_version_with_only_calendar_dates_is_mapped(store: LocalStore, tmp_path: Path) -> None:

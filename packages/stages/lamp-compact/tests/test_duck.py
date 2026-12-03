@@ -18,6 +18,7 @@ def test_every_column_type_reads_from_ndjson(tmp_path: Path) -> None:
         "a_date": "2026-11-27",
         "a_timestamp": "2026-11-25T04:30:00+00:00",
         "a_json": {"newField": "1"},
+        "a_text_list": ["wk", "sat"],
     }
     source = tmp_path / "rows.jsonl"
     source.write_text(json.dumps(row) + "\n")
@@ -35,4 +36,5 @@ def test_every_column_type_reads_from_ndjson(tmp_path: Path) -> None:
         date(2026, 11, 27),
         datetime(2026, 11, 25, 4, 30, tzinfo=UTC),
         '{"newField":"1"}',
+        ["wk", "sat"],
     )

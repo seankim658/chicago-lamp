@@ -12,6 +12,7 @@ class ColumnType(StrEnum):
     DATE = "date"
     TIMESTAMP = "timestamp"
     JSON = "json"
+    TEXT_LIST = "text_list"
 
     @property
     def duckdb_type(self) -> str:
@@ -27,6 +28,7 @@ _DUCKDB_TYPES = {
     ColumnType.DATE: "DATE",
     ColumnType.TIMESTAMP: "TIMESTAMPTZ",
     ColumnType.JSON: "JSON",
+    ColumnType.TEXT_LIST: "VARCHAR[]",
 }
 
 

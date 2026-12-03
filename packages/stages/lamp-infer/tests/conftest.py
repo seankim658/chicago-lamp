@@ -125,7 +125,8 @@ def put_service_dates(
     """
 
     def put(mapped: Sequence[tuple[date, str]]) -> None:
-        store.put(SERVICE_DATES_KEY, parquet(tmp_path, SERVICE_DATE_COLUMNS, mapped))
+        rows: list[tuple[date, str, list[str]]] = [(day, version, []) for day, version in mapped]
+        store.put(SERVICE_DATES_KEY, parquet(tmp_path, SERVICE_DATE_COLUMNS, rows))
         for version in {version for _, version in mapped}:
             put_gtfs(version)
 
