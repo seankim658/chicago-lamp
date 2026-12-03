@@ -71,6 +71,7 @@ def test_outputs_read_the_trips_of_the_date_and_the_next_one_with_its_gtfs_versi
     assert output.seen == [(VERSION, [("1", evening), ("1", after_midnight)])]
     expected = "2 bus pings in trips, 1 behind where their trip had reached, 1 with no trip"
     assert expected in caplog.text
+    assert "0 bus departures, 0 with a headway" in caplog.text
 
 
 @pytest.mark.usefixtures("both_dates")

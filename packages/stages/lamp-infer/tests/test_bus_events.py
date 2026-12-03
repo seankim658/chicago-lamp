@@ -329,3 +329,18 @@ def test_events_that_break_a_rule_are_not_stored_and_the_earlier_file_stays(
         f"rules: times don't go back as stops go on, broken by 1 row such as {TRIP_KEY} stop 2; "
         f"travel time is not below 0, broken by 1 row such as {TRIP_KEY} stop 2"
     ) in caplog.text
+
+
+def test_a_departure_carries_the_time_since_the_previous_bus_left_the_stop(
+    infer: Infer,
+) -> None:
+    following = [
+        {**each, "vid": "8002", "tatripid": "1054"} for each in (ping(300, 0), ping(360, 1000))
+    ]
+
+    events = infer([stop(1, 500.0)], ping(0, 0), ping(60, 1000), *following)
+
+    assert events.select("vehicle_label, headway_seconds").fetchall() == [
+        ("8001", None),
+        ("8002", 300),
+    ]

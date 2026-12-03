@@ -22,6 +22,7 @@ from lamp_storage import StorageError, Store
 
 from .crossings import CrossingCounts, build_stop_crossings
 from .gtfs_ids import GtfsIdCounts, load_gtfs_ids
+from .headways import HeadwayCounts, build_headways
 from .inputs import BusInputs, InputFiles, InvalidInputError, MissingInputError
 from .invariants import BrokenInvariantError
 from .journeys import JourneyCounts, build_segment_journeys
@@ -55,6 +56,7 @@ class GatheredServiceDay:
     patterns: PatternCounts
     journeys: JourneyCounts
     crossings: CrossingCounts
+    headways: HeadwayCounts
     connection: duckdb.DuckDBPyConnection
 
 
@@ -115,6 +117,7 @@ class DayInference:
         patterns = find_segment_patterns(connection, files)
         journeys = build_segment_journeys(connection)
         crossings = build_stop_crossings(connection)
+        headways = build_headways(connection, day)
         gathered = GatheredServiceDay(
             day,
             folder,
@@ -125,6 +128,7 @@ class DayInference:
             patterns,
             journeys,
             crossings,
+            headways,
             connection,
         )
         _log_gathered(gathered)
@@ -189,6 +193,19 @@ def _log_gathered(gathered: GatheredServiceDay) -> None:
         crossings.interpolated,
         crossings.too_far_apart,
         crossings.unbracketed,
+    )
+    headways = gathered.headways
+    logger.info(
+        "service date %s: %d bus departures, %d with a headway, %d with no route or direction, "
+        "%d first at their stop, %d with a bus of unknown time or direction possibly between "
+        "and %d with a bus of another service date possibly between",
+        day,
+        headways.departures,
+        headways.headways,
+        headways.without_direction,
+        headways.first_at_stop,
+        headways.unseen_bus_between,
+        headways.other_service_date_between,
     )
 
 

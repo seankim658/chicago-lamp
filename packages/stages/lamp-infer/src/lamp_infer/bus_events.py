@@ -7,9 +7,11 @@ numbered in the order the journey passed them, across every pattern it ran on.
 Travel time runs from the previous stop's departure to this stop's arrival,
 within one journey, and is null when either is unknown. Passenger load is the
 last one a ping of the bus reported at or before its departure from the stop.
-Route, stop and direction are the date's GTFS IDs, each null where the GTFS
-version has no match for Bus Tracker's or the date has no version, and the
-events left without one are counted. The columns that need the trip's GTFS
+Headway is the time since the bus before it on its route and direction left
+the stop, and null where the pings can't tell which bus that was. Route, stop
+and direction are the date's GTFS IDs, each null where the GTFS version has no
+match for Bus Tracker's or the date has no version, and the events left
+without one are counted. The columns that need the trip's GTFS
 match are left null. A file that breaks an event rule is not stored, so the
 date's earlier file stays.
 """
@@ -26,6 +28,7 @@ from lamp_storage import Store
 from .day import GatheredServiceDay, Written
 from .invariants import check_events
 from .tables import (
+    BUS_HEADWAYS,
     BUS_SEGMENT_JOURNEYS,
     BUS_STOP_CROSSINGS,
     BUS_TRIP_PINGS,
@@ -134,13 +137,14 @@ _EVENT_VALUES = {
     "travel_time_seconds": "date_diff('second', c.previous_departure, c.arrival_dt)",
     "dwell_time_seconds": "c.dwell_time_seconds",
     "scheduled_travel_time": "NULL",
-    "headway_seconds": "NULL",
+    "headway_seconds": "c.headway_seconds",
     "passenger_load": "load.psgld",
     "detoured": "c.detoured",
 }
 
 # Each crossing with its segment's journey, its place in the journey, the
-# previous stop's departure, and the GTFS IDs of its route, stop and direction.
+# previous stop's departure, its headway, and the GTFS IDs of its route, stop
+# and direction.
 _MATCHED = f"""
 WITH numbered AS (
     SELECT x.*, u.journey_start,
@@ -153,9 +157,10 @@ WITH numbered AS (
     )
 ),
 matched AS (
-    SELECT n.*, gr.route_id AS gtfs_route_id, gs.stop_id AS gtfs_stop_id,
+    SELECT n.*, h.headway_seconds, gr.route_id AS gtfs_route_id, gs.stop_id AS gtfs_stop_id,
         gd.direction_id AS gtfs_direction_id
     FROM numbered n
+    LEFT JOIN {BUS_HEADWAYS} h USING (tatripid, vid, segment, stop_seq)
     LEFT JOIN {GTFS_BUS_ROUTES} gr ON gr.route_id = n.rt
     LEFT JOIN {GTFS_STOPS} gs ON gs.stop_id = n.stpid
     LEFT JOIN {GTFS_BUS_DIRECTIONS} gd ON gd.route_id = n.rt AND gd.rtdir = n.rtdir
