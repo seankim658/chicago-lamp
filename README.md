@@ -10,7 +10,7 @@ The repository is a uv workspace. Each package lives at `packages/<layer>/<name>
 
 | Layer    | Packages                                                    | May import             |
 | -------- | ----------------------------------------------------------- | ---------------------- |
-| `shared` | `lamp-storage`, `lamp-schemas`, `lamp-duck`                 | Nothing in the repo    |
+| `shared` | `lamp-storage`, `lamp-schemas`, `lamp-duck`, `lamp-batch`   | Nothing in the repo    |
 | `stages` | `lamp-collector`, `lamp-compact`, `lamp-gtfs`, `lamp-infer` | Only `shared` packages |
 
 Packages in the same layer never import each other. The check script enforces this.

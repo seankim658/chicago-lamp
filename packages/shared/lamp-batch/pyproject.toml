@@ -1,0 +1,10 @@
+[project]
+name = "lamp-batch"
+version = "0.0.0"
+description = "What every batch stage needs to share one small host safely: a lock between runs and a record of each nightly success"
+requires-python = ">=3.12"
+dependencies = []
+
+[build-system]
+requires = ["uv_build>=0.13,<0.14"]
+build-backend = "uv_build"

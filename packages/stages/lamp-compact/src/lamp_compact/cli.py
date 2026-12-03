@@ -7,6 +7,7 @@ import sys
 from collections.abc import Sequence
 from datetime import UTC, date, datetime
 
+from lamp_batch import record_success
 from lamp_schemas import (
     BUS_PATTERN_TABLE,
     BUS_ROUTE_TABLE,
@@ -26,7 +27,6 @@ from .repeats import (
     TRAIN_POSITION_REPEATS,
 )
 from .settings import CompactSettings
-from .state import record_success
 from .table_output import TableOutput
 
 logger = logging.getLogger(__name__)

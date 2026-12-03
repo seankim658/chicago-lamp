@@ -1,7 +1,8 @@
-"""The record of the last nightly run that compacted every output of every date, on local disk.
+"""The record of a batch stage's last nightly run that wrote every output of every date.
 
-The file is rewritten only after such a run, so its modification time is the
-time of the last success, which the collector host's health check reads.
+The file is on local disk and is rewritten only after such a run, so its
+modification time is the time of the last success, which the collector
+host's health check reads.
 """
 
 import json
