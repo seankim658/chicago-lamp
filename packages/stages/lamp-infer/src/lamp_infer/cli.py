@@ -7,7 +7,7 @@ from collections.abc import Sequence
 from datetime import UTC, date, datetime
 from importlib.metadata import version
 
-from lamp_batch import run_locked
+from lamp_batch import record_success, run_locked
 from lamp_storage import Store, configure_storage_logging
 from pydantic import ValidationError
 
@@ -31,7 +31,9 @@ def run(asked: Sequence[date] | None) -> int:
     """Infer each service date, reading settings from the environment and .env.
 
     The run holds the batch lock, if one is set, while it infers. One date
-    failing doesn't stop the others.
+    failing doesn't stop the others. A run of the recent dates that writes
+    every output records its success in the state file. A run of chosen dates
+    never does, since redoing older dates says nothing about the recent ones.
     """
     days = _chosen_dates(asked, utc_now())
     if days is None:
@@ -42,15 +44,33 @@ def run(asked: Sequence[date] | None) -> int:
         sys.stderr.write(f"lamp-infer: the settings are not valid\n{error}\n")
         return EXIT_BAD_INPUT
     configure_storage_logging(settings.secrets())
-    return run_locked(settings.lamp_batch_lock_file, lambda: _infer(settings, days), EXIT_BAD_INPUT)
+    return run_locked(
+        settings.lamp_batch_lock_file,
+        lambda: _infer(settings, days, recent=not asked),
+        EXIT_BAD_INPUT,
+    )
 
 
-def _infer(settings: InferSettings, days: Sequence[date]) -> int:
+def _infer(settings: InferSettings, days: Sequence[date], recent: bool) -> int:
     workspace = Workspace(settings.lamp_infer_work_dir, settings.lamp_infer_memory_limit_mb)
     store = settings.private_store()
     inference = DayInference(store, workspace, outputs(store, version("lamp-infer")))
     results = [inference.infer(day) for day in days]
-    return 0 if all(results) else EXIT_FAILED
+    if not all(results):
+        return EXIT_FAILED
+    if not recent:
+        return 0
+    return _record_success(settings, days)
+
+
+def _record_success(settings: InferSettings, days: Sequence[date]) -> int:
+    path = settings.lamp_infer_state_file
+    try:
+        record_success(path, days, utc_now())
+    except OSError as error:
+        logger.error("inferred every date, but could not record it in %s: %s", path, error)
+        return EXIT_FAILED
+    return 0
 
 
 def outputs(store: Store, pipeline_version: str) -> list[Output]:

@@ -11,8 +11,9 @@ MIN_MEMORY_LIMIT_MB = 100
 
 
 class InferSettings(S3Settings):
-    """Settings for inference, which also needs a local folder for its temporary files."""
+    """Settings for inference, which also needs local folders for its temporary and state files."""
 
     lamp_infer_work_dir: DirectoryPath
+    lamp_infer_state_file: Path
     lamp_infer_memory_limit_mb: int = Field(default=DEFAULT_MEMORY_LIMIT_MB, ge=MIN_MEMORY_LIMIT_MB)
     lamp_batch_lock_file: Path | None = None

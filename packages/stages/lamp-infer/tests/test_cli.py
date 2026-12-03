@@ -1,4 +1,5 @@
 import fcntl
+import json
 from collections.abc import Iterator
 from datetime import UTC, date, datetime
 from pathlib import Path
@@ -12,6 +13,7 @@ from moto import mock_aws
 
 BUCKET = "chicago-lamp-private"
 STORAGE_KEY = "infer-secret-access-key-0123456789"
+STATE_FILE = "state/infer-state.json"
 # 9 pm on 28 November in Chicago.
 NOW = datetime(2026, 11, 29, 3, 0, tzinfo=UTC)
 
@@ -27,6 +29,8 @@ def storage_settings(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("AWS_SECRET_ACCESS_KEY", STORAGE_KEY)
     monkeypatch.setenv("AWS_DEFAULT_REGION", "us-east-1")
     monkeypatch.setenv("LAMP_INFER_WORK_DIR", str(work))
+    (tmp_path / "state").mkdir()
+    monkeypatch.setenv("LAMP_INFER_STATE_FILE", str(tmp_path / STATE_FILE))
     monkeypatch.delenv("LAMP_S3_ENDPOINT_URL", raising=False)
     monkeypatch.delenv("AWS_PROFILE", raising=False)
     monkeypatch.delenv("AWS_ENDPOINT_URL", raising=False)
@@ -145,3 +149,48 @@ def test_a_batch_lock_that_cannot_be_opened_exits_2_before_any_work(
 
     assert chosen == []
     assert f"can't open the batch lock {lock}" in capsys.readouterr().err
+
+
+@pytest.fixture
+def all_succeed(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(DayInference, "infer", lambda _self, day: True)
+
+
+@pytest.mark.usefixtures("bucket", "all_succeed")
+def test_a_nightly_run_that_infers_every_date_records_its_success(tmp_path: Path) -> None:
+    assert main(["run"]) == 0
+
+    assert json.loads((tmp_path / STATE_FILE).read_text()) == {
+        "dates": ["2026-11-24", "2026-11-25", "2026-11-26"],
+        "finished_utc": NOW.isoformat(),
+    }
+
+
+@pytest.mark.usefixtures("bucket")
+def test_a_nightly_run_with_a_failed_date_leaves_the_earlier_record(
+    tmp_path: Path, chosen: list[date]
+) -> None:
+    (tmp_path / STATE_FILE).write_text("earlier\n")
+
+    assert main(["run"]) == EXIT_FAILED
+
+    assert (tmp_path / STATE_FILE).read_text() == "earlier\n"
+
+
+@pytest.mark.usefixtures("bucket", "all_succeed")
+def test_a_run_of_chosen_dates_never_records_a_success(tmp_path: Path) -> None:
+    assert main(["run", "--date", "2026-11-26"]) == 0
+
+    assert not (tmp_path / STATE_FILE).exists()
+
+
+@pytest.mark.usefixtures("bucket", "all_succeed")
+def test_a_success_that_cannot_be_recorded_exits_1(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    missing = tmp_path / "missing" / "infer-state.json"
+    monkeypatch.setenv("LAMP_INFER_STATE_FILE", str(missing))
+
+    assert main(["run"]) == EXIT_FAILED
+
+    assert f"inferred every date, but could not record it in {missing}" in (capsys.readouterr().err)
