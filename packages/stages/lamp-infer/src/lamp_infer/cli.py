@@ -15,6 +15,7 @@ from .bus_events import BusEventOutput
 from .dates import RECENT_DATES, UnreadyDateError, check_ready, recent_ready_dates
 from .day import DayInference, Output, Workspace
 from .settings import InferSettings
+from .trip_coverage import TripCoverageOutput
 
 logger = logging.getLogger(__name__)
 
@@ -75,7 +76,7 @@ def _record_success(settings: InferSettings, days: Sequence[date]) -> int:
 
 def outputs(store: Store, pipeline_version: str) -> list[Output]:
     """Every file inference writes for a service date."""
-    return [BusEventOutput(store, pipeline_version)]
+    return [BusEventOutput(store, pipeline_version), TripCoverageOutput(store, pipeline_version)]
 
 
 def utc_now() -> datetime:

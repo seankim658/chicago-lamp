@@ -43,6 +43,7 @@ from .schedule import (
     STATIC_VERSION,
     gtfs_table_key,
 )
+from .trip_coverage import TRIP_COVERAGE_COLUMNS, TRIP_COVERAGE_PREFIX, trip_coverage_key
 
 __all__ = [
     "ATTEMPTS",
@@ -71,6 +72,8 @@ __all__ = [
     "SERVICE_IDS",
     "STATIC_VERSION",
     "TRAIN_POSITION_TABLE",
+    "TRIP_COVERAGE_COLUMNS",
+    "TRIP_COVERAGE_PREFIX",
     "CallId",
     "Column",
     "ColumnType",
@@ -88,4 +91,5 @@ __all__ = [
     "journal_folder",
     "journal_key",
     "raw_key",
+    "trip_coverage_key",
 ]

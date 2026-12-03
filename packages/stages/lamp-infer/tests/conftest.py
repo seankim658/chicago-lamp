@@ -1,4 +1,4 @@
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Callable, Iterator, Mapping, Sequence
 from datetime import date
 from pathlib import Path
 
@@ -88,7 +88,8 @@ def put_pings(store: LocalStore, tmp_path: Path) -> Callable[..., None]:
 GTFS_COLUMNS = {
     "routes": ("route_id", "route_type"),
     "stops": ("stop_id",),
-    "trips": ("route_id", "direction_id", "direction"),
+    "trips": ("route_id", "direction_id", "direction", "trip_id", "service_id"),
+    "stop_times": ("trip_id", "stop_sequence", "arrival_time", "departure_time"),
 }
 
 
@@ -96,8 +97,9 @@ GTFS_COLUMNS = {
 def put_gtfs(store: LocalStore, tmp_path: Path) -> Callable[..., None]:
     """Store a GTFS version's tables, each holding the rows given for it and empty otherwise.
 
-    Each row lists its table's columns in GTFS_COLUMNS order. Columns named in
-    drop are left out of every table.
+    Each row lists its table's columns in GTFS_COLUMNS order, and columns past
+    the end of a short row are null. Columns named in drop are left out of
+    every table.
     """
 
     def put(
@@ -108,7 +110,10 @@ def put_gtfs(store: LocalStore, tmp_path: Path) -> Callable[..., None]:
         for table, names in GTFS_COLUMNS.items():
             kept = [index for index, name in enumerate(names) if name not in drop]
             columns = [Column(names[index], ColumnType.TEXT) for index in kept]
-            values = [[row[index] for index in kept] for row in rows.get(table, ())]
+            values = [
+                [row[index] if index < len(row) else None for index in kept]
+                for row in rows.get(table, ())
+            ]
             store.put(gtfs_table_key(version, table), parquet(tmp_path, columns, values))
 
     return put
@@ -117,15 +122,19 @@ def put_gtfs(store: LocalStore, tmp_path: Path) -> Callable[..., None]:
 @pytest.fixture
 def put_service_dates(
     store: LocalStore, tmp_path: Path, put_gtfs: Callable[..., None]
-) -> Callable[[Sequence[tuple[date, str]]], None]:
+) -> Callable[..., None]:
     """Store the service date map, and empty GTFS tables for each version it maps.
 
-    A version the schedule archive maps always has its tables, so call put_gtfs
+    Each date runs the services given for it, and none when none are given. A
+    version the schedule archive maps always has its tables, so call put_gtfs
     afterwards to give a version rows.
     """
 
-    def put(mapped: Sequence[tuple[date, str]]) -> None:
-        rows: list[tuple[date, str, list[str]]] = [(day, version, []) for day, version in mapped]
+    def put(
+        mapped: Sequence[tuple[date, str]], services: Mapping[date, Sequence[str]] | None = None
+    ) -> None:
+        running = services or {}
+        rows = [(day, version, list(running.get(day, ()))) for day, version in mapped]
         store.put(SERVICE_DATES_KEY, parquet(tmp_path, SERVICE_DATE_COLUMNS, rows))
         for version in {version for _, version in mapped}:
             put_gtfs(version)

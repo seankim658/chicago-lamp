@@ -368,7 +368,7 @@ Every night at 03:07 Chicago time, compaction turns each of the 3 most recent fi
 
 ## 14. Infer stop events after each compaction
 
-Each time a nightly compaction succeeds, inference turns the 3 most recent ready service dates into bus stop events in the private bucket, one file per date under `events/bus/`. A service date is ready once the collection date after it has ended, since its trips can run past midnight. Inference has no timer of its own. Compaction starts it, so it always reads the files compaction has just written, and a compaction that fails starts nothing. A run succeeds only when it writes every date, and once step 7 is done the health check alerts when no run has succeeded for 26 hours.
+Each time a nightly compaction succeeds, inference turns the 3 most recent ready service dates into bus stop events in the private bucket, one file per date under `events/bus/`. Beside each it writes the date's trip coverage under `trip_coverage/bus/`, which counts the trips CTA's schedule starts against the bus journeys seen starting, per route, direction and 3-hour block. A service date is ready once the collection date after it has ended, since its trips can run past midnight. Inference has no timer of its own. Compaction starts it, so it always reads the files compaction has just written, and a compaction that fails starts nothing. A run succeeds only when it writes every date, and once step 7 is done the health check alerts when no run has succeeded for 26 hours.
 
 This step also turns on the batch lock. The GTFS fetch, compaction and inference each need a large share of this host's memory, so with the lock on, each waits for any other to finish before it starts, and logs how long it waited. The collector and the uploader never wait for it.
 
@@ -416,7 +416,7 @@ This step also turns on the batch lock. The GTFS fetch, compaction and inference
    sudo journalctl -u chicago-lamp-infer -f
    ```
 
-   Each date logs what it found, then one `inferred … rows into events/bus/….parquet` line. When the run ends, check how it ended and what it recorded.
+   Each date logs what it found, a `… scheduled bus trips seen` line with its trip coverage, then one `inferred … rows into` line for each of `events/bus/…` and `trip_coverage/bus/…`. When the run ends, check how it ended and what it recorded.
 
    ```bash
    systemctl status chicago-lamp-infer --no-pager
@@ -498,7 +498,7 @@ sudo systemd-run --quiet --wait --pipe --uid=chicago-lamp --gid=chicago-lamp \
     /opt/chicago-lamp/.venv/bin/lamp-infer run --date YYYY-MM-DD
 ```
 
-It prints what each date found, then one `inferred … rows into events/bus/….parquet` line. A service date can be inferred once the collection date after it has ended in Chicago.
+It prints what each date found, then one `inferred … rows into` line for each of `events/bus/…` and `trip_coverage/bus/…`. A service date can be inferred once the collection date after it has ended in Chicago.
 
 Both run with the same memory cap and priority as the nightly runs, and once step 14 is done they wait for the batch lock like them. Even so, start them when neither a nightly run nor a GTFS fetch is due: not within 15 minutes of 00:17, 06:17, 12:17 or 18:17 UTC, and not between 03:00 and 04:00 Chicago time. Otherwise the nightly run waits for yours. A run with `--date` never records a success, so it can't clear or cause an alert.
 
