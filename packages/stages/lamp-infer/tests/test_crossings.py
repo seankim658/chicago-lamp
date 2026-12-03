@@ -67,7 +67,7 @@ def test_a_stop_between_two_pings_is_crossed_in_proportion_to_distance(cross: Cr
 
     assert crossings == [("S1", at(15), "interpolated", at(15), "interpolated", None)]
     assert counts == CrossingCounts(
-        stops=1, observed=0, interpolated=1, too_far_apart=0, unbracketed=0
+        stops=1, observed=0, interpolated=1, too_far_apart=0, too_fast=0, unbracketed=0
     )
 
 
@@ -163,8 +163,41 @@ def test_pings_further_apart_than_the_gap_limit_leave_the_stop_without_times(
 
     assert crossings == [("S1", None, None, None, None, None)]
     assert counts == CrossingCounts(
-        stops=1, observed=0, interpolated=0, too_far_apart=1, unbracketed=0
+        stops=1, observed=0, interpolated=0, too_far_apart=1, too_fast=0, unbracketed=0
     )
+
+
+def test_a_step_at_exactly_60_mph_still_places_a_crossing(cross: Cross) -> None:
+    # 60 miles an hour is 88 feet a second.
+    crossings, _ = cross([stop(1, 1320.0)], ping(0, 0), ping(30, 2640))
+
+    assert crossings[0][1:3] == (at(15), "interpolated")
+
+
+def test_a_step_faster_than_a_bus_goes_leaves_its_stops_without_times(cross: Cross) -> None:
+    # The reported position jumps 2,641 feet in 30 seconds, just over 60 miles an hour.
+    crossings, counts = cross(
+        [stop(1, 500.0), stop(2, 1800.0), stop(3, 3000.0)],
+        ping(0, 0),
+        ping(30, 2641),
+        ping(60, 3500),
+    )
+
+    assert crossings == [
+        ("S1", None, None, None, None, None),
+        ("S2", None, None, None, None, None),
+        ("S3", at(43), "interpolated", at(43), "interpolated", None),
+    ]
+    assert counts == CrossingCounts(
+        stops=3, observed=0, interpolated=1, too_far_apart=0, too_fast=2, unbracketed=0
+    )
+
+
+def test_a_step_both_too_long_and_too_fast_counts_as_too_far_apart(cross: Cross) -> None:
+    crossings, counts = cross([stop(1, 5000.0)], ping(0, 0), ping(121, 20000))
+
+    assert crossings == [("S1", None, None, None, None, None)]
+    assert (counts.too_far_apart, counts.too_fast) == (1, 0)
 
 
 def test_a_stop_at_the_first_ping_with_none_short_of_it_has_no_times(cross: Cross) -> None:

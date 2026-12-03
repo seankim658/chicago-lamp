@@ -12,7 +12,9 @@ ping short of the stop and the next ping, which is at or past it, in proportion
 to distance. That time is both arrival and departure, to the whole second, as
 pings are, and dwell is unknown. When those two pings are too far apart in
 time, or no ping lies short of the stop, the bus passed the stop at a time the
-pings can't tell, so the times are null. Each crossing keeps its segment's
+pings can't tell, so the times are null. They are null too when the bus would
+have moved between the two pings faster than a bus goes, since such a step is
+a jump in the reported position, not travel. Each crossing keeps its segment's
 route, pattern, direction and detour mark. A segment ends where its route
 changes, so its route is that of its first ping.
 """
@@ -26,6 +28,8 @@ from .tables import BUS_PATTERN_STOPS, BUS_SEGMENT_PATTERNS, BUS_STOP_CROSSINGS,
 
 # Pings further apart than this can't place a crossing between them.
 GAP_LIMIT_SECONDS = 120
+# 60 miles an hour. A step faster than this is a jump in the reported position.
+SPEED_LIMIT_FEET_PER_SECOND = 88
 # About a bus length plus GPS error, so a ping this close is at the stop.
 STOP_RADIUS_FEET = 100
 
@@ -38,6 +42,7 @@ class CrossingCounts:
     observed: int
     interpolated: int
     too_far_apart: int
+    too_fast: int
     unbracketed: int
 
 
@@ -49,8 +54,7 @@ def build_stop_crossings(connection: duckdb.DuckDBPyConnection) -> CrossingCount
     row = connection.execute(_COUNT).fetchone()
     if row is None:
         raise duckdb.Error("DuckDB returned no counts of stop crossings")
-    stops, observed, interpolated, too_far_apart, unbracketed = row
-    return CrossingCounts(stops, observed, interpolated, too_far_apart, unbracketed)
+    return CrossingCounts(*row)
 
 
 # Every query below is built from constants, so nothing is injected.
@@ -125,7 +129,12 @@ ASOF LEFT JOIN ({_FORWARD_STEPS}) p
 _OBSERVED = "n.pings >= 2"
 _BRACKETS = "b.from_time IS NOT NULL AND b.stop_pdist <= b.to_pdist"
 _WITHIN_GAP = f"date_diff('second', b.from_time, b.to_time) <= {GAP_LIMIT_SECONDS}"
-_INTERPOLATED = f"NOT coalesce({_OBSERVED}, false) AND {_BRACKETS} AND {_WITHIN_GAP}"
+_WITHIN_SPEED = (
+    "(b.to_pdist - b.from_pdist) * 1000000 "
+    f"<= {SPEED_LIMIT_FEET_PER_SECOND} * date_diff('microsecond', b.from_time, b.to_time)"
+)
+_UNSEEN = f"NOT coalesce({_OBSERVED}, false) AND {_BRACKETS}"
+_INTERPOLATED = f"{_UNSEEN} AND {_WITHIN_GAP} AND {_WITHIN_SPEED}"
 _CROSSING = (
     "b.from_time + to_seconds(round("
     "date_diff('microsecond', b.from_time, b.to_time) / 1000000.0 "
@@ -145,15 +154,15 @@ WITH timed AS (
             WHEN {_INTERPOLATED} THEN '{TimeMethod.INTERPOLATED}' END AS method,
         CASE WHEN {_OBSERVED} THEN date_diff('second', n.first_near, n.last_near)
             END AS dwell_time_seconds,
-        coalesce(NOT coalesce({_OBSERVED}, false) AND {_BRACKETS} AND NOT {_WITHIN_GAP}, false)
-            AS too_far_apart
+        coalesce({_UNSEEN} AND NOT {_WITHIN_GAP}, false) AS too_far_apart,
+        coalesce({_UNSEEN} AND {_WITHIN_GAP} AND NOT {_WITHIN_SPEED}, false) AS too_fast
     FROM ({_BRACKETED}) b
     LEFT JOIN ({_NEAR}) n USING (tatripid, vid, segment, stop_seq)
 )
 SELECT tatripid, vid, segment, rt, pid, fetched_on, rtdir, detoured,
     stop_seq, stpid, stpnm, stop_pdist,
     arrival_dt, method AS arrival_method, departure_dt, method AS departure_method,
-    dwell_time_seconds, too_far_apart
+    dwell_time_seconds, too_far_apart, too_fast
 FROM timed
 ORDER BY tatripid, vid, segment, stop_seq
 """  # noqa: S608
@@ -163,6 +172,7 @@ SELECT count(*),
     count(*) FILTER (WHERE arrival_method = '{TimeMethod.OBSERVED}'),
     count(*) FILTER (WHERE arrival_method = '{TimeMethod.INTERPOLATED}'),
     count(*) FILTER (WHERE too_far_apart),
-    count(*) FILTER (WHERE arrival_method IS NULL AND NOT too_far_apart)
+    count(*) FILTER (WHERE too_fast),
+    count(*) FILTER (WHERE arrival_method IS NULL AND NOT too_far_apart AND NOT too_fast)
 FROM {BUS_STOP_CROSSINGS}
 """  # noqa: S608
