@@ -16,8 +16,9 @@ ExecStart=/opt/chicago-lamp/.venv/bin/lamp-gtfs fetch
 EnvironmentFile=/etc/chicago-lamp/gtfs.env
 
 # systemd creates /var/lib/chicago-lamp/gtfs, owned by the service user, for
-# what the last fetch found. The health check reads it there.
-StateDirectory=chicago-lamp/gtfs
+# what the last fetch found, which the health check reads, and
+# /var/lib/chicago-lamp/batch for the lock that batch runs share.
+StateDirectory=chicago-lamp/gtfs chicago-lamp/batch
 StateDirectoryMode=0700
 # The collector's own folder, which nobody else can write, so no stray .env
 # can override the settings.
@@ -31,7 +32,9 @@ IOSchedulingClass=idle
 # crowding out the collector.
 MemoryMax=768M
 # A run usually takes under a minute, and a few minutes when it writes tables.
-TimeoutStartSec=15min
+# The time also counts any wait for the batch lock, which a compaction or
+# inference started by hand can hold for longer.
+TimeoutStartSec=1h
 
 # The fetch writes only its state folder, and makes outgoing HTTPS calls.
 NoNewPrivileges=yes

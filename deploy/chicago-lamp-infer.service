@@ -1,0 +1,54 @@
+# Infers the stop events of the most recent ready service dates, started by
+# chicago-lamp-compact.service each time it succeeds, so inference reads the
+# files that compaction has just written. It has no timer of its own.
+# deploy/README.md says how to install it.
+
+[Unit]
+Description=Chicago LAMP inference
+Documentation=file:/opt/chicago-lamp/deploy/README.md
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=oneshot
+User=chicago-lamp
+Group=chicago-lamp
+ExecStart=/opt/chicago-lamp/.venv/bin/lamp-infer run
+# Only inference's own settings, so it never sees the CTA keys.
+EnvironmentFile=/etc/chicago-lamp/infer.env
+
+# systemd creates /var/lib/chicago-lamp/infer, owned by the service user, for
+# the record of the last run that succeeded, which the health check reads, and
+# /var/lib/chicago-lamp/batch for the lock that batch runs share.
+StateDirectory=chicago-lamp/infer chicago-lamp/batch
+StateDirectoryMode=0700
+# The collector's own folder, which nobody else can write, so no stray .env
+# can override the settings.
+WorkingDirectory=/var/lib/chicago-lamp
+UMask=0077
+# The collector comes first on a one-CPU host.
+Nice=10
+IOSchedulingClass=idle
+# DuckDB keeps under its own limit and spills to disk past it, so this cap
+# only stops a far larger run from crowding out the collector. The host has
+# no swap, and the collector must never be the one the kernel stops.
+MemoryMax=800M
+# The time also counts any wait for the batch lock. A run cut off here is
+# redone by the next night's run.
+TimeoutStartSec=1h
+
+# A date's temporary files go in a private /var/tmp that systemd removes when
+# the run ends, however it ends. Inference writes only that and its state
+# folders, and makes outgoing HTTPS calls.
+PrivateTmp=yes
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+CapabilityBoundingSet=
+LockPersonality=yes

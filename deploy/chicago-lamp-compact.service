@@ -6,6 +6,10 @@ Description=Chicago LAMP compaction
 Documentation=file:/opt/chicago-lamp/deploy/README.md
 Wants=network-online.target
 After=network-online.target
+# Inference reads what compaction has just written, so it runs straight after
+# each run that succeeds. A failed run starts nothing, so inference never reads
+# files a run left half done.
+OnSuccess=chicago-lamp-infer.service
 
 [Service]
 Type=oneshot
@@ -16,8 +20,9 @@ ExecStart=/opt/chicago-lamp/.venv/bin/lamp-compact run
 EnvironmentFile=/etc/chicago-lamp/compact.env
 
 # systemd creates /var/lib/chicago-lamp/compact, owned by the service user, for
-# the record of the last run that succeeded. The health check reads it there.
-StateDirectory=chicago-lamp/compact
+# the record of the last run that succeeded, which the health check reads, and
+# /var/lib/chicago-lamp/batch for the lock that batch runs share.
+StateDirectory=chicago-lamp/compact chicago-lamp/batch
 StateDirectoryMode=0700
 # The collector's own folder, which nobody else can write, so no stray .env
 # can override the settings.
@@ -30,8 +35,8 @@ IOSchedulingClass=idle
 # only stops a far larger run from crowding out the collector. The host has
 # no swap, and the collector must never be the one the kernel stops.
 MemoryMax=800M
-# Three dates take about half an hour. A run cut off here is redone by the
-# next night's run.
+# Three dates take about half an hour. The time also counts any wait for the
+# batch lock. A run cut off here is redone by the next night's run.
 TimeoutStartSec=3h
 
 # A date's temporary files, about 2 GB, go in a private /var/tmp that systemd

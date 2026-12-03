@@ -4,16 +4,17 @@ These steps set up the collector as a systemd service on Ubuntu 24.04, so it sta
 
 The service keeps code, data and keys in three places, each with its own owner.
 
-| Path                              | What it holds                                                                             | Owner and mode                       |
-| --------------------------------- | ----------------------------------------------------------------------------------------- | ------------------------------------ |
-| `/opt/chicago-lamp`               | This repository and its `.venv`                                                           | Your user. The service only reads it |
-| `/var/lib/chicago-lamp`           | The buffer of raw responses and journal rows, and the GTFS fetch's and compaction's state | `chicago-lamp`, mode 700             |
-| `/etc/chicago-lamp/collector.env` | CTA keys, the buffer path, the state files the health check reads and its ping URLs       | root, mode 600                       |
-| `/etc/chicago-lamp/uploader.env`  | Object storage keys and the buffer path                                                   | root, mode 600                       |
-| `/etc/chicago-lamp/gtfs.env`      | Object storage keys and the GTFS state folder                                             | root, mode 600                       |
-| `/etc/chicago-lamp/compact.env`   | Object storage keys, compaction's work folder and its state file                          | root, mode 600                       |
+| Path                              | What it holds                                                                                  | Owner and mode                       |
+| --------------------------------- | ---------------------------------------------------------------------------------------------- | ------------------------------------ |
+| `/opt/chicago-lamp`               | This repository and its `.venv`                                                                | Your user. The service only reads it |
+| `/var/lib/chicago-lamp`           | The buffer of raw responses and journal rows, the batch stages' state files and the batch lock | `chicago-lamp`, mode 700             |
+| `/etc/chicago-lamp/collector.env` | CTA keys, the buffer path, the state files the health check reads and its ping URLs            | root, mode 600                       |
+| `/etc/chicago-lamp/uploader.env`  | Object storage keys and the buffer path                                                        | root, mode 600                       |
+| `/etc/chicago-lamp/gtfs.env`      | Object storage keys, the GTFS state folder and the batch lock                                  | root, mode 600                       |
+| `/etc/chicago-lamp/compact.env`   | Object storage keys, compaction's work folder, its state file and the batch lock               | root, mode 600                       |
+| `/etc/chicago-lamp/infer.env`     | Object storage keys, inference's work folder, its state file and the batch lock                | root, mode 600                       |
 
-Updating the code never touches the data, and each service can read its keys without being able to read the file they come from. The collector never gets the storage keys, and the uploader, the GTFS fetch and compaction never get the CTA keys.
+Updating the code never touches the data, and each service can read its keys without being able to read the file they come from. The collector never gets the storage keys, and the uploader, the GTFS fetch, compaction and inference never get the CTA keys.
 
 ## 1. Check the clock and time zone data
 
@@ -115,7 +116,7 @@ These show the buffer's size, the free disk space, and how many call attempts we
 
 ## 10. Turn on alerts
 
-Every 2 minutes, a health check reads the buffer and reports to [Healthchecks.io](https://healthchecks.io), which emails you when something is wrong. The check fails when a feed has had no successful poll for 10 minutes, when a file is still not uploaded 2 hours after it was due, when less than 10 GB of disk is free, or when no GTFS fetch has succeeded in 24 hours. Once step 13 is done, it also fails when no nightly compaction has succeeded in 26 hours. Until step 11 is done nothing is uploaded, so finish it within 2 hours of starting the collector or expect an alert. Until step 12 is done the GTFS part fails, so do steps 11 and 12 straight after this one. If the reports stop coming, because the server is down or offline, Healthchecks.io emails you too. The free plan is enough.
+Every 2 minutes, a health check reads the buffer and reports to [Healthchecks.io](https://healthchecks.io), which emails you when something is wrong. The check fails when a feed has had no successful poll for 10 minutes, when a file is still not uploaded 2 hours after it was due, when less than 10 GB of disk is free, or when no GTFS fetch has succeeded in 24 hours. Once step 13 is done, it also fails when no nightly compaction has succeeded in 26 hours, and once step 14 is done, when no nightly inference has. Until step 11 is done nothing is uploaded, so finish it within 2 hours of starting the collector or expect an alert. Until step 12 is done the GTFS part fails, so do steps 11 and 12 straight after this one. If the reports stop coming, because the server is down or offline, Healthchecks.io emails you too. The free plan is enough.
 
 1. Sign up at Healthchecks.io and add a check named `Chicago LAMP Host`. Set its period to 2 minutes and its grace time to 5 minutes. The Integrations page should list your email address. If it doesn't, add an email integration and turn it on for the check.
 2. Copy the check's ping URL into the settings.
@@ -153,13 +154,13 @@ Every 2 minutes, a health check reads the buffer and reports to [Healthchecks.io
 
    You should get a "down" email within a minute or two, then an "up" email. Never test by stopping the collector, since a gap over 10 minutes is lost data.
 
-6. Optional, but worth doing. Give the GTFS fetch and compaction checks of their own, so a stage that keeps failing can't hide a new problem. Healthchecks.io sends no new email for a check that is already down, so with one check a GTFS failure you haven't fixed yet would hide a gap in polling. On Healthchecks.io, add two checks named `Chicago LAMP GTFS` and `Chicago LAMP Compact`, each with a period of 2 minutes and a grace time of 5 minutes, the same as the host's check. Both are told the result every 2 minutes, like the host's check, so their period is not how often the stage runs. Then add their ping URLs to the settings.
+6. Optional, but worth doing. Give the GTFS fetch, compaction and inference checks of their own, so a stage that keeps failing can't hide a new problem. Healthchecks.io sends no new email for a check that is already down, so with one check a GTFS failure you haven't fixed yet would hide a gap in polling. On Healthchecks.io, add three checks named `Chicago LAMP GTFS`, `Chicago LAMP Compact` and `Chicago LAMP Infer`, each with a period of 2 minutes and a grace time of 5 minutes, the same as the host's check. Both are told the result every 2 minutes, like the host's check, so their period is not how often the stage runs. Then add their ping URLs to the settings.
 
    ```bash
    sudoedit /etc/chicago-lamp/collector.env
    ```
 
-   Add the lines `LAMP_GTFS_PING_URL=` and `LAMP_COMPACT_PING_URL=`, each followed by its check's URL, with no quotes. If either URL is not set, that stage's problems go to the host's check, as before. The compaction check hears nothing, and stays marked new on Healthchecks.io, until step 13.6 is done. To test the GTFS check, run step 5's command with `LAMP_GTFS_PING_URL` in place of `LAMP_HEALTH_PING_URL`.
+   Add the lines `LAMP_GTFS_PING_URL=`, `LAMP_COMPACT_PING_URL=` and `LAMP_INFER_PING_URL=`, each followed by its check's URL, with no quotes. If a URL is not set, that stage's problems go to the host's check, as before. The compaction check hears nothing, and stays marked new on Healthchecks.io, until step 13.6 is done, and the inference check until step 14.7 is done. To test the GTFS check, run step 5's command with `LAMP_GTFS_PING_URL` in place of `LAMP_HEALTH_PING_URL`.
 
 ## 11. Upload to object storage
 
@@ -365,12 +366,85 @@ Every night at 03:07 Chicago time, compaction turns each of the 3 most recent fi
 
    Then run the health check once, as in step 10.4. Its log must now end with `… a GTFS fetch succeeded in the last 24 hours, and a nightly compaction succeeded in the last 26 hours`. If you did step 10.6, the `Chicago LAMP Compact` check on Healthchecks.io now shows as up. Do this step only after a run has succeeded, since until then the check fails straight away.
 
+## 14. Infer stop events after each compaction
+
+Each time a nightly compaction succeeds, inference turns the 3 most recent ready service dates into bus stop events in the private bucket, one file per date under `events/bus/`. A service date is ready once the collection date after it has ended, since its trips can run past midnight. Inference has no timer of its own. Compaction starts it, so it always reads the files compaction has just written, and a compaction that fails starts nothing. A run succeeds only when it writes every date, and once step 7 is done the health check alerts when no run has succeeded for 26 hours.
+
+This step also turns on the batch lock. The GTFS fetch, compaction and inference each need a large share of this host's memory, so with the lock on, each waits for any other to finish before it starts, and logs how long it waited. The collector and the uploader never wait for it.
+
+1. In the Cloudflare dashboard, create an R2 API token for inference, as in step 11.1, with Object Read & Write on the private bucket only.
+2. Add inference's settings.
+
+   ```bash
+   cd /opt/chicago-lamp
+   sudo install -m 600 -o root -g root deploy/infer.env.example /etc/chicago-lamp/infer.env
+   sudoedit /etc/chicago-lamp/infer.env
+   ```
+
+   Fill in the same endpoint and bucket as in `uploader.env`, and the new token's two keys, with no quotes.
+
+3. Turn on the lock for the GTFS fetch and compaction too. Add this line to both `/etc/chicago-lamp/gtfs.env` and `/etc/chicago-lamp/compact.env`.
+
+   ```bash
+   sudoedit /etc/chicago-lamp/gtfs.env /etc/chicago-lamp/compact.env
+   ```
+
+   ```text
+   LAMP_BATCH_LOCK_FILE=/var/lib/chicago-lamp/batch/batch.lock
+   ```
+
+   All three must name the same file. Leaving the line out of a stage's settings, or leaving it empty, means that stage never waits.
+
+4. Make the lock's folder, so a run started by hand can take the lock before any service has created it.
+
+   ```bash
+   sudo install -d -o chicago-lamp -g chicago-lamp -m 700 /var/lib/chicago-lamp/batch
+   ```
+
+5. Install inference, and the GTFS fetch and compaction units again, since they now create the lock's folder and compaction now starts inference.
+
+   ```bash
+   sudo install -m 644 deploy/chicago-lamp-infer.service deploy/chicago-lamp-gtfs.service \
+       deploy/chicago-lamp-compact.service /etc/systemd/system/
+   sudo systemctl daemon-reload
+   ```
+
+6. Run inference once now, and follow its log. Pressing Ctrl+C stops following, not the run. Start it more than 15 minutes from a GTFS fetch, at 00:17, 06:17, 12:17 and 18:17 UTC, and outside 03:00 to 04:00 Chicago time, when compaction runs. Otherwise it only waits for the lock, and you would be watching the wait.
+
+   ```bash
+   sudo systemctl start --no-block chicago-lamp-infer
+   sudo journalctl -u chicago-lamp-infer -f
+   ```
+
+   Each date logs what it found, then one `inferred … rows into events/bus/….parquet` line. When the run ends, check how it ended and what it recorded.
+
+   ```bash
+   systemctl status chicago-lamp-infer --no-pager
+   sudo cat /var/lib/chicago-lamp/infer/run-state.json
+   ```
+
+   The status shows `status=0/SUCCESS`, and the state file names the three dates. A line saying `could not infer` names a date that failed and why, and that date keeps its earlier file. The run then exits with status 1 and records nothing. A date whose events break an event rule fails the same way, and its log names the rule and three examples. Exit status 2 means a setting in `/etc/chicago-lamp/infer.env` is wrong, or the lock's folder from step 4 is missing. Don't go on to step 7 until a run succeeds.
+
+7. Turn on the health check for inference. Add this line to the health check's settings.
+
+   ```bash
+   sudoedit /etc/chicago-lamp/collector.env
+   ```
+
+   ```text
+   LAMP_INFER_STATE_FILE=/var/lib/chicago-lamp/infer/run-state.json
+   ```
+
+   Then run the health check once, as in step 10.4. Its log must now end with `… a nightly compaction succeeded in the last 26 hours, and a nightly inference succeeded in the last 26 hours`. If you did step 10.6, the `Chicago LAMP Infer` check on Healthchecks.io now shows as up. Do this step only after a run has succeeded, since until then the check fails straight away.
+
+From now on, `journalctl -u chicago-lamp-infer` shows inference's run after each nightly compaction. A run that had to wait for the lock logs `waited … s for the batch lock`.
+
 ## Updating
 
 ```bash
 sudo systemctl stop chicago-lamp-uploader.timer chicago-lamp-uploader \
     chicago-lamp-gtfs.timer chicago-lamp-gtfs \
-    chicago-lamp-compact.timer chicago-lamp-compact
+    chicago-lamp-compact.timer chicago-lamp-compact chicago-lamp-infer
 cd /opt/chicago-lamp
 git pull
 UV_PYTHON_DOWNLOADS=never UV_LINK_MODE=copy \
@@ -387,9 +461,9 @@ sudo systemctl restart chicago-lamp-collector
 
 The project's own packages keep version 0.0.0, so without `--reinstall-package` uv sees them as already installed and keeps the old code. The `uv sync` output must list all eight packages with a `~` in front.
 
-A run keeps the code it started with, and an upload run can go on for hours, so the first line stops the uploader, the GTFS fetch, compaction and their timers until the new code is in place. Stopping any of them mid-run loses nothing, since the next run carries on where it stopped, or redoes the same dates. Skip the uploader lines until step 11 is done, the GTFS lines until step 12 is done, and the compaction lines until step 13 is done.
+A run keeps the code it started with, and an upload run can go on for hours, so the first line stops the uploader, the GTFS fetch, compaction, inference and their timers until the new code is in place. Inference has no timer, since compaction starts it. Stopping any of them mid-run loses nothing, since the next run carries on where it stopped, or redoes the same dates. Skip the uploader lines until step 11 is done, the GTFS lines until step 12 is done, the compaction lines until step 13 is done, and `chicago-lamp-infer` until step 14 is done.
 
-A restart misses a poll or two of each feed, so update only when there is something to ship. If a unit file changed, install it again as in step 7, 10, 11, 12 or 13 and run `sudo systemctl daemon-reload` before restarting. The health check, the uploader, the GTFS fetch and compaction run the new code on their next run, with nothing to restart. When only their code changed, skip restarting the collector.
+A restart misses a poll or two of each feed, so update only when there is something to ship. If a unit file changed, install it again as in step 7, 10, 11, 12, 13 or 14 and run `sudo systemctl daemon-reload` before restarting. The health check, the uploader, the GTFS fetch, compaction and inference run the new code on their next run, with nothing to restart. When only their code changed, skip restarting the collector.
 
 ### Writing tables for older GTFS versions
 
@@ -406,7 +480,7 @@ It prints a `wrote GTFS version … as tables` line for each version it writes, 
 
 ### Redoing older dates
 
-The nightly run redoes only the last 3 dates. When an update changes what compaction writes, redo each older date by hand, so every date's files have the same columns. Run it on the server, giving `--date` once for each date.
+The nightly runs redo only the last 3 dates. When an update changes what compaction or inference writes, redo each older date by hand, so every date's files have the same columns. Run these on the server, giving `--date` once for each date. Compact a date before inferring it, since inference reads what compaction wrote.
 
 ```bash
 sudo systemd-run --quiet --wait --pipe --uid=chicago-lamp --gid=chicago-lamp \
@@ -415,7 +489,18 @@ sudo systemd-run --quiet --wait --pipe --uid=chicago-lamp --gid=chicago-lamp \
     /opt/chicago-lamp/.venv/bin/lamp-compact run --date YYYY-MM-DD
 ```
 
-It prints one `compacted …` line for each of the date's five files, then its `held at most` line. Each date takes a few minutes. It runs with the same memory cap and priority as the nightly run, so run it when neither the nightly run nor a GTFS fetch is running: not within 15 minutes of 00:17, 06:17, 12:17 or 18:17 UTC, and not between 03:00 and 04:00 Chicago time. A run with `--date` never records a success, so it can't clear or cause a compaction alert.
+It prints one `compacted …` line for each of the date's five files, then its `held at most` line. Each date takes a few minutes.
+
+```bash
+sudo systemd-run --quiet --wait --pipe --uid=chicago-lamp --gid=chicago-lamp \
+    --working-directory=/var/lib/chicago-lamp -p EnvironmentFile=/etc/chicago-lamp/infer.env \
+    -p PrivateTmp=yes -p MemoryMax=800M -p Nice=10 -p IOSchedulingClass=idle \
+    /opt/chicago-lamp/.venv/bin/lamp-infer run --date YYYY-MM-DD
+```
+
+It prints what each date found, then one `inferred … rows into events/bus/….parquet` line. A service date can be inferred once the collection date after it has ended in Chicago.
+
+Both run with the same memory cap and priority as the nightly runs, and once step 14 is done they wait for the batch lock like them. Even so, start them when neither a nightly run nor a GTFS fetch is due: not within 15 minutes of 00:17, 06:17, 12:17 or 18:17 UTC, and not between 03:00 and 04:00 Chicago time. Otherwise the nightly run waits for yours. A run with `--date` never records a success, so it can't clear or cause an alert.
 
 ## When something goes wrong
 
