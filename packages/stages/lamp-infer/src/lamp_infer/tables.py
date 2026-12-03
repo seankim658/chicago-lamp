@@ -16,5 +16,5 @@ BUS_SEGMENT_PATTERNS = "bus_segment_patterns"
 BUS_PATTERN_STOPS = "bus_pattern_stops"
 # Each trip segment and the journey it belongs to, named by the journey's first ping.
 BUS_SEGMENT_JOURNEYS = "bus_segment_journeys"
-# When each trip segment arrived at and left each stop it passed, with its direction.
+# When each trip segment arrived at and left each stop it passed, with its route and direction.
 BUS_STOP_CROSSINGS = "bus_stop_crossings"

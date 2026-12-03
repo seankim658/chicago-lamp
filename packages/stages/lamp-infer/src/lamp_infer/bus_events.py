@@ -139,21 +139,14 @@ _EVENT_VALUES = {
     "detoured": "c.detoured",
 }
 
-# Each crossing with its segment's route and journey, its place in the journey,
-# the previous stop's departure, and the GTFS IDs of its route, stop and
-# direction.
+# Each crossing with its segment's journey, its place in the journey, the
+# previous stop's departure, and the GTFS IDs of its route, stop and direction.
 _MATCHED = f"""
-WITH routes AS (
-    SELECT tatripid, vid, segment, arg_min(rt, tmstmp_utc) AS rt
-    FROM {BUS_TRIP_PINGS}
-    GROUP BY tatripid, vid, segment
-),
-numbered AS (
-    SELECT x.*, r.rt, u.journey_start,
+WITH numbered AS (
+    SELECT x.*, u.journey_start,
         row_number() OVER journey_order AS stop_sequence,
         lag(x.departure_dt) OVER journey_order AS previous_departure
     FROM {BUS_STOP_CROSSINGS} x
-    JOIN routes r USING (tatripid, vid, segment)
     JOIN {BUS_SEGMENT_JOURNEYS} u USING (tatripid, vid, segment)
     WINDOW journey_order AS (
         PARTITION BY x.tatripid, x.vid, u.journey_start ORDER BY x.segment, x.stop_seq

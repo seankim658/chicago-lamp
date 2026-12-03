@@ -13,7 +13,8 @@ to distance. That time is both arrival and departure, to the whole second, as
 pings are, and dwell is unknown. When those two pings are too far apart in
 time, or no ping lies short of the stop, the bus passed the stop at a time the
 pings can't tell, so the times are null. Each crossing keeps its segment's
-pattern, direction and detour mark.
+route, pattern, direction and detour mark. A segment ends where its route
+changes, so its route is that of its first ping.
 """
 
 from dataclasses import dataclass
@@ -62,11 +63,12 @@ _SAME_SEGMENT = "s.tatripid = p.tatripid AND s.vid = p.vid AND s.segment = p.seg
 _CREATE_PASSED = f"""
 CREATE TEMP TABLE {_PASSED} AS
 WITH ranges AS (
-    SELECT {_SEGMENT}, min(pdist) AS first_pdist, max(pdist) AS last_pdist
+    SELECT {_SEGMENT}, min(pdist) AS first_pdist, max(pdist) AS last_pdist,
+        arg_min(rt, tmstmp_utc) AS rt
     FROM {BUS_TRIP_PINGS}
     GROUP BY {_SEGMENT}
 )
-SELECT sp.tatripid, sp.vid, sp.segment, sp.pid, sp.fetched_on, sp.rtdir, sp.detoured,
+SELECT sp.tatripid, sp.vid, sp.segment, r.rt, sp.pid, sp.fetched_on, sp.rtdir, sp.detoured,
     st.seq AS stop_seq, st.stpid, st.stpnm, st.pdist AS stop_pdist
 FROM {BUS_SEGMENT_PATTERNS} sp
 JOIN ranges r USING ({_SEGMENT})
@@ -133,7 +135,7 @@ _CROSSING = (
 _CREATE_CROSSINGS = f"""
 CREATE TABLE {BUS_STOP_CROSSINGS} AS
 WITH timed AS (
-    SELECT b.tatripid, b.vid, b.segment, b.pid, b.fetched_on, b.rtdir, b.detoured,
+    SELECT b.tatripid, b.vid, b.segment, b.rt, b.pid, b.fetched_on, b.rtdir, b.detoured,
         b.stop_seq, b.stpid, b.stpnm, b.stop_pdist,
         CASE WHEN {_OBSERVED} THEN n.first_near WHEN {_INTERPOLATED} THEN {_CROSSING}
             END AS arrival_dt,
@@ -148,7 +150,7 @@ WITH timed AS (
     FROM ({_BRACKETED}) b
     LEFT JOIN ({_NEAR}) n USING (tatripid, vid, segment, stop_seq)
 )
-SELECT tatripid, vid, segment, pid, fetched_on, rtdir, detoured,
+SELECT tatripid, vid, segment, rt, pid, fetched_on, rtdir, detoured,
     stop_seq, stpid, stpnm, stop_pdist,
     arrival_dt, method AS arrival_method, departure_dt, method AS departure_method,
     dwell_time_seconds, too_far_apart

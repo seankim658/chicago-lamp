@@ -224,6 +224,20 @@ def test_a_detour_crossing_keeps_its_detour_mark(
     assert connection.execute(query).fetchall() == [("S1", True)]
 
 
+def test_a_crossing_keeps_the_route_of_its_segment(
+    ping_connection: MakeConnection, store: LocalStore, tmp_path: Path, put_patterns: PutPatterns
+) -> None:
+    put_patterns(DAY, stop(1, 500.0))
+    connection = ping_connection({**ping(0, 0), "rt": "22"}, {**ping(60, 1000), "rt": "22"})
+    build_trip_pings(connection, DAY)
+    find_segment_patterns(connection, InputFiles(store, connection, tmp_path))
+
+    build_stop_crossings(connection)
+
+    query = f"SELECT stpid, rt FROM {BUS_STOP_CROSSINGS}"  # noqa: S608
+    assert connection.execute(query).fetchall() == [("S1", "22")]
+
+
 def test_a_crossing_keeps_its_segment_direction(
     ping_connection: MakeConnection, store: LocalStore, tmp_path: Path, put_patterns: PutPatterns
 ) -> None:
