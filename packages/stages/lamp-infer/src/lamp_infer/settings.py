@@ -1,3 +1,5 @@
+from pathlib import Path
+
 from lamp_storage import S3Settings
 from pydantic import DirectoryPath, Field
 
@@ -13,3 +15,4 @@ class InferSettings(S3Settings):
 
     lamp_infer_work_dir: DirectoryPath
     lamp_infer_memory_limit_mb: int = Field(default=DEFAULT_MEMORY_LIMIT_MB, ge=MIN_MEMORY_LIMIT_MB)
+    lamp_batch_lock_file: Path | None = None

@@ -6,6 +6,7 @@ requires-python = ">=3.12"
 dependencies = [
     "duckdb>=2.0.1",
     "httpx>=0.28.1",
+    "lamp-batch",
     "lamp-duck",
     "lamp-schemas",
     "lamp-storage",
@@ -16,6 +17,7 @@ dependencies = [
 lamp-gtfs = "lamp_gtfs.cli:main"
 
 [tool.uv.sources]
+lamp-batch = { workspace = true }
 lamp-duck = { workspace = true }
 lamp-schemas = { workspace = true }
 lamp-storage = { workspace = true }

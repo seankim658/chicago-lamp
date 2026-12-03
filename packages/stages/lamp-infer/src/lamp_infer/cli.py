@@ -7,6 +7,7 @@ from collections.abc import Sequence
 from datetime import UTC, date, datetime
 from importlib.metadata import version
 
+from lamp_batch import run_locked
 from lamp_storage import Store, configure_storage_logging
 from pydantic import ValidationError
 
@@ -29,7 +30,8 @@ def main(argv: Sequence[str] | None = None) -> int:
 def run(asked: Sequence[date] | None) -> int:
     """Infer each service date, reading settings from the environment and .env.
 
-    One date failing doesn't stop the others.
+    The run holds the batch lock, if one is set, while it infers. One date
+    failing doesn't stop the others.
     """
     days = _chosen_dates(asked, utc_now())
     if days is None:
@@ -40,6 +42,10 @@ def run(asked: Sequence[date] | None) -> int:
         sys.stderr.write(f"lamp-infer: the settings are not valid\n{error}\n")
         return EXIT_BAD_INPUT
     configure_storage_logging(settings.secrets())
+    return run_locked(settings.lamp_batch_lock_file, lambda: _infer(settings, days), EXIT_BAD_INPUT)
+
+
+def _infer(settings: InferSettings, days: Sequence[date]) -> int:
     workspace = Workspace(settings.lamp_infer_work_dir, settings.lamp_infer_memory_limit_mb)
     store = settings.private_store()
     inference = DayInference(store, workspace, outputs(store, version("lamp-infer")))

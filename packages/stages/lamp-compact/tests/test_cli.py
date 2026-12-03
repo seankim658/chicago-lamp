@@ -1,14 +1,16 @@
+import fcntl
 import gzip
 import json
 import re
 from collections.abc import Callable, Iterator
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 
 import boto3
 import pytest
 from lamp_compact import cli
 from lamp_compact.cli import EXIT_BAD_INPUT, EXIT_FAILED, main
+from lamp_compact.day import DayCompactor
 from moto import mock_aws
 
 Row = dict[str, object]
@@ -247,3 +249,51 @@ def test_a_success_that_cannot_be_recorded_exits_1(
     assert f"compacted every date, but could not record it in {missing}" in (
         capsys.readouterr().err
     )
+
+
+def lock_is_held(path: Path) -> bool:
+    """Whether the batch lock is held, by trying to take it through a second open file."""
+    with path.open("a", encoding="utf-8") as file:
+        try:
+            fcntl.flock(file, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return True
+        return False
+
+
+@pytest.mark.usefixtures("bucket")
+def test_a_run_holds_the_batch_lock_while_it_compacts(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    lock = tmp_path / "batch.lock"
+    monkeypatch.setenv("LAMP_BATCH_LOCK_FILE", str(lock))
+    held: list[bool] = []
+
+    def compact(_self: object, day: date) -> bool:
+        held.append(lock_is_held(lock))
+        return True
+
+    monkeypatch.setattr(DayCompactor, "compact", compact)
+
+    assert main(["run", "--date", "2026-11-27"]) == 0
+
+    assert held == [True]
+    assert not lock_is_held(lock)
+
+
+@pytest.mark.usefixtures("bucket")
+def test_a_batch_lock_that_cannot_be_opened_exits_2_before_any_work(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    make_row: Callable[..., Row],
+    make_journal: Callable[..., bytes],
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    lock = tmp_path / "missing" / "batch.lock"
+    monkeypatch.setenv("LAMP_BATCH_LOCK_FILE", str(lock))
+    journal("2026-11-27", make_journal(make_row(raw_path=None)))
+
+    assert main(["run", "--date", "2026-11-27"]) == EXIT_BAD_INPUT
+
+    assert "coverage/2026-11-27.parquet" not in bucket_keys()
+    assert f"can't open the batch lock {lock}" in capsys.readouterr().err

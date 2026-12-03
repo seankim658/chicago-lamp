@@ -1,3 +1,4 @@
+import fcntl
 from collections.abc import Iterator
 from datetime import UTC, date, datetime
 from pathlib import Path
@@ -98,3 +99,49 @@ def test_settings_that_are_not_valid_exit_2_without_showing_values(
     assert "lamp-infer: the settings are not valid" in err
     assert "lamp_infer_work_dir" in err
     assert STORAGE_KEY not in err
+
+
+def lock_is_held(path: Path) -> bool:
+    """Whether the batch lock is held, by trying to take it through a second open file."""
+    with path.open("a", encoding="utf-8") as file:
+        try:
+            fcntl.flock(file, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return True
+        return False
+
+
+@pytest.mark.usefixtures("bucket")
+def test_a_run_holds_the_batch_lock_while_it_infers(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    lock = tmp_path / "batch.lock"
+    monkeypatch.setenv("LAMP_BATCH_LOCK_FILE", str(lock))
+    held: list[bool] = []
+
+    def infer(_self: object, day: date) -> bool:
+        held.append(lock_is_held(lock))
+        return True
+
+    monkeypatch.setattr(DayInference, "infer", infer)
+
+    assert main(["run", "--date", "2026-11-26"]) == 0
+
+    assert held == [True]
+    assert not lock_is_held(lock)
+
+
+@pytest.mark.usefixtures("bucket")
+def test_a_batch_lock_that_cannot_be_opened_exits_2_before_any_work(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    chosen: list[date],
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    lock = tmp_path / "missing" / "batch.lock"
+    monkeypatch.setenv("LAMP_BATCH_LOCK_FILE", str(lock))
+
+    assert main(["run", "--date", "2026-11-26"]) == EXIT_BAD_INPUT
+
+    assert chosen == []
+    assert f"can't open the batch lock {lock}" in capsys.readouterr().err

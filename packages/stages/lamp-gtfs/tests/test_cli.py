@@ -1,3 +1,4 @@
+import fcntl
 import hashlib
 from collections.abc import Callable, Iterator
 from datetime import UTC, datetime
@@ -197,3 +198,55 @@ def test_import_refuses_a_date_that_is_not_a_date(capsys: pytest.CaptureFixture[
 
     assert caught.value.code == EXIT_BAD_INPUT
     assert "is not a date like 2026-11-27" in capsys.readouterr().err
+
+
+def lock_is_held(path: Path) -> bool:
+    """Whether the batch lock is held, by trying to take it through a second open file."""
+    with path.open("a", encoding="utf-8") as file:
+        try:
+            fcntl.flock(file, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return True
+        return False
+
+
+@pytest.mark.usefixtures("bucket")
+def test_fetch_holds_the_batch_lock_while_it_downloads(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, make_feed: MakeFeed
+) -> None:
+    lock = tmp_path / "batch.lock"
+    monkeypatch.setenv("LAMP_BATCH_LOCK_FILE", str(lock))
+    held: list[bool] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        held.append(lock_is_held(lock))
+        return httpx.Response(200, content=make_feed())
+
+    serve(monkeypatch, handler)
+
+    assert main(["fetch"]) == 0
+
+    assert held == [True]
+    assert not lock_is_held(lock)
+
+
+@pytest.mark.usefixtures("bucket")
+@pytest.mark.parametrize(
+    "command", [["fetch"], ["tables"], ["import", "saved.zip", "--date", "2026-11-27"]]
+)
+def test_a_batch_lock_that_cannot_be_opened_exits_2_before_any_work(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    make_feed: MakeFeed,
+    command: list[str],
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    (tmp_path / "saved.zip").write_bytes(make_feed())
+    lock = tmp_path / "missing" / "batch.lock"
+    monkeypatch.setenv("LAMP_BATCH_LOCK_FILE", str(lock))
+    serve(monkeypatch, lambda request: httpx.Response(200, content=make_feed()))
+
+    assert main(command) == EXIT_BAD_INPUT
+
+    assert bucket_keys() == []
+    assert f"can't open the batch lock {lock}" in capsys.readouterr().err

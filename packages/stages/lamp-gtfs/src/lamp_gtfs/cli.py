@@ -1,4 +1,4 @@
-"""The lamp-gtfs command."""
+"""The lamp-gtfs command. Each command holds the batch lock, if one is set, while it works."""
 
 import argparse
 import logging
@@ -7,7 +7,8 @@ from collections.abc import Sequence
 from datetime import UTC, date, datetime
 from pathlib import Path
 
-from lamp_storage import S3Settings, StorageError, configure_storage_logging
+from lamp_batch import run_locked
+from lamp_storage import S3Settings, StorageError, Store, configure_storage_logging
 from pydantic import ValidationError
 
 from .archive import Added, GtfsArchive
@@ -15,7 +16,7 @@ from .download import Downloader, DownloadError, schedule_client
 from .feed import InvalidFeedError
 from .fetch import Fetcher, chicago_date
 from .service_dates import InvalidCalendarError, MissingTablesError, ServiceDateMap
-from .settings import FetchSettings
+from .settings import FetchSettings, GtfsSettings
 from .state import StateFile
 from .tables import InvalidTableError, TableWriter
 
@@ -50,6 +51,10 @@ def fetch() -> int:
     if settings is None:
         return EXIT_BAD_INPUT
     configure_storage_logging(settings.secrets())
+    return run_locked(settings.lamp_batch_lock_file, lambda: _fetch(settings), EXIT_BAD_INPUT)
+
+
+def _fetch(settings: FetchSettings) -> int:
     state = StateFile(settings.lamp_gtfs_state_dir)
     with schedule_client() as client:
         fetcher = Fetcher(Downloader(client), settings.private_store(), state)
@@ -67,11 +72,18 @@ def import_zip(path: Path, seen_on: date) -> int:
     if seen_on > chicago_date(utc_now()):
         sys.stderr.write(f"lamp-gtfs: --date {seen_on} is after today in Chicago\n")
         return EXIT_BAD_INPUT
-    settings = _read_settings(S3Settings)
+    settings = _read_settings(GtfsSettings)
     if settings is None:
         return EXIT_BAD_INPUT
     configure_storage_logging(settings.secrets())
-    store = settings.private_store()
+    return run_locked(
+        settings.lamp_batch_lock_file,
+        lambda: _import_zip(settings.private_store(), path, seen_on),
+        EXIT_BAD_INPUT,
+    )
+
+
+def _import_zip(store: Store, path: Path, seen_on: date) -> int:
     try:
         data = path.read_bytes()
         added = GtfsArchive(store).add(data, seen_on)
@@ -91,11 +103,18 @@ def write_missing_tables() -> int:
     the others, but leaves the map as it was, since a map can't be built
     without every version's tables.
     """
-    settings = _read_settings(S3Settings)
+    settings = _read_settings(GtfsSettings)
     if settings is None:
         return EXIT_BAD_INPUT
     configure_storage_logging(settings.secrets())
-    store = settings.private_store()
+    return run_locked(
+        settings.lamp_batch_lock_file,
+        lambda: _write_missing_tables(settings.private_store()),
+        EXIT_BAD_INPUT,
+    )
+
+
+def _write_missing_tables(store: Store) -> int:
     writer = TableWriter(store)
     try:
         versions = list(GtfsArchive(store).versions())

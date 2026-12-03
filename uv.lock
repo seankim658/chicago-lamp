@@ -750,6 +750,7 @@ source = { editable = "packages/stages/lamp-gtfs" }
 dependencies = [
     { name = "duckdb" },
     { name = "httpx" },
+    { name = "lamp-batch" },
     { name = "lamp-duck" },
     { name = "lamp-schemas" },
     { name = "lamp-storage" },
@@ -760,6 +761,7 @@ dependencies = [
 requires-dist = [
     { name = "duckdb", specifier = ">=2.0.1" },
     { name = "httpx", specifier = ">=0.28.1" },
+    { name = "lamp-batch", editable = "packages/shared/lamp-batch" },
     { name = "lamp-duck", editable = "packages/shared/lamp-duck" },
     { name = "lamp-schemas", editable = "packages/shared/lamp-schemas" },
     { name = "lamp-storage", editable = "packages/shared/lamp-storage" },
@@ -772,6 +774,7 @@ version = "0.0.0"
 source = { editable = "packages/stages/lamp-infer" }
 dependencies = [
     { name = "duckdb" },
+    { name = "lamp-batch" },
     { name = "lamp-duck" },
     { name = "lamp-schemas" },
     { name = "lamp-storage" },
@@ -781,6 +784,7 @@ dependencies = [
 [package.metadata]
 requires-dist = [
     { name = "duckdb", specifier = ">=2.0.1" },
+    { name = "lamp-batch", editable = "packages/shared/lamp-batch" },
     { name = "lamp-duck", editable = "packages/shared/lamp-duck" },
     { name = "lamp-schemas", editable = "packages/shared/lamp-schemas" },
     { name = "lamp-storage", editable = "packages/shared/lamp-storage" },

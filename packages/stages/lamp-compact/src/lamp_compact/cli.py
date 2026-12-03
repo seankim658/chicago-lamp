@@ -7,7 +7,7 @@ import sys
 from collections.abc import Sequence
 from datetime import UTC, date, datetime
 
-from lamp_batch import record_success
+from lamp_batch import record_success, run_locked
 from lamp_schemas import (
     BUS_PATTERN_TABLE,
     BUS_ROUTE_TABLE,
@@ -43,7 +43,8 @@ def main(argv: Sequence[str] | None = None) -> int:
 def run(asked: Sequence[date] | None) -> int:
     """Compact each date, reading settings from the environment and .env.
 
-    One date failing doesn't stop the others. A run of the recent dates that
+    The run holds the batch lock, if one is set, while it compacts. One date
+    failing doesn't stop the others. A run of the recent dates that
     writes every output records its success in the state file. A run of chosen
     dates never does, since redoing older dates says nothing about the recent ones.
     """
@@ -56,6 +57,14 @@ def run(asked: Sequence[date] | None) -> int:
         sys.stderr.write(f"lamp-compact: the settings are not valid\n{error}\n")
         return EXIT_BAD_INPUT
     configure_storage_logging(settings.secrets())
+    return run_locked(
+        settings.lamp_batch_lock_file,
+        lambda: _compact(settings, days, recent=not asked),
+        EXIT_BAD_INPUT,
+    )
+
+
+def _compact(settings: CompactSettings, days: Sequence[date], recent: bool) -> int:
     store = settings.private_store()
     workspace = Workspace(settings.lamp_compact_work_dir, settings.lamp_compact_memory_limit_mb)
     compactor = DayCompactor(store, workspace, outputs(store))
@@ -63,7 +72,7 @@ def run(asked: Sequence[date] | None) -> int:
     logger.info("held at most %d MB of memory", _peak_memory_mb())
     if not all(results):
         return EXIT_FAILED
-    if asked:
+    if not recent:
         return 0
     return _record_success(settings, days)
 
