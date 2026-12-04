@@ -52,7 +52,7 @@ def load_gtfs_ids(
     stops = files.gtfs_table(version, "stops", ("stop_id",))
     _insert(connection, _INSERT_STOPS, stops)
     trips = files.gtfs_table(version, "trips", ("route_id", "direction_id", "direction"))
-    _check_direction_ids(connection, version, trips)
+    check_direction_ids(connection, version, trips)
     _insert(connection, _INSERT_DIRECTION_GROUPS, trips)
     connection.execute(_INSERT_DIRECTIONS)
     ambiguous = _count(connection, _COUNT_AMBIGUOUS)
@@ -83,7 +83,7 @@ def _insert(connection: duckdb.DuckDBPyConnection, query: str, path: Path) -> No
     path.unlink()
 
 
-def _check_direction_ids(connection: duckdb.DuckDBPyConnection, version: str, trips: Path) -> None:
+def check_direction_ids(connection: duckdb.DuckDBPyConnection, version: str, trips: Path) -> None:
     """Raise InvalidInputError when a trip's direction_id is neither 0 nor 1."""
     rows = connection.execute(_UNKNOWN_DIRECTION_IDS.format(source=quote(str(trips)))).fetchall()
     if rows:

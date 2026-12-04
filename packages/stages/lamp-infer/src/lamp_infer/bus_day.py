@@ -11,7 +11,6 @@ from datetime import date
 from pathlib import Path
 
 import duckdb
-from lamp_duck import quote
 from lamp_schemas import Mode
 from lamp_storage import Store
 
@@ -19,7 +18,7 @@ from .crossings import CrossingCounts, build_stop_crossings
 from .day import WorkArea
 from .gtfs_ids import GtfsIdCounts, load_gtfs_ids
 from .headways import HeadwayCounts, build_headways
-from .inputs import BusInputs, InputFiles
+from .inputs import BusInputs, InputFiles, create_ping_view
 from .journeys import JourneyCounts, build_segment_journeys
 from .patterns import PatternCounts, find_segment_patterns
 from .schedule import static_version
@@ -60,7 +59,7 @@ class BusGathering:
         bus = files.bus(day)
         version = static_version(connection, bus.service_dates, day)
         gtfs_ids = load_gtfs_ids(connection, files, version)
-        _create_ping_view(connection, bus)
+        create_ping_view(connection, BUS_PINGS, bus.ping_files)
         # Each step reads the tables the steps before it built.
         trip_pings = build_trip_pings(connection, day)
         patterns = find_segment_patterns(connection, files)
@@ -82,18 +81,6 @@ class BusGathering:
         )
         _log_gathered(gathered)
         return gathered
-
-
-def _create_ping_view(connection: duckdb.DuckDBPyConnection, bus: BusInputs) -> None:
-    """A view of both ping files, each row with the collection date of the file it came from."""
-    # Dates and paths are quoted literals and the view name a constant, so nothing is injected.
-    selects = [
-        f"SELECT *, DATE {quote(file.collection_date.isoformat())} AS collection_date "  # noqa: S608
-        f"FROM read_parquet({quote(str(file.path))})"
-        for file in bus.ping_files
-    ]
-    query = f"CREATE VIEW {BUS_PINGS} AS {' UNION ALL '.join(selects)}"
-    connection.execute(query)
 
 
 def _log_gathered(gathered: GatheredBusDay) -> None:

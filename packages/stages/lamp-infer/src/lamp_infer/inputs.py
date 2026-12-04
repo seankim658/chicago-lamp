@@ -1,9 +1,10 @@
 """The files a service date is inferred from, downloaded into its work folder.
 
 A service date's pings come from its own collection date and the next one, so a
-trip past midnight is whole. Both files must exist and have every compacted
-column, since a date missing either would give trips that look complete when
-they are not.
+trip past midnight is whole. Rail also reads the collection date before, so a
+trip already under way at midnight is seen to have started earlier. Every file
+must exist and have every compacted column, since a date missing one would
+give trips that look complete when they are not.
 """
 
 from collections.abc import Sequence
@@ -17,6 +18,7 @@ from lamp_schemas import (
     BUS_VEHICLE_TABLE,
     COMPACTED_PREFIX,
     SERVICE_DATES_KEY,
+    TRAIN_POSITION_TABLE,
     CompactedTable,
     compacted_key,
     gtfs_table_key,
@@ -49,6 +51,15 @@ class BusInputs:
     service_dates: Path
 
 
+@dataclass(frozen=True)
+class RailInputs:
+    """A service date's train ping files, in date order from the day before, and the date map."""
+
+    day: date
+    ping_files: tuple[CompactedFile, CompactedFile, CompactedFile]
+    service_dates: Path
+
+
 class InputFiles:
     """Downloads into one work folder, each checked before it is read."""
 
@@ -64,6 +75,14 @@ class InputFiles:
             self.compacted(BUS_VEHICLE_TABLE, following),
         )
         return BusInputs(day, pings, self.download(SERVICE_DATES_KEY))
+
+    def rail(self, day: date) -> RailInputs:
+        pings = (
+            self.compacted(TRAIN_POSITION_TABLE, day - timedelta(days=1)),
+            self.compacted(TRAIN_POSITION_TABLE, day),
+            self.compacted(TRAIN_POSITION_TABLE, day + timedelta(days=1)),
+        )
+        return RailInputs(day, pings, self.download(SERVICE_DATES_KEY))
 
     def compacted(self, table: CompactedTable, collection_date: date) -> CompactedFile:
         """The date's compacted file of the table's feed, which must have every column."""
@@ -100,6 +119,19 @@ class InputFiles:
         path = self._folder / key.replace("/", "-")
         path.write_bytes(self._store.get(key))
         return path
+
+
+def create_ping_view(
+    connection: duckdb.DuckDBPyConnection, view: str, files: Sequence[CompactedFile]
+) -> None:
+    """A view of the ping files, each row with the collection date of the file it came from."""
+    # Dates and paths are quoted literals and the view name a constant, so nothing is injected.
+    selects = [
+        f"SELECT *, DATE {quote(file.collection_date.isoformat())} AS collection_date "  # noqa: S608
+        f"FROM read_parquet({quote(str(file.path))})"
+        for file in files
+    ]
+    connection.execute(f"CREATE VIEW {view} AS {' UNION ALL '.join(selects)}")
 
 
 def _missing_columns(

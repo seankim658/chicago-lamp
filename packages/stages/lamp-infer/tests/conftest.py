@@ -12,6 +12,7 @@ from lamp_schemas import (
     BUS_VEHICLE_TABLE,
     SERVICE_DATE_COLUMNS,
     SERVICE_DATES_KEY,
+    TRAIN_POSITION_TABLE,
     Column,
     ColumnType,
     Feed,
@@ -84,12 +85,27 @@ def put_pings(store: LocalStore, tmp_path: Path) -> Callable[..., None]:
     return put
 
 
+@pytest.fixture
+def put_trains(store: LocalStore, tmp_path: Path) -> Callable[..., None]:
+    """Store a collection date's compacted train file holding the pings, unset fields null.
+
+    Columns named in drop are left out, as in a file compacted by older code.
+    """
+
+    def put(day: date, *pings: Ping, drop: Sequence[str] = ()) -> None:
+        columns = [column for column in TRAIN_POSITION_TABLE.columns if column.name not in drop]
+        rows = ping_rows(columns, pings)
+        store.put(compacted_key(Feed.TRAIN_POSITIONS, day), parquet(tmp_path, columns, rows))
+
+    return put
+
+
 # The GTFS columns inference reads, each text as the schedule archive writes it.
 GTFS_COLUMNS = {
     "routes": ("route_id", "route_type"),
-    "stops": ("stop_id",),
+    "stops": ("stop_id", "parent_station"),
     "trips": ("route_id", "direction_id", "direction", "trip_id", "service_id"),
-    "stop_times": ("trip_id", "stop_sequence", "arrival_time", "departure_time"),
+    "stop_times": ("trip_id", "stop_sequence", "arrival_time", "departure_time", "stop_id"),
 }
 
 
