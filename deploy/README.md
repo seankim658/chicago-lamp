@@ -423,7 +423,7 @@ This step also turns on the batch lock. The GTFS fetch, compaction and inference
    sudo cat /var/lib/chicago-lamp/infer/run-state.json
    ```
 
-   The status shows `status=0/SUCCESS`, and the state file names the three dates. A line saying `could not infer` names a date that failed and why, and that date keeps its earlier file. The run then exits with status 1 and records nothing. A date whose events break an event rule fails the same way, and its log names the rule and three examples. Exit status 2 means a setting in `/etc/chicago-lamp/infer.env` is wrong, or the lock's folder from step 4 is missing. Don't go on to step 7 until a run succeeds.
+   The status shows `status=0/SUCCESS`, and the state file names the three dates. A line saying `could not gather` names a date and mode whose inputs couldn't be read, and why, and that mode's files for the date keep their earlier versions. A line saying `could not write` names one file that failed, which keeps its earlier version. Either way the run then exits with status 1 and records nothing. A date whose events break an event rule fails as a file that couldn't be written, and its log names the rule and three examples. Exit status 2 means a setting in `/etc/chicago-lamp/infer.env` is wrong, or the lock's folder from step 4 is missing. Don't go on to step 7 until a run succeeds.
 
 7. Turn on the health check for inference. Add this line to the health check's settings.
 

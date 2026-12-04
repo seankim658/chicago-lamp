@@ -6,7 +6,8 @@ from pathlib import Path
 import duckdb
 import pytest
 from lamp_duck import quote
-from lamp_infer.day import DayInference, Workspace
+from lamp_infer.bus_day import BusGathering
+from lamp_infer.day import DayInference, ModeWork, Workspace
 from lamp_infer.trip_coverage import TripCoverageOutput
 from lamp_schemas import SERVICE_DATES_KEY, Mode, trip_coverage_key
 from lamp_storage import LocalStore
@@ -110,7 +111,9 @@ def infer(
         if next_schedule is not None:
             put_gtfs(next_version, **next_schedule)
         output = TripCoverageOutput(store, "0.0.0")
-        if not DayInference(store, Workspace(work_dir), [output]).infer(day):
+        if not DayInference(Workspace(work_dir), [ModeWork(BusGathering(store), [output])]).infer(
+            day
+        ):
             return None
         return read_coverage(store, tmp_path, day)
 
@@ -272,6 +275,8 @@ def test_a_map_written_before_it_listed_services_fails_the_output(
     store.put(SERVICE_DATES_KEY, old_map.read_bytes())
     output = TripCoverageOutput(store, "0.0.0")
 
-    assert not DayInference(store, Workspace(work_dir), [output]).infer(DAY)
+    assert not DayInference(Workspace(work_dir), [ModeWork(BusGathering(store), [output])]).infer(
+        DAY
+    )
 
     assert "lacks service_ids, so the GTFS fetch must rebuild it" in caplog.text

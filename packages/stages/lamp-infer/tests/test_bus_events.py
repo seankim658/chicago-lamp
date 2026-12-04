@@ -5,8 +5,9 @@ from pathlib import Path
 
 import duckdb
 import pytest
+from lamp_infer.bus_day import BusGathering
 from lamp_infer.bus_events import BusEventOutput
-from lamp_infer.day import DayInference, Workspace
+from lamp_infer.day import DayInference, ModeWork, Workspace
 from lamp_schemas import EVENT_COLUMNS
 from lamp_storage import LocalStore
 
@@ -73,7 +74,9 @@ def infer(
         if version is not None:
             put_gtfs(version, **gtfs)
         output = BusEventOutput(store, "0.0.0")
-        assert DayInference(store, Workspace(work_dir), [output]).infer(DAY)
+        assert DayInference(Workspace(work_dir), [ModeWork(BusGathering(store), [output])]).infer(
+            DAY
+        )
         path = tmp_path / "events.parquet"
         path.write_bytes(store.get(EVENTS_KEY))
         return duckdb.read_parquet(str(path))
@@ -298,7 +301,9 @@ def test_inferring_a_date_again_writes_the_same_file(
     infer(STOPS, *TRIP)
     first = store.get(EVENTS_KEY)
 
-    DayInference(store, Workspace(work_dir), [BusEventOutput(store, "0.0.0")]).infer(DAY)
+    DayInference(
+        Workspace(work_dir), [ModeWork(BusGathering(store), [BusEventOutput(store, "0.0.0")])]
+    ).infer(DAY)
 
     assert store.get(EVENTS_KEY) == first
 
@@ -319,7 +324,9 @@ def test_events_that_break_a_rule_are_not_stored_and_the_earlier_file_stays(
     put_patterns(DAY, stop(1, 1000.0), stop(2, 1000.0))
     put_service_dates([(DAY, VERSION)])
     store.put(EVENTS_KEY, b"earlier file")
-    inference = DayInference(store, Workspace(work_dir), [BusEventOutput(store, "0.0.0")])
+    inference = DayInference(
+        Workspace(work_dir), [ModeWork(BusGathering(store), [BusEventOutput(store, "0.0.0")])]
+    )
 
     assert not inference.infer(DAY)
 

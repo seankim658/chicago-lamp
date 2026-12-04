@@ -11,9 +11,10 @@ from lamp_batch import record_success, run_locked
 from lamp_storage import Store, configure_storage_logging
 from pydantic import ValidationError
 
+from .bus_day import BusGathering, GatheredBusDay
 from .bus_events import BusEventOutput
 from .dates import RECENT_DATES, UnreadyDateError, check_ready, recent_ready_dates
-from .day import DayInference, Output, Workspace
+from .day import DayInference, ModeRun, ModeWork, Output, Workspace
 from .settings import InferSettings
 from .trip_coverage import TripCoverageOutput
 
@@ -55,7 +56,7 @@ def run(asked: Sequence[date] | None) -> int:
 def _infer(settings: InferSettings, days: Sequence[date], recent: bool) -> int:
     workspace = Workspace(settings.lamp_infer_work_dir, settings.lamp_infer_memory_limit_mb)
     store = settings.private_store()
-    inference = DayInference(store, workspace, outputs(store, version("lamp-infer")))
+    inference = DayInference(workspace, modes(store, version("lamp-infer")))
     results = [inference.infer(day) for day in days]
     if not all(results):
         return EXIT_FAILED
@@ -74,9 +75,13 @@ def _record_success(settings: InferSettings, days: Sequence[date]) -> int:
     return 0
 
 
-def outputs(store: Store, pipeline_version: str) -> list[Output]:
-    """Every file inference writes for a service date."""
-    return [BusEventOutput(store, pipeline_version), TripCoverageOutput(store, pipeline_version)]
+def modes(store: Store, pipeline_version: str) -> list[ModeRun]:
+    """Every mode inference runs for a service date, with the files each one writes."""
+    bus_outputs: list[Output[GatheredBusDay]] = [
+        BusEventOutput(store, pipeline_version),
+        TripCoverageOutput(store, pipeline_version),
+    ]
+    return [ModeWork(BusGathering(store), bus_outputs)]
 
 
 def utc_now() -> datetime:

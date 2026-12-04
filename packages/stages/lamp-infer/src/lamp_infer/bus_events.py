@@ -25,7 +25,8 @@ from lamp_duck import identifier, parquet_rows, quote, write_parquet
 from lamp_schemas import EVENT_COLUMNS, Mode, event_key
 from lamp_storage import Store
 
-from .day import GatheredServiceDay, Written
+from .bus_day import GatheredBusDay
+from .day import Written
 from .invariants import check_events
 from .tables import (
     BUS_HEADWAYS,
@@ -65,7 +66,7 @@ class BusEventOutput:
     def name(self) -> str:
         return "bus events"
 
-    def write(self, gathered: GatheredServiceDay) -> Written:
+    def write(self, gathered: GatheredBusDay) -> Written:
         path = gathered.folder / "bus_events.parquet"
         query = bus_event_query(gathered.day, gathered.static_version, self._pipeline_version)
         write_parquet(gathered.connection, query, path)

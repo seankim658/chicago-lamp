@@ -27,7 +27,8 @@ from lamp_duck import identifier, parquet_rows, quote, write_parquet
 from lamp_schemas import TRIP_COVERAGE_COLUMNS, Mode, trip_coverage_key
 from lamp_storage import Store
 
-from .day import GatheredServiceDay, Written
+from .bus_day import GatheredBusDay
+from .day import Written
 from .gtfs_ids import BUS_ROUTE_TYPE
 from .inputs import InputFiles, InvalidInputError
 from .schedule import ScheduledDay, scheduled_day
@@ -84,7 +85,7 @@ class TripCoverageOutput:
     def name(self) -> str:
         return "bus trip coverage"
 
-    def write(self, gathered: GatheredServiceDay) -> Written:
+    def write(self, gathered: GatheredBusDay) -> Written:
         connection = gathered.connection
         files = InputFiles(self._store, connection, gathered.folder)
         _load_scheduled(connection, files, _selections(connection, gathered))
@@ -98,7 +99,7 @@ class TripCoverageOutput:
 
 
 def _selections(
-    connection: duckdb.DuckDBPyConnection, gathered: GatheredServiceDay
+    connection: duckdb.DuckDBPyConnection, gathered: GatheredBusDay
 ) -> list[_Selection]:
     """The parts of the service date's and the next date's schedules that fall in the date."""
     service_dates = gathered.bus.service_dates
@@ -215,7 +216,7 @@ def _day_origin(day: date) -> str:
     return f"(timezone('America/Chicago', TIMESTAMP {noon}) - INTERVAL 12 HOUR)"
 
 
-def _coverage_query(gathered: GatheredServiceDay, pipeline_version: str) -> str:
+def _coverage_query(gathered: GatheredBusDay, pipeline_version: str) -> str:
     version = gathered.static_version
     values = {
         "service_date": f"DATE {quote(gathered.day.isoformat())}",
