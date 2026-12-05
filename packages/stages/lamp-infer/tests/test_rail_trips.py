@@ -4,7 +4,7 @@ from datetime import UTC, date, datetime, timedelta
 import duckdb
 import pytest
 from lamp_infer.rail_trips import RailTripPingCounts, build_rail_trip_pings
-from lamp_infer.tables import RAIL_TRIP_PINGS
+from lamp_infer.tables import RAIL_OTHER_DATE_TRIPS, RAIL_TRIP_PINGS
 
 DAY = date(2026, 11, 27)
 # 6 a.m. in Chicago on DAY.
@@ -147,6 +147,35 @@ def test_a_trip_belongs_to_the_chicago_date_of_its_first_ping(
     assert counts.kept == (3 if kept else 0)
     assert counts.other_dates == (0 if kept else 3)
     assert len(trips(connection)) == (1 if kept else 0)
+
+
+def test_a_trip_of_another_date_is_kept_as_when_it_ran_with_the_next_ping_of_its_run(
+    train_connection: TrainConnection,
+) -> None:
+    # 11:55 p.m. on the day before the service date.
+    late = datetime(2026, 11, 27, 5, 55, tzinfo=UTC)
+    pings = [
+        {**ping(0, destination="Howard"), "prdt_utc": late, "poll_time_utc": late},
+        {
+            **ping(0, destination="Howard"),
+            "prdt_utc": late + timedelta(minutes=3),
+            "poll_time_utc": late,
+        },
+        {
+            **ping(0),
+            "prdt_utc": late + timedelta(minutes=5, seconds=30),
+            "poll_time_utc": late,
+        },
+    ]
+
+    connection, _ = build(train_connection, *pings)
+
+    # The table name is a constant, so nothing is injected.
+    rows = connection.execute(f"SELECT * FROM {RAIL_OTHER_DATE_TRIPS}").fetchall()  # noqa: S608
+    assert rows == [
+        ("red", late, late + timedelta(minutes=3), late + timedelta(minutes=5, seconds=30))
+    ]
+    assert len(trips(connection)) == 1
 
 
 def test_a_ping_polled_on_both_sides_of_midnight_is_kept_once(

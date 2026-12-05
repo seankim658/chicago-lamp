@@ -20,6 +20,7 @@ from .day import WorkArea
 from .inputs import InputFiles, RailInputs, create_ping_view
 from .rail_arrivals import RailArrivalCounts, build_rail_arrivals
 from .rail_gtfs import RailGtfsCounts, load_rail_gtfs_ids
+from .rail_headways import RailHeadwayCounts, build_rail_headways
 from .rail_trips import RailTripPingCounts, build_rail_trip_pings
 from .schedule import static_version
 from .tables import RAIL_PINGS
@@ -38,6 +39,7 @@ class GatheredRailDay:
     gtfs_ids: RailGtfsCounts
     trip_pings: RailTripPingCounts
     arrivals: RailArrivalCounts
+    headways: RailHeadwayCounts
     connection: duckdb.DuckDBPyConnection
 
 
@@ -58,8 +60,9 @@ class RailGathering:
         create_ping_view(connection, RAIL_PINGS, rail.ping_files)
         trip_pings = build_rail_trip_pings(connection, day)
         arrivals = build_rail_arrivals(connection)
+        headways = build_rail_headways(connection)
         gathered = GatheredRailDay(
-            day, area.folder, rail, version, gtfs_ids, trip_pings, arrivals, connection
+            day, area.folder, rail, version, gtfs_ids, trip_pings, arrivals, headways, connection
         )
         _log_gathered(gathered)
         return gathered
@@ -70,6 +73,7 @@ def _log_gathered(gathered: GatheredRailDay) -> None:
     _log_schedule(gathered)
     _log_trips(gathered)
     _log_arrivals(gathered)
+    _log_headways(gathered)
 
 
 def _log_pings(gathered: GatheredRailDay) -> None:
@@ -138,4 +142,21 @@ def _log_arrivals(gathered: GatheredRailDay) -> None:
         arrivals.flickered,
         arrivals.flicker_repeats,
         arrivals.not_stopped_at,
+    )
+
+
+def _log_headways(gathered: GatheredRailDay) -> None:
+    headways = gathered.headways
+    logger.info(
+        "service date %s: %d of %d timed rail arrivals have a headway. Without one, "
+        "%d have no GTFS route or platform, %d are the first at their platform, "
+        "%d may have had a train of the date arrive unseen before them and "
+        "%d a train of another service date",
+        gathered.day,
+        headways.headways,
+        headways.timed_arrivals,
+        headways.without_route_or_platform,
+        headways.first_at_platform,
+        headways.unseen_train_between,
+        headways.other_service_date_between,
     )
