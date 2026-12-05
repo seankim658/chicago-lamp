@@ -19,6 +19,7 @@ from lamp_storage import Store
 from .day import WorkArea
 from .inputs import InputFiles, RailInputs, create_ping_view
 from .rail_gtfs import RailGtfsCounts, load_rail_gtfs_ids
+from .rail_trips import RailTripPingCounts, build_rail_trip_pings
 from .schedule import static_version
 from .tables import RAIL_PINGS
 
@@ -34,6 +35,7 @@ class GatheredRailDay:
     rail: RailInputs
     static_version: str | None
     gtfs_ids: RailGtfsCounts
+    trip_pings: RailTripPingCounts
     connection: duckdb.DuckDBPyConnection
 
 
@@ -52,7 +54,10 @@ class RailGathering:
         version = static_version(connection, rail.service_dates, day)
         gtfs_ids = load_rail_gtfs_ids(connection, files, version)
         create_ping_view(connection, RAIL_PINGS, rail.ping_files)
-        gathered = GatheredRailDay(day, area.folder, rail, version, gtfs_ids, connection)
+        trip_pings = build_rail_trip_pings(connection, day)
+        gathered = GatheredRailDay(
+            day, area.folder, rail, version, gtfs_ids, trip_pings, connection
+        )
         _log_gathered(gathered)
         return gathered
 
@@ -60,6 +65,7 @@ class RailGathering:
 def _log_gathered(gathered: GatheredRailDay) -> None:
     _log_pings(gathered)
     _log_schedule(gathered)
+    _log_trips(gathered)
 
 
 def _log_pings(gathered: GatheredRailDay) -> None:
@@ -94,4 +100,22 @@ def _log_schedule(gathered: GatheredRailDay) -> None:
         ids.one_way_platforms,
         ids.two_way_platforms,
         ids.route_stations,
+    )
+
+
+def _log_trips(gathered: GatheredRailDay) -> None:
+    trips = gathered.trip_pings
+    logger.info(
+        "service date %s: %d rail trips holding %d train pings, %d pings in trips of other "
+        "service dates and %d without a run or next station. Trips started at %d destination "
+        "changes and %d returns to service, and %d destination changes from the Loop "
+        "stayed within a trip",
+        gathered.day,
+        trips.trips,
+        trips.kept,
+        trips.other_dates,
+        trips.without_run,
+        trips.destination_changes,
+        trips.out_of_service,
+        trips.loop_changes,
     )

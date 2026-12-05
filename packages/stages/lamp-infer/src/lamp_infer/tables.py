@@ -30,3 +30,5 @@ GTFS_RAIL_PLATFORM_DIRECTIONS = "gtfs_rail_platform_directions"
 GTFS_RAIL_ROUTE_STATIONS = "gtfs_rail_route_stations"
 # The train pings of the collection dates before, of and after the service date, as compacted.
 RAIL_PINGS = "rail_pings"
+# The service date's train pings sorted into trips, one row per ping kept.
+RAIL_TRIP_PINGS = "rail_trip_pings"

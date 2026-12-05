@@ -6,7 +6,7 @@ import duckdb
 import lamp_duck
 import pytest
 from lamp_duck import identifier, quote
-from lamp_infer.tables import BUS_PINGS
+from lamp_infer.tables import BUS_PINGS, RAIL_PINGS
 from lamp_schemas import (
     BUS_PATTERN_TABLE,
     BUS_VEHICLE_TABLE,
@@ -174,6 +174,30 @@ def ping_connection(tmp_path: Path) -> Iterator[Callable[..., duckdb.DuckDBPyCon
         connection.execute(
             f"CREATE VIEW {BUS_PINGS} AS "  # noqa: S608
             f"SELECT *, {collection_date} AS collection_date FROM staged_pings"
+        )
+        return connection
+
+    yield make
+    for connection in made:
+        connection.close()
+
+
+@pytest.fixture
+def train_connection(tmp_path: Path) -> Iterator[Callable[..., duckdb.DuckDBPyConnection]]:
+    """Make a connection whose rail ping view holds the pings, as a gathered date's does."""
+    made: list[duckdb.DuckDBPyConnection] = []
+
+    def make(*pings: Ping) -> duckdb.DuckDBPyConnection:
+        connection = lamp_duck.connect(tmp_path, 256)
+        made.append(connection)
+        columns = TRAIN_POSITION_TABLE.columns
+        create_table(connection, "staged_trains", columns, ping_rows(columns, pings))
+        # Each ping's collection date is its poll's Chicago date, as its file's would be.
+        collection_date = "CAST(timezone('America/Chicago', poll_time_utc) AS DATE)"
+        # The view name and expression are constants, so nothing is injected.
+        connection.execute(
+            f"CREATE VIEW {RAIL_PINGS} AS "  # noqa: S608
+            f"SELECT *, {collection_date} AS collection_date FROM staged_trains"
         )
         return connection
 

@@ -19,7 +19,8 @@ PutServiceDates = Callable[[Sequence[tuple[date, str]]], None]
 
 
 def train(rn: str, instant: datetime) -> dict[str, object]:
-    return {"line": "red", "rn": rn, "prdt_utc": instant, "poll_time_utc": instant}
+    fields = {"line": "red", "rn": rn, "nextStaId": "40900", "destNm": "Howard"}
+    return {**fields, "prdt_utc": instant, "poll_time_utc": instant}
 
 
 class RecordingOutput:
@@ -70,6 +71,8 @@ def test_rail_reads_the_train_pings_of_the_day_before_its_own_and_the_next(
     expected = f"service date {DAY}: train pings 1 on {BEFORE}, 1 on {DAY}, 1 on {NEXT}"
     assert expected in caplog.text
     assert f"GTFS version {VERSION} has 0 rail routes, 0 platforms" in caplog.text
+    trips = "1 rail trips holding 1 train pings, 2 pings in trips of other service dates"
+    assert trips in caplog.text
 
 
 @pytest.mark.usefixtures("three_dates")
