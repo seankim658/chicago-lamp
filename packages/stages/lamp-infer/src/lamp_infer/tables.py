@@ -32,3 +32,5 @@ GTFS_RAIL_ROUTE_STATIONS = "gtfs_rail_route_stations"
 RAIL_PINGS = "rail_pings"
 # The service date's train pings sorted into trips, one row per ping kept.
 RAIL_TRIP_PINGS = "rail_trip_pings"
+# Each arrival of a rail trip at a station, from a change of its next station.
+RAIL_STATION_ARRIVALS = "rail_station_arrivals"

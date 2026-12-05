@@ -10,7 +10,9 @@ since Train Tracker flips it on some lines with no change of destination.
 
 A trip's service date is the Chicago date of its first ping, and its key names
 its date, line, run and the UTC instant of that ping. Only the service date's
-own trips are kept. A ping polled on both sides of midnight is in both
+own trips are kept. Each ping also carries the next ping of its run, even one
+in the next trip, since a train reaches the last station of a trip only as its
+next station moves on to the first of the next. A ping polled on both sides of midnight is in both
 collection dates' files, so it is kept once, as its first poll saw it. A ping
 without a line, run, prdt or next station can't place a train, so it is left
 out.
@@ -139,7 +141,12 @@ numbered AS (
     FROM with_causes
 ),
 started AS (
-    SELECT *, min(prdt_utc) OVER (PARTITION BY {_RUN}, trip) AS trip_start FROM numbered
+    SELECT *,
+        min(prdt_utc) OVER (PARTITION BY {_RUN}, trip) AS trip_start,
+        lead(prdt_utc) OVER run_order AS next_prdt_utc,
+        lead("nextStaId") OVER run_order AS next_station
+    FROM numbered
+    WINDOW run_order AS (PARTITION BY {_RUN} ORDER BY prdt_utc)
 )
 SELECT *, CAST(timezone('America/Chicago', trip_start) AS DATE) AS service_date FROM started
 """  # noqa: S608
@@ -166,7 +173,9 @@ SELECT
     prdt_utc,
     "nextStaId",
     "nextStpId",
-    "destNm"
+    "destNm",
+    next_prdt_utc,
+    next_station
 FROM {_CUT}
 WHERE service_date = ?
 ORDER BY trip_key, prdt_utc

@@ -18,6 +18,7 @@ from lamp_storage import Store
 
 from .day import WorkArea
 from .inputs import InputFiles, RailInputs, create_ping_view
+from .rail_arrivals import RailArrivalCounts, build_rail_arrivals
 from .rail_gtfs import RailGtfsCounts, load_rail_gtfs_ids
 from .rail_trips import RailTripPingCounts, build_rail_trip_pings
 from .schedule import static_version
@@ -36,6 +37,7 @@ class GatheredRailDay:
     static_version: str | None
     gtfs_ids: RailGtfsCounts
     trip_pings: RailTripPingCounts
+    arrivals: RailArrivalCounts
     connection: duckdb.DuckDBPyConnection
 
 
@@ -55,8 +57,9 @@ class RailGathering:
         gtfs_ids = load_rail_gtfs_ids(connection, files, version)
         create_ping_view(connection, RAIL_PINGS, rail.ping_files)
         trip_pings = build_rail_trip_pings(connection, day)
+        arrivals = build_rail_arrivals(connection)
         gathered = GatheredRailDay(
-            day, area.folder, rail, version, gtfs_ids, trip_pings, connection
+            day, area.folder, rail, version, gtfs_ids, trip_pings, arrivals, connection
         )
         _log_gathered(gathered)
         return gathered
@@ -66,6 +69,7 @@ def _log_gathered(gathered: GatheredRailDay) -> None:
     _log_pings(gathered)
     _log_schedule(gathered)
     _log_trips(gathered)
+    _log_arrivals(gathered)
 
 
 def _log_pings(gathered: GatheredRailDay) -> None:
@@ -118,4 +122,15 @@ def _log_trips(gathered: GatheredRailDay) -> None:
         trips.destination_changes,
         trips.out_of_service,
         trips.loop_changes,
+    )
+
+
+def _log_arrivals(gathered: GatheredRailDay) -> None:
+    arrivals = gathered.arrivals
+    logger.info(
+        "service date %s: %d station arrivals, %d timed and %d between pings too far apart",
+        gathered.day,
+        arrivals.arrivals,
+        arrivals.timed,
+        arrivals.too_far_apart,
     )

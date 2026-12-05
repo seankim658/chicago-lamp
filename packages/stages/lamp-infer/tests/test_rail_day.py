@@ -73,6 +73,7 @@ def test_rail_reads_the_train_pings_of_the_day_before_its_own_and_the_next(
     assert f"GTFS version {VERSION} has 0 rail routes, 0 platforms" in caplog.text
     trips = "1 rail trips holding 1 train pings, 2 pings in trips of other service dates"
     assert trips in caplog.text
+    assert f"service date {DAY}: 0 station arrivals, 0 timed" in caplog.text
 
 
 @pytest.mark.usefixtures("three_dates")
