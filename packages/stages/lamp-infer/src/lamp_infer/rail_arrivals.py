@@ -9,6 +9,17 @@ to the whole second, as prdt is, since the train arrived somewhere between
 them. When the two pings are too far apart, the train arrived at a time they
 can't tell, so the time is null. A run's last ping names a station it was
 never seen to reach, so it gives no arrival.
+
+Train Tracker sometimes names the station after next, then goes back. When a
+trip's next station moves from one station to another and its next change
+goes straight back to the first within the same trip, neither change says
+when the train arrived anywhere. The first station's arrival then comes only
+from the change that finally leaves it, and the second keeps its arrival with
+no time. A change straight back that starts a new trip is a train turning back
+at the end of its line, not a flicker. A train also names stations its line
+passes without stopping, so an arrival at a station no trip of its route stops
+at is left out. A line the GTFS version has no route for keeps all its
+arrivals, since there is nothing to check them against.
 """
 
 from dataclasses import dataclass
@@ -16,7 +27,12 @@ from dataclasses import dataclass
 import duckdb
 from lamp_schemas import TimeMethod
 
-from .tables import RAIL_STATION_ARRIVALS, RAIL_TRIP_PINGS
+from .tables import (
+    GTFS_RAIL_ROUTE_STATIONS,
+    GTFS_RAIL_ROUTES,
+    RAIL_STATION_ARRIVALS,
+    RAIL_TRIP_PINGS,
+)
 
 # Pings further apart than this can't place an arrival between them.
 GAP_LIMIT_SECONDS = 120
@@ -24,34 +40,83 @@ GAP_LIMIT_SECONDS = 120
 
 @dataclass(frozen=True)
 class RailArrivalCounts:
-    """How many arrivals the date's trips made, and how many of them could be timed."""
+    """How many arrivals the date's trips made, why some have no time, and what was left out.
+
+    An arrival that is both in a flicker and between pings too far apart is
+    counted under each.
+    """
 
     arrivals: int
     timed: int
     too_far_apart: int
+    flickered: int
+    flicker_repeats: int
+    not_stopped_at: int
 
 
 def build_rail_arrivals(connection: duckdb.DuckDBPyConnection) -> RailArrivalCounts:
     """Create the station arrival table from the trip pings, and count its arrivals."""
+    connection.execute(_CREATE_MARKED)
+    left_out = _counts(connection, _COUNT_LEFT_OUT)
     connection.execute(_CREATE_ARRIVALS)
-    row = connection.execute(_COUNT_ARRIVALS).fetchone()
+    connection.execute(f"DROP TABLE {_MARKED}")
+    kept = _counts(connection, _COUNT_ARRIVALS)
+    return RailArrivalCounts(
+        arrivals=kept[0],
+        timed=kept[1],
+        too_far_apart=kept[2],
+        flickered=kept[3],
+        flicker_repeats=left_out[0],
+        not_stopped_at=left_out[1],
+    )
+
+
+def _counts(connection: duckdb.DuckDBPyConnection, query: str) -> tuple[int, ...]:
+    row = connection.execute(query).fetchone()
     if row is None:
-        raise duckdb.Error(f"DuckDB returned no counts for {_COUNT_ARRIVALS}")
-    arrivals, timed, too_far_apart = row
-    return RailArrivalCounts(arrivals, timed, too_far_apart)
+        raise duckdb.Error(f"DuckDB returned no counts for {query}")
+    return tuple(int(value) for value in row)
 
 
 # Every query below is built from constants, so nothing is injected.
 
-_GAP = "date_diff('second', prdt_utc, next_prdt_utc)"
+_MARKED = "marked_rail_changes"
+
+# Each change of a trip's next station, with whether its pings were close
+# enough to time it, whether the trip's next change goes straight back,
+# whether it is the change straight back, and whether its route never stops
+# at the station.
+_CREATE_MARKED = f"""
+CREATE TEMP TABLE {_MARKED} AS
+WITH changes AS (
+    SELECT *, date_diff('second', prdt_utc, next_prdt_utc) AS gap_seconds
+    FROM {RAIL_TRIP_PINGS}
+    WHERE next_station IS NOT NULL AND next_station <> "nextStaId"
+),
+with_returns AS (
+    SELECT *,
+        coalesce(
+            lead(next_station) OVER trip_order = "nextStaId"
+                AND lead(next_in_trip) OVER trip_order,
+            false
+        ) AS returns
+    FROM changes
+    WINDOW trip_order AS (PARTITION BY trip_key ORDER BY prdt_utc)
+)
+SELECT w.*,
+    coalesce(lag(w.returns) OVER (PARTITION BY w.trip_key ORDER BY w.prdt_utc), false)
+        AS flickered,
+    r.route_id IS NOT NULL AND s.route_id IS NULL AS not_stopped_at
+FROM with_returns w
+LEFT JOIN {GTFS_RAIL_ROUTES} r ON lower(r.route_id) = lower(w.line)
+LEFT JOIN {GTFS_RAIL_ROUTE_STATIONS} s
+    ON s.route_id = r.route_id AND s.parent_station = w."nextStaId"
+"""  # noqa: S608
+
+_TIMED = f"gap_seconds <= {GAP_LIMIT_SECONDS} AND NOT flickered"
 
 _CREATE_ARRIVALS = f"""
 CREATE TABLE {RAIL_STATION_ARRIVALS} AS
-WITH changes AS (
-    SELECT *, {_GAP} <= {GAP_LIMIT_SECONDS} AS timed
-    FROM {RAIL_TRIP_PINGS}
-    WHERE next_station IS NOT NULL AND next_station <> "nextStaId"
-)
 SELECT
     service_date,
     trip_key,
@@ -62,13 +127,22 @@ SELECT
     "nextStpId" AS platform,
     prdt_utc AS last_before,
     next_prdt_utc AS first_after,
-    CASE WHEN timed THEN prdt_utc + to_seconds({_GAP} // 2) END AS arrival_dt,
-    CASE WHEN timed THEN '{TimeMethod.POLL_CHANGE}' END AS arrival_method
-FROM changes
+    gap_seconds,
+    flickered,
+    CASE WHEN {_TIMED} THEN prdt_utc + to_seconds(gap_seconds // 2) END AS arrival_dt,
+    CASE WHEN {_TIMED} THEN '{TimeMethod.POLL_CHANGE}' END AS arrival_method
+FROM {_MARKED}
+WHERE NOT returns AND NOT not_stopped_at
 ORDER BY trip_key, arrival_seq
 """  # noqa: S608
 
+_COUNT_LEFT_OUT = f"""
+SELECT count(*) FILTER (WHERE returns), count(*) FILTER (WHERE not_stopped_at AND NOT returns)
+FROM {_MARKED}
+"""  # noqa: S608
+
 _COUNT_ARRIVALS = f"""
-SELECT count(*), count(arrival_dt), count(*) FILTER (WHERE arrival_dt IS NULL)
+SELECT count(*), count(arrival_dt),
+    count(*) FILTER (WHERE gap_seconds > {GAP_LIMIT_SECONDS}), count(*) FILTER (WHERE flickered)
 FROM {RAIL_STATION_ARRIVALS}
 """  # noqa: S608

@@ -128,9 +128,14 @@ def _log_trips(gathered: GatheredRailDay) -> None:
 def _log_arrivals(gathered: GatheredRailDay) -> None:
     arrivals = gathered.arrivals
     logger.info(
-        "service date %s: %d station arrivals, %d timed and %d between pings too far apart",
+        "service date %s: %d station arrivals, %d timed, %d between pings too far apart "
+        "and %d in a flicker between two stations, with %d repeats of a flicker and "
+        "%d at stations the route doesn't stop at left out",
         gathered.day,
         arrivals.arrivals,
         arrivals.timed,
         arrivals.too_far_apart,
+        arrivals.flickered,
+        arrivals.flicker_repeats,
+        arrivals.not_stopped_at,
     )
