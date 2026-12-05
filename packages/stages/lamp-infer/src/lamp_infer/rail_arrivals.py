@@ -20,6 +20,10 @@ at the end of its line, not a flicker. A train also names stations its line
 passes without stopping, so an arrival at a station no trip of its route stops
 at is left out. A line the GTFS version has no route for keeps all its
 arrivals, since there is nothing to check them against.
+
+Each arrival also carries the GTFS route of its line, ignoring case, and the
+GTFS platform it named with that platform's parent station, each null where
+the version has no match.
 """
 
 from dataclasses import dataclass
@@ -28,6 +32,7 @@ import duckdb
 from lamp_schemas import TimeMethod
 
 from .tables import (
+    GTFS_RAIL_PLATFORMS,
     GTFS_RAIL_ROUTE_STATIONS,
     GTFS_RAIL_ROUTES,
     RAIL_STATION_ARRIVALS,
@@ -84,8 +89,8 @@ _MARKED = "marked_rail_changes"
 
 # Each change of a trip's next station, with whether its pings were close
 # enough to time it, whether the trip's next change goes straight back,
-# whether it is the change straight back, and whether its route never stops
-# at the station.
+# whether it is the change straight back, whether its route never stops at
+# the station, and the GTFS route and platform it matches.
 _CREATE_MARKED = f"""
 CREATE TEMP TABLE {_MARKED} AS
 WITH changes AS (
@@ -106,11 +111,15 @@ with_returns AS (
 SELECT w.*,
     coalesce(lag(w.returns) OVER (PARTITION BY w.trip_key ORDER BY w.prdt_utc), false)
         AS flickered,
-    r.route_id IS NOT NULL AND s.route_id IS NULL AS not_stopped_at
+    r.route_id IS NOT NULL AND s.route_id IS NULL AS not_stopped_at,
+    r.route_id AS gtfs_route_id,
+    p.stop_id AS gtfs_stop_id,
+    p.parent_station AS gtfs_parent_station
 FROM with_returns w
 LEFT JOIN {GTFS_RAIL_ROUTES} r ON lower(r.route_id) = lower(w.line)
 LEFT JOIN {GTFS_RAIL_ROUTE_STATIONS} s
     ON s.route_id = r.route_id AND s.parent_station = w."nextStaId"
+LEFT JOIN {GTFS_RAIL_PLATFORMS} p ON p.stop_id = w."nextStpId"
 """  # noqa: S608
 
 _TIMED = f"gap_seconds <= {GAP_LIMIT_SECONDS} AND NOT flickered"
@@ -125,6 +134,9 @@ SELECT
     row_number() OVER (PARTITION BY trip_key ORDER BY prdt_utc) AS arrival_seq,
     "nextStaId" AS station,
     "nextStpId" AS platform,
+    gtfs_route_id AS route_id,
+    gtfs_stop_id AS stop_id,
+    gtfs_parent_station AS parent_station,
     prdt_utc AS last_before,
     next_prdt_utc AS first_after,
     gap_seconds,

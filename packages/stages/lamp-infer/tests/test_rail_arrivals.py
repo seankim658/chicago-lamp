@@ -8,7 +8,12 @@ from lamp_infer.inputs import InputFiles
 from lamp_infer.rail_arrivals import RailArrivalCounts, build_rail_arrivals
 from lamp_infer.rail_gtfs import load_rail_gtfs_ids
 from lamp_infer.rail_trips import build_rail_trip_pings
-from lamp_infer.tables import GTFS_RAIL_ROUTE_STATIONS, GTFS_RAIL_ROUTES, RAIL_STATION_ARRIVALS
+from lamp_infer.tables import (
+    GTFS_RAIL_PLATFORMS,
+    GTFS_RAIL_ROUTE_STATIONS,
+    GTFS_RAIL_ROUTES,
+    RAIL_STATION_ARRIVALS,
+)
 from lamp_storage import LocalStore
 
 DAY = date(2026, 11, 27)
@@ -192,3 +197,32 @@ def test_a_line_the_schedule_has_no_route_for_keeps_every_arrival(build: Build) 
 
     assert [station for _, _, station, *_ in arrivals] == ["Wilson", "Sheridan"]
     assert counts.not_stopped_at == 0
+
+
+def test_an_arrival_carries_the_gtfs_route_platform_and_station_it_matches(
+    train_connection: TrainConnection, store: LocalStore, tmp_path: Path
+) -> None:
+    connection = train_connection(ping(0, "Wilson"), ping(30, "Sheridan"), ping(60, "Belmont"))
+    load_rail_gtfs_ids(connection, InputFiles(store, connection, tmp_path), None)
+    # The table names are constants, so nothing is injected.
+    connection.execute(f"INSERT INTO {GTFS_RAIL_ROUTES} VALUES ('Red')")  # noqa: S608
+    for station in ("Wilson", "Sheridan"):
+        connection.execute(
+            f"INSERT INTO {GTFS_RAIL_ROUTE_STATIONS} VALUES ('Red', ?)",  # noqa: S608
+            [station],
+        )
+    connection.execute(
+        f"INSERT INTO {GTFS_RAIL_PLATFORMS} VALUES ('platform Wilson', 'Wilson')"  # noqa: S608
+    )
+    build_rail_trip_pings(connection, DAY)
+    build_rail_arrivals(connection)
+
+    rows = connection.execute(
+        f"SELECT station, route_id, stop_id, parent_station FROM {RAIL_STATION_ARRIVALS} "  # noqa: S608
+        "ORDER BY arrival_seq"
+    ).fetchall()
+
+    assert rows == [
+        ("Wilson", "Red", "platform Wilson", "Wilson"),
+        ("Sheridan", "Red", None, None),
+    ]
