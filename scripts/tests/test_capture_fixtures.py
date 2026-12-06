@@ -6,6 +6,7 @@ from pathlib import Path
 import httpx
 import pytest
 from capture_fixtures import (
+    DESCRIPTION,
     INDEX_NAME,
     Call,
     Capture,
@@ -16,6 +17,7 @@ from capture_fixtures import (
     fixture_members,
     leaked_keys,
     main,
+    parse_arguments,
     pattern_ids,
     route_ids,
     write_zip,
@@ -224,3 +226,12 @@ def test_main_stops_before_any_call_when_a_key_is_missing(
     assert main([str(tmp_path / "fixtures.zip")]) == 2
     assert "cta_bus_key" in capsys.readouterr().err
     assert list(tmp_path.iterdir()) == []
+
+
+def test_the_help_text_shows_the_description(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    with pytest.raises(SystemExit):
+        parse_arguments(["--help"])
+
+    assert DESCRIPTION in capsys.readouterr().out

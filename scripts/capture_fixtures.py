@@ -37,6 +37,8 @@ from lamp_collector.settings import Settings
 from lamp_schemas import Feed, Status
 from pydantic import ValidationError
 
+# The docstring's first line, kept apart since python -OO drops docstrings.
+DESCRIPTION = "Record a sample of every CTA feed into a zip of test fixtures."
 INDEX_NAME = "calls.jsonl"
 GTFS_REALTIME_FEEDS = (
     Feed.GTFSRT_VEHICLE_POSITIONS,
@@ -217,7 +219,7 @@ def run(capture: Capture, minutes: float, interval_seconds: float) -> int:
 
 
 def parse_arguments(argv: Sequence[str]) -> argparse.Namespace:
-    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser = argparse.ArgumentParser(description=DESCRIPTION)
     parser.add_argument("output", type=Path, help="zip file to write, which must not exist")
     parser.add_argument("--minutes", type=float, default=10, help="rate sampling time")
     parser.add_argument("--interval", type=float, default=15, help="seconds between samples")
