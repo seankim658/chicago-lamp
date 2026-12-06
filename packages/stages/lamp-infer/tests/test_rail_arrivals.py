@@ -95,7 +95,13 @@ def test_a_change_of_next_station_is_an_arrival_at_the_station_named_before(
         (TRIP, 2, "Grand", "platform Grand", at(75), "poll_change"),
     ]
     assert counts == RailArrivalCounts(
-        2, timed=2, too_far_apart=0, flickered=0, flicker_repeats=0, not_stopped_at=0
+        2,
+        timed=2,
+        too_far_apart=0,
+        flickered=0,
+        before_repeat_split=0,
+        flicker_repeats=0,
+        not_stopped_at=0,
     )
 
 
@@ -113,7 +119,13 @@ def test_an_arrival_between_pings_over_two_minutes_apart_has_no_time(
         (TRIP, 2, "Grand", "platform Grand", None, None),
     ]
     assert counts == RailArrivalCounts(
-        2, timed=1, too_far_apart=1, flickered=0, flicker_repeats=0, not_stopped_at=0
+        2,
+        timed=1,
+        too_far_apart=1,
+        flickered=0,
+        before_repeat_split=0,
+        flicker_repeats=0,
+        not_stopped_at=0,
     )
 
 
@@ -226,3 +238,22 @@ def test_an_arrival_carries_the_gtfs_route_platform_and_station_it_matches(
         ("Wilson", "Red", "platform Wilson", "Wilson"),
         ("Sheridan", "Red", None, None),
     ]
+
+
+def test_the_arrival_just_before_a_repeated_platform_has_no_time(build: Build) -> None:
+    arrivals, counts = build(
+        ping(0, "Lake"),
+        ping(30, "Grand"),
+        ping(60, "Chicago"),
+        ping(90, "Lake"),
+        ping(120, "Grand"),
+    )
+
+    next_trip = "2026-11-27:red:801:20261127T120130Z"
+    assert arrivals == [
+        (TRIP, 1, "Lake", "platform Lake", at(15), "poll_change"),
+        (TRIP, 2, "Grand", "platform Grand", at(45), "poll_change"),
+        (TRIP, 3, "Chicago", "platform Chicago", None, None),
+        (next_trip, 1, "Lake", "platform Lake", at(105), "poll_change"),
+    ]
+    assert (counts.timed, counts.before_repeat_split) == (3, 1)

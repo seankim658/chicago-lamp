@@ -7,7 +7,9 @@ the trip of the ping before the change, and its platform is the one that ping
 named. Its time is the midpoint between the prdt of that ping and of the next,
 to the whole second, as prdt is, since the train arrived somewhere between
 them. When the two pings are too far apart, the train arrived at a time they
-can't tell, so the time is null. A run's last ping names a station it was
+can't tell, so the time is null. So is the time of a change into a ping that
+starts a trip at a platform its run named before, since the run number may
+have moved to another train there. A run's last ping names a station it was
 never seen to reach, so it gives no arrival.
 
 Train Tracker sometimes names the station after next, then goes back. When a
@@ -47,14 +49,14 @@ GAP_LIMIT_SECONDS = 120
 class RailArrivalCounts:
     """How many arrivals the date's trips made, why some have no time, and what was left out.
 
-    An arrival that is both in a flicker and between pings too far apart is
-    counted under each.
+    An arrival with more than one reason to have no time is counted under each.
     """
 
     arrivals: int
     timed: int
     too_far_apart: int
     flickered: int
+    before_repeat_split: int
     flicker_repeats: int
     not_stopped_at: int
 
@@ -71,6 +73,7 @@ def build_rail_arrivals(connection: duckdb.DuckDBPyConnection) -> RailArrivalCou
         timed=kept[1],
         too_far_apart=kept[2],
         flickered=kept[3],
+        before_repeat_split=kept[4],
         flicker_repeats=left_out[0],
         not_stopped_at=left_out[1],
     )
@@ -122,7 +125,7 @@ LEFT JOIN {GTFS_RAIL_ROUTE_STATIONS} s
 LEFT JOIN {GTFS_RAIL_PLATFORMS} p ON p.stop_id = w."nextStpId"
 """  # noqa: S608
 
-_TIMED = f"gap_seconds <= {GAP_LIMIT_SECONDS} AND NOT flickered"
+_TIMED = f"gap_seconds <= {GAP_LIMIT_SECONDS} AND NOT flickered AND NOT before_repeat_split"
 
 _CREATE_ARRIVALS = f"""
 CREATE TABLE {RAIL_STATION_ARRIVALS} AS
@@ -141,6 +144,7 @@ SELECT
     next_prdt_utc AS first_after,
     gap_seconds,
     flickered,
+    before_repeat_split,
     CASE WHEN {_TIMED} THEN prdt_utc + to_seconds(gap_seconds // 2) END AS arrival_dt,
     CASE WHEN {_TIMED} THEN '{TimeMethod.POLL_CHANGE}' END AS arrival_method
 FROM {_MARKED}
@@ -155,6 +159,7 @@ FROM {_MARKED}
 
 _COUNT_ARRIVALS = f"""
 SELECT count(*), count(arrival_dt),
-    count(*) FILTER (WHERE gap_seconds > {GAP_LIMIT_SECONDS}), count(*) FILTER (WHERE flickered)
+    count(*) FILTER (WHERE gap_seconds > {GAP_LIMIT_SECONDS}), count(*) FILTER (WHERE flickered),
+    count(*) FILTER (WHERE before_repeat_split)
 FROM {RAIL_STATION_ARRIVALS}
 """  # noqa: S608

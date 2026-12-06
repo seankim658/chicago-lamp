@@ -123,6 +123,89 @@ def test_the_same_run_number_on_two_lines_is_two_trips(train_connection: TrainCo
     ]
 
 
+def stations(*names: str, platforms: dict[int, str] | None = None) -> list[Ping]:
+    """One ping a minute heading for each station in turn, with any platform given by index."""
+    pings = [ping(minute, station=name) for minute, name in enumerate(names)]
+    for index, platform in (platforms or {}).items():
+        pings[index]["nextStpId"] = platform
+    return pings
+
+
+def test_a_run_naming_again_a_platform_it_left_starts_a_new_trip(
+    train_connection: TrainConnection,
+) -> None:
+    connection, counts = build(
+        train_connection, *stations("40900", "41000", "41100", "40900", "41200")
+    )
+
+    assert trips(connection) == [
+        ("2026-11-27:red:801:20261127T120000Z", 3),
+        ("2026-11-27:red:801:20261127T120300Z", 2),
+    ]
+    assert counts.repeat_splits == 1
+
+
+def test_a_flicker_back_to_the_station_before_stays_within_a_trip(
+    train_connection: TrainConnection,
+) -> None:
+    connection, counts = build(
+        train_connection, *stations("40900", "41000", "40900", "41000", "41100")
+    )
+
+    assert trips(connection) == [("2026-11-27:red:801:20261127T120000Z", 5)]
+    assert counts.repeat_splits == 0
+
+
+def test_a_station_passed_again_on_its_other_platform_stays_within_a_trip(
+    train_connection: TrainConnection,
+) -> None:
+    connection, _ = build(
+        train_connection,
+        *stations("40900", "41000", "41100", "40900", platforms={3: "30901"}),
+    )
+
+    assert trips(connection) == [("2026-11-27:red:801:20261127T120000Z", 4)]
+
+
+def test_both_platforms_of_one_station_in_between_count_as_one_station(
+    train_connection: TrainConnection,
+) -> None:
+    connection, _ = build(
+        train_connection,
+        *stations("40900", "41000", "41000", "40900", platforms={2: "31001"}),
+    )
+
+    assert trips(connection) == [("2026-11-27:red:801:20261127T120000Z", 4)]
+
+
+def test_a_trip_that_repeats_twice_is_split_twice(train_connection: TrainConnection) -> None:
+    connection, counts = build(
+        train_connection,
+        *stations("40900", "41000", "41100", "40900", "41000", "41100", "40900"),
+    )
+
+    assert trips(connection) == [
+        ("2026-11-27:red:801:20261127T120000Z", 3),
+        ("2026-11-27:red:801:20261127T120300Z", 3),
+        ("2026-11-27:red:801:20261127T120600Z", 1),
+    ]
+    assert counts.repeat_splits == 2
+
+
+def test_a_repeat_reaching_back_past_a_split_does_not_split_again(
+    train_connection: TrainConnection,
+) -> None:
+    connection, counts = build(
+        train_connection, *stations("40900", "41000", "41100", "40900", "41000")
+    )
+
+    assert trips(connection) == [
+        ("2026-11-27:red:801:20261127T120000Z", 3),
+        ("2026-11-27:red:801:20261127T120300Z", 2),
+    ]
+    assert counts.repeat_splits == 1
+
+
 @pytest.mark.parametrize(
     ("start", "kept"),
     [

@@ -116,8 +116,8 @@ def _log_trips(gathered: GatheredRailDay) -> None:
     logger.info(
         "service date %s: %d rail trips holding %d train pings, %d pings in trips of other "
         "service dates and %d without a run or next station. Trips started at %d destination "
-        "changes and %d returns to service, and %d destination changes from the Loop "
-        "stayed within a trip",
+        "changes, %d returns to service and %d repeats of a platform the run had left, "
+        "and %d destination changes from the Loop stayed within a trip",
         gathered.day,
         trips.trips,
         trips.kept,
@@ -125,6 +125,7 @@ def _log_trips(gathered: GatheredRailDay) -> None:
         trips.without_run,
         trips.destination_changes,
         trips.out_of_service,
+        trips.repeat_splits,
         trips.loop_changes,
     )
 
@@ -132,14 +133,16 @@ def _log_trips(gathered: GatheredRailDay) -> None:
 def _log_arrivals(gathered: GatheredRailDay) -> None:
     arrivals = gathered.arrivals
     logger.info(
-        "service date %s: %d station arrivals, %d timed, %d between pings too far apart "
-        "and %d in a flicker between two stations, with %d repeats of a flicker and "
+        "service date %s: %d station arrivals, %d timed, %d between pings too far apart, "
+        "%d in a flicker between two stations and %d just before a repeated platform, "
+        "with %d repeats of a flicker and "
         "%d at stations the route doesn't stop at left out",
         gathered.day,
         arrivals.arrivals,
         arrivals.timed,
         arrivals.too_far_apart,
         arrivals.flickered,
+        arrivals.before_repeat_split,
         arrivals.flicker_repeats,
         arrivals.not_stopped_at,
     )
