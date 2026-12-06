@@ -6,7 +6,9 @@ trip, never count as following each other. An arrival's headway runs from the
 latest earlier arrival there, whatever the service date of that train's trip,
 with trains that arrived in the same second taken in trip order. An arrival
 without a time, route or platform has no headway, and nor does the first there
-in the pings read.
+in the pings read. Nor does an arrival more than an hour after the train before,
+since such a gap is a break in service, such as a line's overnight shutdown,
+rather than a wait.
 
 A headway is also null when another train could have reached the platform
 between the two unseen, since the true headway would then be shorter. That is
@@ -22,6 +24,9 @@ import duckdb
 
 from .tables import RAIL_HEADWAYS, RAIL_STATION_ARRIVALS
 
+# A gap longer than this since the train before is a break in service, not a headway.
+LONG_GAP_MINUTES = 60
+
 
 @dataclass(frozen=True)
 class RailHeadwayCounts:
@@ -35,6 +40,7 @@ class RailHeadwayCounts:
     headways: int
     without_route_or_platform: int
     first_at_platform: int
+    after_long_gap: int
     unseen_train_between: int
 
 
@@ -78,6 +84,8 @@ WITH arrivals AS (
 reasons AS (
     SELECT a.*,
         CASE WHEN a.previous_arrival IS NULL THEN 'first_at_platform'
+            WHEN date_diff('second', a.previous_arrival, a.arrival_dt)
+                > {LONG_GAP_MINUTES * 60} THEN 'after_long_gap'
             WHEN {_UNSEEN_BETWEEN} THEN 'unseen_train_between'
             END AS no_headway
     FROM arrivals a
@@ -98,6 +106,7 @@ SELECT
     count(*) FILTER (WHERE headway_seconds IS NOT NULL),
     (SELECT count(*) FROM {_DATE_TIMED} AND NOT ({_KNOWN})),
     count(*) FILTER (WHERE no_headway = 'first_at_platform'),
+    count(*) FILTER (WHERE no_headway = 'after_long_gap'),
     count(*) FILTER (WHERE no_headway = 'unseen_train_between')
 FROM {RAIL_HEADWAYS}
 """  # noqa: S608

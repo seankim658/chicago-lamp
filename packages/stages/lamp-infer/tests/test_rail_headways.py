@@ -108,6 +108,7 @@ def test_an_arrival_follows_the_previous_train_at_the_platform(headways: Headway
         headways=3,
         without_route_or_platform=0,
         first_at_platform=3,
+        after_long_gap=0,
         unseen_train_between=0,
     )
 
@@ -190,3 +191,26 @@ def test_a_train_of_the_date_before_arriving_unseen_between_nulls_the_headway(
 
     assert rows == [("801", "Wilson south", None), ("802", "Wilson south", None)]
     assert counts.unseen_train_between == 2
+
+
+@pytest.mark.parametrize(("gap", "headway"), [(3600, 3600), (3601, None)])
+def test_an_arrival_over_an_hour_after_the_train_before_has_no_headway(
+    headways: Headways, gap: int, headway: int | None
+) -> None:
+    rows, counts = headways(*train("801", 0), *train("802", gap))
+
+    assert rows == [("801", "Wilson south", None), ("802", "Wilson south", headway)]
+    assert counts.after_long_gap == (0 if headway else 3)
+
+
+def test_the_first_train_after_an_overnight_shutdown_has_no_headway(headways: Headways) -> None:
+    before = int((MIDNIGHT - MORNING).total_seconds())
+    # The last train of the night reaches Wilson at 11:30 p.m., the first of the day at 4 a.m.
+    last = train("900", before - 1815)
+    first = train("801", before + 4 * 3600 - 15)
+
+    rows, counts = headways(*last, *first)
+
+    assert rows == [("801", "Wilson south", None)]
+    # Each of the morning train's three timed arrivals comes after the shutdown.
+    assert counts.after_long_gap == 3

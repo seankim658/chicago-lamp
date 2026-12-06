@@ -152,12 +152,14 @@ def _log_headways(gathered: GatheredRailDay) -> None:
     headways = gathered.headways
     logger.info(
         "service date %s: %d of %d timed rail arrivals have a headway. Without one, "
-        "%d have no GTFS route or platform, %d are the first at their platform "
-        "and %d may have had another train arrive unseen before them",
+        "%d have no GTFS route or platform, %d are the first at their platform, "
+        "%d came over an hour after the train before and "
+        "%d may have had another train arrive unseen before them",
         gathered.day,
         headways.headways,
         headways.timed_arrivals,
         headways.without_route_or_platform,
         headways.first_at_platform,
+        headways.after_long_gap,
         headways.unseen_train_between,
     )
