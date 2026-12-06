@@ -6,12 +6,13 @@ since departures can't be seen, and is null when either is unknown. Departure,
 dwell and the columns that need the trip's GTFS match are left null.
 
 Route, platform and parent station are the date's GTFS IDs, each null where
-the GTFS version has no match. A trip's direction is the one shared by the
-version's trips on its route that stop at the trip's platforms, leaving out
-platforms trips of both directions stop at. It is null when none of its
-platforms has one direction, or when they disagree. The events left without
-each ID are counted. A file that breaks an event rule is not stored, so the
-date's earlier file stays.
+the GTFS version has no match. A trip's direction is the one most of its
+events give, counting only events at platforms the version's trips on its
+route stop at in one direction. Trains can use either track at some stations,
+so one platform can disagree with the rest of a trip. The direction is null
+when none of a trip's platforms has one direction, or when two directions
+tie. The events left without each ID are counted. A file that breaks an
+event rule is not stored, so the date's earlier file stays.
 """
 
 import logging
@@ -33,7 +34,7 @@ logger = logging.getLogger(__name__)
 
 @dataclass(frozen=True)
 class RailUnmatchedCounts:
-    """How many events found no GTFS ID, and why trips found no direction.
+    """How many events found no GTFS ID, why trips found no direction, and how many took a majority.
 
     An event whose line has no route has no direction either, so it is
     counted only under routes.
@@ -45,7 +46,8 @@ class RailUnmatchedCounts:
     platforms: int
     direction_events: int
     trips_without_one_way_platform: int
-    trips_with_disagreeing_platforms: int
+    trips_with_tied_directions: int
+    trips_by_majority: int
 
 
 class RailEventOutput:
@@ -79,7 +81,8 @@ def _log_unmatched(day: date, counts: RailUnmatchedCounts) -> None:
     logger.info(
         "service date %s: %d rail events with no GTFS route among %d lines, "
         "%d with no GTFS platform among %d platforms, and %d with no GTFS direction, "
-        "from %d trips with no platform of one direction and %d whose platforms disagree",
+        "from %d trips with no platform of one direction and %d whose platforms tie. "
+        "%d trips took the direction most of their platforms give",
         day,
         counts.route_events,
         counts.lines,
@@ -87,7 +90,8 @@ def _log_unmatched(day: date, counts: RailUnmatchedCounts) -> None:
         counts.platforms,
         counts.direction_events,
         counts.trips_without_one_way_platform,
-        counts.trips_with_disagreeing_platforms,
+        counts.trips_with_tied_directions,
+        counts.trips_by_majority,
     )
 
 
@@ -136,8 +140,8 @@ _EVENT_VALUES = {
 def _matched(day: date) -> str:
     """Name the date's arrivals as matched, each with its trip's direction and its headway.
 
-    Each also carries how many directions its trip's one-way platforms name and
-    the time of its trip's previous arrival. Arrivals of other dates' trips are
+    Each also carries how many directions its trip's events at one-way
+    platforms name and the time of its trip's previous arrival. Arrivals of other dates' trips are
     left out, since they belong to those dates' files.
     """
     # Table names are constants and the date a quoted literal, so nothing is injected.
@@ -145,22 +149,32 @@ def _matched(day: date) -> str:
 WITH date_arrivals AS (
     SELECT * FROM {RAIL_STATION_ARRIVALS} WHERE service_date = DATE {quote(day.isoformat())}
 ),
-trip_directions AS (
-    SELECT a.trip_key,
-        count(DISTINCT d.direction_id) AS directions,
-        min(d.direction_id) AS direction_id
+direction_votes AS (
+    SELECT a.trip_key, d.direction_id, count(*) AS votes
     FROM date_arrivals a
-    LEFT JOIN {GTFS_RAIL_PLATFORM_DIRECTIONS} d
+    JOIN {GTFS_RAIL_PLATFORM_DIRECTIONS} d
         ON d.route_id = a.route_id AND d.stop_id = a.stop_id
-    GROUP BY a.trip_key
+    GROUP BY a.trip_key, d.direction_id
+),
+ranked_votes AS (
+    SELECT *,
+        rank() OVER (PARTITION BY trip_key ORDER BY votes DESC) AS place,
+        count(*) OVER (PARTITION BY trip_key) AS directions
+    FROM direction_votes
+),
+trip_directions AS (
+    SELECT trip_key, any_value(directions) AS directions,
+        CASE WHEN count(*) = 1 THEN any_value(direction_id) END AS direction_id
+    FROM ranked_votes
+    WHERE place = 1
+    GROUP BY trip_key
 ),
 matched AS (
-    SELECT a.*, h.headway_seconds, t.directions,
-        CASE WHEN t.directions = 1 THEN t.direction_id END AS direction_id,
+    SELECT a.*, h.headway_seconds, coalesce(t.directions, 0) AS directions, t.direction_id,
         lag(a.arrival_dt) OVER (PARTITION BY a.trip_key ORDER BY a.arrival_seq)
             AS previous_arrival
     FROM date_arrivals a
-    JOIN trip_directions t USING (trip_key)
+    LEFT JOIN trip_directions t USING (trip_key)
     LEFT JOIN {RAIL_HEADWAYS} h USING (trip_key, arrival_seq)
 )"""  # noqa: S608
 
@@ -175,6 +189,7 @@ SELECT count(*) FILTER (WHERE {_NO_ROUTE}), count(DISTINCT line) FILTER (WHERE {
     count(DISTINCT platform) FILTER (WHERE {_NO_PLATFORM}),
     count(*) FILTER (WHERE {_NO_DIRECTION}),
     count(DISTINCT trip_key) FILTER (WHERE {_NO_DIRECTION} AND directions = 0),
-    count(DISTINCT trip_key) FILTER (WHERE {_NO_DIRECTION} AND directions > 1)
+    count(DISTINCT trip_key) FILTER (WHERE {_NO_DIRECTION} AND directions > 1),
+    count(DISTINCT trip_key) FILTER (WHERE direction_id IS NOT NULL AND directions > 1)
 FROM matched
 """  # noqa: S608

@@ -157,7 +157,25 @@ def test_a_trip_takes_the_direction_of_its_one_way_platforms(infer: Infer) -> No
     assert events.select("direction_id").distinct().fetchall() == [(1,)]
 
 
-def test_a_trip_whose_platforms_disagree_has_no_direction(
+def test_a_trip_takes_the_direction_most_of_its_platforms_give(
+    infer: Infer, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.INFO)
+
+    # Two southbound platforms and one northbound one, as at a station using either track.
+    events = infer(
+        ping(0, "A"),
+        ping(30, "B"),
+        ping(60, "C"),
+        ping(90, "A", platform=NORTH["A"]),
+        ping(120, "D"),
+    )
+
+    assert events.select("direction_id").distinct().fetchall() == [(1,)]
+    assert "1 trips took the direction most of their platforms give" in caplog.text
+
+
+def test_a_trip_whose_platforms_tie_has_no_direction(
     infer: Infer, caplog: pytest.LogCaptureFixture
 ) -> None:
     caplog.set_level(logging.INFO)
@@ -169,6 +187,7 @@ def test_a_trip_whose_platforms_disagree_has_no_direction(
         "2 with no GTFS direction, from 0 trips with no platform of one direction and 1 whose"
         in (caplog.text)
     )
+    assert "0 trips took the direction most of their platforms give" in caplog.text
 
 
 def test_a_trip_with_only_two_way_platforms_has_no_direction(
