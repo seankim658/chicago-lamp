@@ -30,13 +30,10 @@ GTFS_RAIL_PLATFORM_DIRECTIONS = "gtfs_rail_platform_directions"
 GTFS_RAIL_ROUTE_STATIONS = "gtfs_rail_route_stations"
 # The train pings of the collection dates before, of and after the service date, as compacted.
 RAIL_PINGS = "rail_pings"
-# The service date's train pings sorted into trips, one row per ping kept.
+# The train pings read sorted into trips of every service date, one row per ping kept.
 RAIL_TRIP_PINGS = "rail_trip_pings"
-# When each rail trip of another service date ran, by its line, first and last ping and
-# the next ping of its run.
-RAIL_OTHER_DATE_TRIPS = "rail_other_date_trips"
 # Each arrival of a rail trip at a station, from a change of its next station, with its GTFS IDs.
 RAIL_STATION_ARRIVALS = "rail_station_arrivals"
-# The headway of each timed rail arrival, the time since the train before it reached the same
-# platform, and why it has none when it doesn't.
+# The headway of each timed rail arrival of the service date, the time since the train before
+# it reached the same platform, and why it has none when it doesn't.
 RAIL_HEADWAYS = "rail_headways"

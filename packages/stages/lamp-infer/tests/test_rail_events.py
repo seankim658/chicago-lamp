@@ -226,6 +226,20 @@ def test_an_arrival_carries_the_time_since_the_train_before_at_its_platform(
     ]
 
 
+def test_a_trip_of_the_date_before_has_no_events_but_gives_the_next_train_a_headway(
+    infer: Infer,
+) -> None:
+    # A trip starting at 11:59 p.m. the night before, in the service date's file.
+    start = -int((MORNING - datetime(2026, 11, 27, 5, 59, tzinfo=UTC)).total_seconds())
+    late = (ping(start, "A", rn="800"), ping(start + 30, "B", rn="800"))
+    following = (ping(start + 300, "A", rn="801"), ping(start + 330, "B", rn="801"))
+
+    events = infer(*late, *following)
+
+    rows = events.select("vehicle_label, stop_sequence, headway_seconds").fetchall()
+    assert rows == [("801", 1, 300)]
+
+
 def test_the_file_has_every_event_column_with_its_declared_type(infer: Infer) -> None:
     events = infer(*TRIP)
 

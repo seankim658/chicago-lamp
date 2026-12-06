@@ -71,7 +71,7 @@ def build(train_connection: TrainConnection, store: LocalStore, tmp_path: Path) 
 
 
 def arrivals_of(connection: duckdb.DuckDBPyConnection) -> tuple[list[Arrival], RailArrivalCounts]:
-    counts = build_rail_arrivals(connection)
+    counts = build_rail_arrivals(connection, DAY)
     # The table name is a constant, so nothing is injected.
     rows = connection.execute(
         "SELECT trip_key, arrival_seq, station, platform, arrival_dt, arrival_method "  # noqa: S608
@@ -227,7 +227,7 @@ def test_an_arrival_carries_the_gtfs_route_platform_and_station_it_matches(
         f"INSERT INTO {GTFS_RAIL_PLATFORMS} VALUES ('platform Wilson', 'Wilson')"  # noqa: S608
     )
     build_rail_trip_pings(connection, DAY)
-    build_rail_arrivals(connection)
+    build_rail_arrivals(connection, DAY)
 
     rows = connection.execute(
         f"SELECT station, route_id, stop_id, parent_station FROM {RAIL_STATION_ARRIVALS} "  # noqa: S608

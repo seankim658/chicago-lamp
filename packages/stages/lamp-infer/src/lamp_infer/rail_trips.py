@@ -1,4 +1,4 @@
-"""A service date's train pings sorted into trips, one journey of one run each.
+"""The train pings read for a service date sorted into trips, one journey of one run each.
 
 Train Tracker names a train by its line and run number, but a run number names
 a train's work for part of a day, not one trip. So a run's pings, in the order
@@ -19,10 +19,9 @@ until no trip has such a repeat. The ping before such a cut is marked, since
 when the train reached the station it named is unknown.
 
 A trip's service date is the Chicago date of its first ping, and its key names
-its date, line, run and the UTC instant of that ping. Only the service date's
-own trips are kept. Of other dates' trips, only when each ran is kept, as its
-line, first and last ping and the next ping of its run, since headways must
-know when another date's train could have been on the line. Each ping also
+its date, line, run and the UTC instant of that ping. Trips of the dates either
+side are kept too, since a headway can run from a train of another date. Only
+the service date's trips are counted. Each ping also
 carries the next ping of its run, even one in the next trip, and whether that
 ping is in the same trip, since a train reaches the last station of a trip
 only as its next station moves on to the first of the next. A ping polled on
@@ -36,7 +35,7 @@ from datetime import date
 
 import duckdb
 
-from .tables import RAIL_OTHER_DATE_TRIPS, RAIL_PINGS, RAIL_TRIP_PINGS
+from .tables import RAIL_PINGS, RAIL_TRIP_PINGS
 
 # A wait longer than this between two pings of a run starts a new trip.
 OUT_OF_SERVICE_MINUTES = 30
@@ -47,7 +46,7 @@ LOOP_DESTINATION = "Loop"
 
 @dataclass(frozen=True)
 class RailTripPingCounts:
-    """How many pings the date's trips hold, why other pings were left out, and why trips start.
+    """How many pings the date's trips hold, how many other pings there are, and why trips start.
 
     The causes count only cuts that start a trip of the date, and a cut with
     both causes is counted under each.
@@ -74,14 +73,13 @@ def build_rail_trip_pings(connection: duckdb.DuckDBPyConnection, day: date) -> R
     connection.execute(f"DROP TABLE {_STARTS}")
     causes = _causes(connection, day)
     other_dates = _count(connection, _COUNT_OTHER_DATES, [day])
-    connection.execute(_CREATE_TRIP_PINGS, [day])
-    connection.execute(_CREATE_OTHER_DATE_TRIPS, [day])
+    connection.execute(_CREATE_TRIP_PINGS)
     connection.execute(f"DROP TABLE {_CUT}")
     return RailTripPingCounts(
-        kept=_count(connection, _COUNT_KEPT),
+        kept=_count(connection, _COUNT_KEPT, [day]),
         without_run=without_run,
         other_dates=other_dates,
-        trips=_count(connection, _COUNT_TRIPS),
+        trips=_count(connection, _COUNT_TRIPS, [day]),
         destination_changes=causes[0],
         loop_changes=causes[1],
         out_of_service=causes[2],
@@ -273,21 +271,9 @@ SELECT
     next_in_trip,
     before_repeat_split
 FROM {_CUT}
-WHERE service_date = ?
 ORDER BY trip_key, prdt_utc
 """  # noqa: S608
 
-_CREATE_OTHER_DATE_TRIPS = f"""
-CREATE TABLE {RAIL_OTHER_DATE_TRIPS} AS
-SELECT
-    line,
-    min(prdt_utc) AS first_ping,
-    max(prdt_utc) AS last_ping,
-    arg_max(next_prdt_utc, prdt_utc) AS next_ping
-FROM {_CUT}
-WHERE service_date <> ?
-GROUP BY {_RUN}, trip
-"""  # noqa: S608
-
-_COUNT_KEPT = f"SELECT count(*) FROM {RAIL_TRIP_PINGS}"  # noqa: S608
-_COUNT_TRIPS = f"SELECT count(DISTINCT trip_key) FROM {RAIL_TRIP_PINGS}"  # noqa: S608
+_DATE_TRIP_PINGS = f"{RAIL_TRIP_PINGS} WHERE service_date = ?"
+_COUNT_KEPT = f"SELECT count(*) FROM {_DATE_TRIP_PINGS}"  # noqa: S608
+_COUNT_TRIPS = f"SELECT count(DISTINCT trip_key) FROM {_DATE_TRIP_PINGS}"  # noqa: S608

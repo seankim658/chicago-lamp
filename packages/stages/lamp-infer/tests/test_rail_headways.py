@@ -66,13 +66,14 @@ def headways(train_connection: TrainConnection, store: LocalStore, tmp_path: Pat
         load_rail_gtfs_ids(connection, InputFiles(store, connection, tmp_path), None)
         _add_red_line(connection, platforms)
         build_rail_trip_pings(connection, DAY)
-        build_rail_arrivals(connection)
-        counts = build_rail_headways(connection)
+        build_rail_arrivals(connection, DAY)
+        counts = build_rail_headways(connection, DAY)
         # The table names are constants, so nothing is injected.
         rows = connection.execute(
             f"SELECT a.rn, a.platform, h.headway_seconds FROM {RAIL_STATION_ARRIVALS} a "  # noqa: S608
             f"LEFT JOIN {RAIL_HEADWAYS} h USING (trip_key, arrival_seq) "
-            "WHERE a.station = 'Wilson' ORDER BY a.arrival_dt, a.rn"
+            "WHERE a.station = 'Wilson' AND a.service_date = ? ORDER BY a.arrival_dt, a.rn",
+            [DAY],
         ).fetchall()
         return rows, counts
 
@@ -108,7 +109,6 @@ def test_an_arrival_follows_the_previous_train_at_the_platform(headways: Headway
         without_route_or_platform=0,
         first_at_platform=3,
         unseen_train_between=0,
-        other_service_date_between=0,
     )
 
 
@@ -161,36 +161,32 @@ def test_a_train_whose_unknown_arrival_falls_outside_the_two_leaves_the_headway(
     assert ("802", "Wilson south", 300) in rows
 
 
-def test_a_trip_of_another_service_date_on_the_line_between_nulls_the_headway(
+def test_an_arrival_after_midnight_follows_a_train_of_the_date_before(
     headways: Headways,
 ) -> None:
-    # A train that left before midnight, at stations north of Wilson until after the two.
     before = int((MIDNIGHT - MORNING).total_seconds())
-    late = [ping("900", before - 300 + index * 60, "Howard") for index in range(16)]
+    late = train("900", before - 120)
+    first = train("801", before + 180)
+
+    rows, counts = headways(*late, *first)
+
+    # Only the service date's arrival is kept, with its headway from the train before midnight.
+    assert rows == [("801", "Wilson south", 300)]
+    assert counts.first_at_platform == 0
+
+
+def test_a_train_of_the_date_before_arriving_unseen_between_nulls_the_headway(
+    headways: Headways,
+) -> None:
+    before = int((MIDNIGHT - MORNING).total_seconds())
+    earlier = train("899", before - 600)
+    # A train that started before midnight and reached Wilson unseen, 200 seconds between pings.
+    unseen = [ping("900", before - 60, "Howard"), ping("900", before - 30, "Wilson")]
+    unseen += train("900", before + 170)[1:]
     first = train("801", before + 60)
     second = train("802", before + 360)
 
-    rows, counts = headways(*late, *first, *second)
+    rows, counts = headways(*earlier, *unseen, *first, *second)
 
     assert rows == [("801", "Wilson south", None), ("802", "Wilson south", None)]
-    assert counts.other_service_date_between == 3
-
-
-@pytest.mark.parametrize(("next_after", "headway"), [(90, None), (200, 300)])
-def test_another_dates_trip_runs_on_to_its_runs_next_ping_only_within_two_minutes(
-    headways: Headways, next_after: int, headway: int | None
-) -> None:
-    before = int((MIDNIGHT - MORNING).total_seconds())
-    # The trip's last ping is at 11:59 p.m., and the run's next starts a trip of the date.
-    late = [
-        ping("900", before - 300, "Jarvis", destNm="Howard"),
-        ping("900", before - 60, "Howard", destNm="Howard"),
-        ping("900", before - 60 + next_after, "Jarvis"),
-    ]
-    # Arrivals at Wilson 10 and 310 seconds after midnight.
-    first = train("801", before, step=20)
-    second = train("802", before + 300, step=20)
-
-    rows, _ = headways(*late, *first, *second)
-
-    assert rows == [("801", "Wilson south", None), ("802", "Wilson south", headway)]
+    assert counts.unseen_train_between == 2

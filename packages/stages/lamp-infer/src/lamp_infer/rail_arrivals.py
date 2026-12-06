@@ -29,6 +29,7 @@ the version has no match.
 """
 
 from dataclasses import dataclass
+from datetime import date
 
 import duckdb
 from lamp_schemas import TimeMethod
@@ -61,13 +62,13 @@ class RailArrivalCounts:
     not_stopped_at: int
 
 
-def build_rail_arrivals(connection: duckdb.DuckDBPyConnection) -> RailArrivalCounts:
-    """Create the station arrival table from the trip pings, and count its arrivals."""
+def build_rail_arrivals(connection: duckdb.DuckDBPyConnection, day: date) -> RailArrivalCounts:
+    """Create the station arrival table from every trip's pings, and count the date's arrivals."""
     connection.execute(_CREATE_MARKED)
-    left_out = _counts(connection, _COUNT_LEFT_OUT)
+    left_out = _counts(connection, _COUNT_LEFT_OUT, day)
     connection.execute(_CREATE_ARRIVALS)
     connection.execute(f"DROP TABLE {_MARKED}")
-    kept = _counts(connection, _COUNT_ARRIVALS)
+    kept = _counts(connection, _COUNT_ARRIVALS, day)
     return RailArrivalCounts(
         arrivals=kept[0],
         timed=kept[1],
@@ -79,14 +80,15 @@ def build_rail_arrivals(connection: duckdb.DuckDBPyConnection) -> RailArrivalCou
     )
 
 
-def _counts(connection: duckdb.DuckDBPyConnection, query: str) -> tuple[int, ...]:
-    row = connection.execute(query).fetchone()
+def _counts(connection: duckdb.DuckDBPyConnection, query: str, day: date) -> tuple[int, ...]:
+    row = connection.execute(query, [day]).fetchone()
     if row is None:
         raise duckdb.Error(f"DuckDB returned no counts for {query}")
     return tuple(int(value) for value in row)
 
 
-# Every query below is built from constants, so nothing is injected.
+# Every query below is built from constants, with values passed as parameters,
+# so nothing is injected.
 
 _MARKED = "marked_rail_changes"
 
@@ -155,6 +157,7 @@ ORDER BY trip_key, arrival_seq
 _COUNT_LEFT_OUT = f"""
 SELECT count(*) FILTER (WHERE returns), count(*) FILTER (WHERE not_stopped_at AND NOT returns)
 FROM {_MARKED}
+WHERE service_date = ?
 """  # noqa: S608
 
 _COUNT_ARRIVALS = f"""
@@ -162,4 +165,5 @@ SELECT count(*), count(arrival_dt),
     count(*) FILTER (WHERE gap_seconds > {GAP_LIMIT_SECONDS}), count(*) FILTER (WHERE flickered),
     count(*) FILTER (WHERE before_repeat_split)
 FROM {RAIL_STATION_ARRIVALS}
+WHERE service_date = ?
 """  # noqa: S608
