@@ -10,11 +10,11 @@ Every time is a UTC instant. Read it in `America/Chicago` to get local time.
 
 Bus Tracker reports each bus about once a minute, so most stop times are worked out from the pings either side of the stop. Each time says how it was found.
 
-| Method         | Meaning                                                                                                                                                |
-| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `observed`     | Two or more pings placed the bus within 100 feet of the stop. Arrival is the first of them and departure the last.                                    |
-| `interpolated` | The bus passed the stop between two pings. The time is worked out in proportion to distance, and is both arrival and departure.                       |
-| `poll_change`  | Rail only. The time is the midpoint between the last poll before a change and the first poll after it.                                                |
+| Method         | Meaning                                                                                                                                          |
+| -------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `observed`     | Two or more pings placed the bus within 100 feet of the stop. Arrival is the first of them and departure the last.                               |
+| `interpolated` | The bus passed the stop between two pings. The time is worked out in proportion to distance, and is both arrival and departure.                  |
+| `poll_change`  | Rail only. The train's next station changed between two of its reports, and the time is halfway between the times Train Tracker stamped on them. |
 
 An interpolated time is good to roughly a minute, not to the second. It assumes the bus kept a steady speed between the two pings, so a stop the bus waited at between pings gets one time for both arrival and departure.
 

@@ -24,7 +24,8 @@ class TimeMethod(StrEnum):
     OBSERVED = "observed"
     # The time was worked out between two pings on either side of the stop.
     INTERPOLATED = "interpolated"
-    # The time is the midpoint between the last poll before a change and the first after it.
+    # The time is halfway between the prdt of a train's last ping before its next station
+    # changed and of its first ping after.
     POLL_CHANGE = "poll_change"
 
 
