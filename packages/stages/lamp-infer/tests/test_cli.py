@@ -92,6 +92,16 @@ def test_a_failing_date_logs_why_and_exits_1(capsys: pytest.CaptureFixture[str])
     assert STORAGE_KEY not in err
 
 
+@pytest.mark.usefixtures("bucket")
+def test_a_date_infers_bus_and_rail_each_on_its_own(capsys: pytest.CaptureFixture[str]) -> None:
+    assert main(["run", "--date", "2026-11-26"]) == EXIT_FAILED
+
+    err = capsys.readouterr().err
+    assert "could not gather bus inputs for service date 2026-11-26" in err
+    assert "could not gather rail inputs for service date 2026-11-26" in err
+    assert "compacted/train_positions/2026-11-25.parquet is not in storage" in err
+
+
 def test_settings_that_are_not_valid_exit_2_without_showing_values(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
