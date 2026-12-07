@@ -1,9 +1,10 @@
-"""A check of the buffer for gaps in collection, overdue uploads and the disk filling up.
+"""A check of the buffer for gaps in collection, lost calls, overdue uploads and the disk.
 
 It only reads files, so it runs beside the collector and the uploader without
 touching either. A feed is healthy while its newest successful poll is under 10
-minutes old. A poll succeeds when every one of its calls ended ok, on either
-attempt.
+minutes old and it has lost no more than a tenth of its recent calls. A poll
+succeeds when every one of its calls ended ok, on either attempt. A feed with
+no successful poll is reported for that alone, since it has lost every call.
 """
 
 import shutil
@@ -16,6 +17,7 @@ from lamp_schemas import Feed
 from lamp_storage import LocalStore
 
 from .journal_attempts import Attempt, recent_attempts
+from .partial_outage import LOOKBACK, lost_call_problems
 from .upload_overdue import upload_problems
 
 MAX_GAP = timedelta(minutes=10)
@@ -48,15 +50,10 @@ class HealthCheck:
         return problems
 
     def _feed_problems(self, now: datetime) -> list[str]:
-        newest = _newest_successes(recent_attempts(self._store, now, MAX_GAP))
-        problems: list[str] = []
-        for feed in self._feeds:
-            success = newest.get(feed.value)
-            if success is None:
-                problems.append(f"{feed}: no successful poll in the last 10 minutes")
-            elif now - success > MAX_GAP:
-                problems.append(f"{feed}: no successful poll since {success:%H:%M:%S} UTC")
-        return problems
+        attempts = list(recent_attempts(self._store, now, max(MAX_GAP, LOOKBACK)))
+        gaps = _gap_problems(attempts, now, self._feeds)
+        polling = [feed for feed in self._feeds if feed not in gaps]
+        return [*gaps.values(), *lost_call_problems(attempts, now, polling)]
 
     def _disk_problem(self) -> str | None:
         free = shutil.disk_usage(self._buffer_dir).free
@@ -66,6 +63,21 @@ class HealthCheck:
             f"disk: {free / 10**9:.1f} GB free under {self._buffer_dir}, "
             f"below {self._min_free_bytes / 10**9:.0f} GB"
         )
+
+
+def _gap_problems(
+    attempts: Iterable[Attempt], now: datetime, feeds: Collection[Feed]
+) -> dict[Feed, str]:
+    """Describe each feed whose newest successful poll is over 10 minutes old."""
+    newest = _newest_successes(attempts)
+    problems: dict[Feed, str] = {}
+    for feed in sorted(feeds):
+        success = newest.get(feed.value)
+        if success is None:
+            problems[feed] = f"{feed}: no successful poll in the last 10 minutes"
+        elif now - success > MAX_GAP:
+            problems[feed] = f"{feed}: no successful poll since {success:%H:%M:%S} UTC"
+    return problems
 
 
 def _newest_successes(attempts: Iterable[Attempt]) -> dict[str, datetime]:

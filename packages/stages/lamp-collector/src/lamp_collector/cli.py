@@ -51,9 +51,10 @@ def main(argv: Sequence[str] | None = None) -> int:
     commands.add_parser(
         "health",
         help="Check LAMP_BUFFER_DIR for a feed with no successful poll in 10 minutes, "
-        "for a file still not uploaded 2 hours after it was due, and for under 10 GB of "
-        "free disk, check that LAMP_GTFS_STATE_FILE shows a GTFS fetch in the last 24 "
-        "hours and, when each is set, that LAMP_COMPACT_STATE_FILE and "
+        "for a feed that lost over 10 percent of its calls in the 15 minutes before the "
+        "newest minute, for a file still not uploaded 2 hours after it was due, and for "
+        "under 10 GB of free disk, check that LAMP_GTFS_STATE_FILE shows a GTFS fetch in "
+        "the last 24 hours and, when each is set, that LAMP_COMPACT_STATE_FILE and "
         "LAMP_INFER_STATE_FILE show a nightly compaction and inference in the last 26 "
         "hours. Report the GTFS, compaction and inference results to LAMP_GTFS_PING_URL, "
         "LAMP_COMPACT_PING_URL and LAMP_INFER_PING_URL when they are set, and everything "
@@ -161,6 +162,7 @@ def _stage_problems(stage: Stage, state_file: Path, now: datetime) -> list[str]:
 def _all_well(found: Found) -> str:
     checked = [
         "every feed polled successfully in the last 10 minutes",
+        "no feed lost over 10 percent of its calls in the last 15 minutes",
         "every file due over 2 hours ago is uploaded",
         "a GTFS fetch succeeded in the last 24 hours",
     ]

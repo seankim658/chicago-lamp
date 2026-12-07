@@ -100,6 +100,46 @@ def test_a_row_still_being_written_is_ignored(store: LocalStore, tmp_path: Path)
     assert check(store, tmp_path) == []
 
 
+def train_polls_losing(store: LocalStore, lost: range) -> None:
+    """Record the 30 train polls before the newest minute, newest first, those in `lost` failing."""
+    for number in range(30):
+        ago = timedelta(seconds=75 + 30 * number)
+        if number in lost:
+            record(store, TRAIN, ago, Status.HTTP_ERROR)
+            record(store, TRAIN, ago, Status.HTTP_ERROR, attempt=2)
+        else:
+            record(store, TRAIN, ago)
+
+
+def test_a_feed_losing_over_10_percent_of_its_calls_is_reported(
+    store: LocalStore, tmp_path: Path
+) -> None:
+    record(store, BUS, timedelta(seconds=45))
+    train_polls_losing(store, lost=range(4))
+
+    assert check(store, tmp_path) == [
+        "train_positions: 4 of 30 calls (13.3%) failed on every attempt "
+        "in the 15 minutes to 06:02:15 UTC"
+    ]
+
+
+def test_lost_calls_in_the_previous_hours_file_count(store: LocalStore, tmp_path: Path) -> None:
+    record(store, BUS, timedelta(seconds=45))
+    train_polls_losing(store, lost=range(26, 30))
+
+    assert journal_key(NOW - timedelta(seconds=75 + 30 * 26)) != journal_key(NOW)
+    assert check(store, tmp_path)[0].startswith("train_positions: 4 of 30 calls")
+
+
+def test_a_feed_with_no_successful_poll_is_not_also_reported_for_lost_calls(
+    store: LocalStore, tmp_path: Path
+) -> None:
+    record(store, BUS, timedelta(seconds=45))
+    train_polls_losing(store, lost=range(30))
+
+    assert check(store, tmp_path) == ["train_positions: no successful poll in the last 10 minutes"]
+
+
 def test_feeds_outside_the_expected_set_are_not_checked(store: LocalStore, tmp_path: Path) -> None:
     both_feeds_ok(store, timedelta(seconds=45))
 
