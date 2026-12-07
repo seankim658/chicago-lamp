@@ -56,8 +56,8 @@ CTA's feeds only show the present, so a position that wasn't collected when CTA 
 
 ### Polls that never happen
 
-- **A slow poll skips the next one.** When CTA is slow to answer, a poll can run past the next poll's time, and that next poll is skipped. This happens only while CTA is struggling. In the first 10 days of collection, 6 bus polls were skipped this way, and no train polls.
-- **A restart can miss a poll.** When the collector restarts, such as when new code is installed, a poll can fall in the second it is down. Each restart costs at most one poll of each feed. In the first 10 days of collection, restarts cost 3 polls of each feed.
+- **A slow poll skips the next one.** When CTA is slow to answer, a poll can run past the next poll's time, and that next poll is skipped. This happens only while CTA is struggling, and is rare.
+- **A restart can miss a poll.** When the collector restarts, such as when new code is installed, a poll can fall in the second it is down. Each restart costs at most one poll of each feed.
 
 The coverage log has no row for a poll that never happened, so these show up as gaps in it.
 
@@ -65,7 +65,7 @@ The coverage log has no row for a poll that never happened, so these show up as 
 
 A call that fails on both attempts leaves its routes out of that poll. Bus Tracker answers for 10 routes per call, so one failed bus call leaves out the buses of those 10 routes for 30 seconds. Most failures are on CTA's side, such as refused connections, timeouts, or error messages from CTA's servers.
 
-A short failure costs little, since a bus or train missed in one poll is usually seen in the next. A long one leaves a gap in every trip it touches. For example, from about 3 to 5 p.m. on December 1, 2026, CTA's servers failed about one bus call in seven, and each route lost about 18 minutes of positions spread across those two hours.
+A short failure costs little, since a bus or train missed in one poll is usually seen in the next. A long one leaves a gap in every trip it touches. When CTA's servers fail a share of calls for an hour or more, every route loses positions spread across that time, even though some polls still succeed.
 
 ### Vehicles the feeds don't show
 
@@ -112,7 +112,7 @@ A fall that the bus's next ping undoes within 2 minutes, by coming back to or pa
 
 ### 3. Drop pings that go backwards
 
-GPS error can put a bus a little behind where it already was. A ping behind the furthest point the bus had reached on its current pattern is left out, so no stop is crossed twice. A ping at the same point is kept, since a bus standing at a stop reports the same distance more than once. On December 4, 2026, this left out about 1 ping in 180.
+GPS error can put a bus a little behind where it already was. A ping behind the furthest point the bus had reached on its current pattern is left out, so no stop is crossed twice. A ping at the same point is kept, since a bus standing at a stop reports the same distance more than once.
 
 ### 4. Find each stop on the pattern
 
@@ -122,7 +122,7 @@ A journey passed a stop when the stop lies between its first and last ping on th
 
 ### 5. Time each stop
 
-A bus's pings come about 30 seconds apart, as often as Bus Tracker is polled. On December 4 and 6, 2026, half the gaps between one bus's pings were 30 seconds or less, 90 percent were 43 seconds or less, and 99 percent were under a minute.
+A bus's pings come about 30 seconds apart, as often as Bus Tracker is polled. A missed poll or a bus that reports late makes a longer gap now and then.
 
 Each stop's time is found in one of three ways, and names which, as one of the methods in the data dictionary's [Time methods](data-dictionary.md#time-methods) table. A time is never guessed. It is null when the pings can't support it.
 
@@ -130,7 +130,7 @@ Each stop's time is found in one of three ways, and names which, as one of the m
 - **Worked out between pings (`interpolated`).** Otherwise, the time is worked out between the last ping short of the stop and the next one, in proportion to distance. It assumes the bus kept a steady speed between the two, so it is both arrival and departure, and dwell is unknown. It can be off by up to the gap between the two pings.
 - **Unknown (null).** The time is left null when the two pings are more than 2 minutes apart, when the bus would have had to move between them faster than 60 miles an hour, or when no ping comes before the stop. A move faster than any bus goes is a jump in the reported position, not travel.
 
-On December 4, 2026, about 11 percent of the stops buses passed were seen, 88 percent were worked out between pings, and 1.4 percent were left without a time.
+Most stop times are worked out between pings. Fewer are seen at the stop, and a small share is left without a time.
 
 ### 6. Work out travel times and headways
 
@@ -156,7 +156,7 @@ Each night, one service date of train reports becomes one file of rail events, w
 
 A train trip's service date is the Chicago date of its first report, since CTA's rail schedule starts each day at midnight. Reports are read from the day before, the day itself and the day after, so a trip running past midnight is whole, and one already under way at midnight keeps the date it started on. A report seen in polls on both sides of midnight is kept once.
 
-Every time comes from the time Train Tracker stamped on a report, not from when it was polled. Reports were 10 to 45 seconds old when first polled, so poll times would make every arrival late.
+Every time comes from the time Train Tracker stamped on a report, not from when it was polled. A report is often several seconds old by the time it is polled, so poll times would make every arrival late.
 
 A report without a line, run number, time or next station can't place a train, so it is left out.
 
@@ -183,8 +183,6 @@ A station arrival has no time in three cases.
 - **The run seems to go back.** The arrival just before a split at a repeated platform (step 2) has no time, since the run number may have moved to another train there.
 
 A train also names stations its line runs through without stopping, such as the Red and Brown Line stations a Purple Line express passes. An arrival at a station no trip of its route stops at is left out.
-
-On December 4, 2026, 94 percent of arrivals had a time.
 
 ### 4. Work out travel times and headways
 
@@ -214,7 +212,7 @@ Where the feeds can't support a value, it is null. A null means "not known", nev
 - **An ID the schedule doesn't have.** A route, stop, platform or direction the day's schedule doesn't match is null, and the row keeps its times.
 - **A direction the schedule doesn't give.** On lines where CTA's schedule gives both ways the same `direction_id`, the rows keep it rather than one worked out from the feeds. See [Known limits](#known-limits).
 - **Arrivals of Yellow Line trains.** Train Tracker drops them before their next station moves on, so none can be seen, and none are made up. See [Known limits](#known-limits).
-- **Where a train is.** Train Tracker gives each train a map position, but those positions jump about, with over a thousand stray ones a day on the Blue Line alone. They are never used. Only the station a train names is.
+- **Where a train is.** Train Tracker gives each train a map position, but those positions often jump to stray spots and back. They are never used. Only the station a train names is.
 
 ## How the archive checks itself
 
@@ -222,7 +220,7 @@ Besides the rules every file must pass before it is stored (see [buses](#8-check
 
 Bus Tracker doesn't say which scheduled trip a bus is running, so the two can't be matched one by one. Instead, each route and direction is split into blocks of 3 hours, from 3 a.m. to 3 a.m. the next day, and each block counts the trips the schedule starts in it and the journeys seen starting in it. A journey counts only when it has a route, a direction and a time at 5 or more stops, so a fragment of a journey doesn't count as a trip. A block's seen trips are the smaller of its two counts, so an extra or split journey never makes up for a trip that wasn't seen. The day's share is its seen trips over its scheduled trips.
 
-On December 4, 2026, 17,927 of 19,295 scheduled bus trips were seen, or 92.9 percent. A trip can be missing because collection missed it or because CTA didn't run it, and the count can't tell those apart. There is no such count for trains yet.
+A trip can be missing because collection missed it or because CTA didn't run it, and the count can't tell those apart. There is no such count for trains.
 
 ## Known limits
 
@@ -230,7 +228,7 @@ On December 4, 2026, 17,927 of 19,295 scheduled bus trips were seen, or 92.9 per
 
 ### Buses
 
-These come from how Bus Tracker reports buses. The three that give false times each touch well under 1 percent of stop times.
+These come from how Bus Tracker reports buses. The three that give false times are rare.
 
 - **A first stop's dwell includes layover.** A bus waiting at the start of its route before leaving shows a long dwell at its first stop.
 - **A headway after a long gap in service is kept.** It is the true wait a rider at the stop would have had.
@@ -242,7 +240,7 @@ These come from how Bus Tracker reports buses. The three that give false times e
 
 These come from how Train Tracker reports trains and how CTA's schedule describes its lines.
 
-- **Travel times include holds.** CTA sometimes holds trains between stations, most often late at night on the Blue Line between Jefferson Park and Harlem and on the Red Line south of Roosevelt. A held train can go 20 minutes without a report, and the travel time to its next station includes the whole hold.
+- **Travel times include holds.** CTA sometimes holds trains between stations, most often late at night. A held train can go many minutes without a report, and the travel time to its next station includes the whole hold.
 - **Stations a line runs through without stopping have no events.** Purple Line express trains name the Red and Brown Line stations they pass, and those give no rows.
 - **A train sent off its line keeps only its line's stations.** On weekdays CTA moves some trains between lines around the rush hours, such as Orange Line trains to Kimball and Brown Line trains to Midway. Such a train keeps its own line's `route_id`, and has rows only at stations its line stops at. Orange Line trains going to Kimball use Loop platforms their line never uses, so they have no `direction_id`.
 - **The Yellow Line has no events.** Train Tracker shows a Yellow Line train only while it heads for Oakton-Skokie, and drops it once it leaves for Howard or Dempster-Skokie. Its next station never moves on, so no arrival can be seen.
