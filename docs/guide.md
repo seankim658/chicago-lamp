@@ -122,6 +122,8 @@ A journey passed a stop when the stop lies between its first and last ping on th
 
 ### 5. Time each stop
 
+A bus's pings come about 30 seconds apart, as often as Bus Tracker is polled. On December 4 and 6, 2026, half the gaps between one bus's pings were 30 seconds or less, 90 percent were 43 seconds or less, and 99 percent were under a minute.
+
 Each stop's time is found in one of three ways, and names which, as one of the methods in the data dictionary's [Time methods](data-dictionary.md#time-methods) table. A time is never guessed. It is null when the pings can't support it.
 
 - **Seen at the stop (`observed`).** When two or more pings put the bus within 100 feet of the stop, about a bus length plus GPS error, the bus was seen there. Arrival is the first of those pings, departure the last, and dwell the time between. A ping within 100 feet of two stops counts only toward the nearer one.
