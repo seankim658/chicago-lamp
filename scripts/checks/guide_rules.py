@@ -2,9 +2,11 @@
 
 Each row of the table under the guide's "Every rule and number" heading names a
 rule in plain words, links to the file that sets it, and quotes one line of
-that file in backticks. The quoted line must still be a line of the linked
-file, ignoring indentation, so a number changed in the code fails here until
-its row is changed too. A row that only names a group of rules has no link.
+that file in backticks. Links point at the repository's main branch on GitHub,
+so they work wherever the guide is read, and are checked against the same path
+in this checkout. The quoted line must still be a line of the linked file,
+ignoring indentation, so a number changed in the code fails here until its row
+is changed too. A row that only names a group of rules has no link.
 """
 
 import re
@@ -15,6 +17,7 @@ from pathlib import Path
 REPO_ROOT = Path(__file__).resolve().parents[2]
 GUIDE = REPO_ROOT / "docs" / "guide.md"
 TABLE_HEADING = "## Every rule and number"
+REPO_URL = "https://github.com/seankim658/chicago-lamp/blob/main/"
 
 _LINK = re.compile(r"^\[[^\]]+\]\(([^)#]+)\)$")
 _CODE = re.compile(r"^`(.+)`$")
@@ -27,7 +30,7 @@ class GuideTableError(ValueError):
 @dataclass(frozen=True)
 class RuleRow:
     rule: str
-    link: str
+    path: str
     code: str
 
 
@@ -43,15 +46,15 @@ def read_rows(guide: str) -> list[RuleRow]:
     return rows
 
 
-def check(rows: list[RuleRow], guide_folder: Path) -> list[str]:
+def check(rows: list[RuleRow], repo_root: Path) -> list[str]:
     """Return one message per row whose quoted line is not in its linked file."""
     problems: list[str] = []
     for row in rows:
-        path = (guide_folder / row.link).resolve()
+        path = repo_root / row.path
         if not path.is_file():
-            problems.append(f"{row.rule!r}: linked file {row.link} does not exist")
+            problems.append(f"{row.rule!r}: linked file {row.path} does not exist")
         elif row.code not in _stripped_lines(path):
-            problems.append(f"{row.rule!r}: {row.link} has no line `{row.code}`")
+            problems.append(f"{row.rule!r}: {row.path} has no line `{row.code}`")
     return problems
 
 
@@ -96,7 +99,15 @@ def _rule_row(cells: list[str]) -> RuleRow | None:
             f"row {rule!r} must link to one file and quote one line in backticks, "
             f"got {link_cell!r} and {code_cell!r}"
         )
-    return RuleRow(rule, link.group(1), code.group(1))
+    return RuleRow(rule, _repo_path(rule, link.group(1)), code.group(1))
+
+
+def _repo_path(rule: str, url: str) -> str:
+    """The repository path a link names, which must sit under REPO_URL."""
+    path = url.removeprefix(REPO_URL)
+    if path == url or not path or ".." in Path(path).parts:
+        raise GuideTableError(f"row {rule!r} must link to a file under {REPO_URL}, got {url!r}")
+    return path
 
 
 def _stripped_lines(path: Path) -> set[str]:
@@ -109,7 +120,7 @@ def main() -> int:
     except GuideTableError as error:
         sys.stderr.write(f"{GUIDE.relative_to(REPO_ROOT)}: {error}\n")
         return 2
-    problems = check(rows, GUIDE.parent)
+    problems = check(rows, REPO_ROOT)
     for problem in problems:
         sys.stdout.write(f"{problem}\n")
     if problems:
