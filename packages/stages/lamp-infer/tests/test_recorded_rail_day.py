@@ -1,0 +1,236 @@
+"""Rail inference on a recorded service date, cut down to the real trains of each hard case.
+
+The recording is CTA data, so it stays outside the repository, under
+infer/2026-11-28 in the fixture folder, and these tests skip when it is absent.
+It holds every file rail inference reads, under its usual key, cut down by
+scripts/record_inference_day.py, and a cases.json that names the trip picked
+for each case.
+"""
+
+import json
+import shutil
+from collections.abc import Iterator
+from dataclasses import dataclass
+from datetime import date, datetime, timedelta
+from pathlib import Path
+from zoneinfo import ZoneInfo
+
+import duckdb
+import pytest
+from lamp_duck import quote
+from lamp_infer.day import DayInference, ModeWork, Workspace
+from lamp_infer.rail_day import RailGathering
+from lamp_infer.rail_events import RailEventOutput
+from lamp_schemas import Mode, event_key, gtfs_table_key
+from lamp_storage import LocalStore
+
+RECORDED_DAY = date(2026, 11, 28)
+CASES_FILE = "cases.json"
+CHICAGO = ZoneInfo("America/Chicago")
+# Arrivals between pings further apart than this have no time.
+GAP_SECONDS = 120
+
+
+@dataclass(frozen=True)
+class Case:
+    trip_key: str
+    next_trip_key: str | None
+    stop_id: str | None
+
+
+@dataclass(frozen=True)
+class Event:
+    sequence: int
+    stop_id: str
+    direction_id: int | None
+    arrival: datetime | None
+    headway_seconds: int | None
+
+    @property
+    def timed(self) -> bool:
+        return self.arrival is not None
+
+
+@dataclass(frozen=True)
+class RecordedDay:
+    inferred: bool
+    folder: Path
+    store: LocalStore
+    events: duckdb.DuckDBPyConnection
+    cases: dict[str, Case]
+
+    def trip(self, trip_key: str) -> list[Event]:
+        """Return the trip's events in order, failing when it has none."""
+        rows = self.events.execute(_TRIP_EVENTS, [trip_key]).fetchall()
+        assert rows, f"{trip_key} should have events"
+        return [Event(*row) for row in rows]
+
+    def case_trip(self, case_name: str) -> list[Event]:
+        return self.trip(self.cases[case_name].trip_key)
+
+    def next_trip(self, case_name: str) -> list[Event]:
+        next_trip_key = self.cases[case_name].next_trip_key
+        assert next_trip_key is not None, f"{case_name} should name its next trip"
+        return self.trip(next_trip_key)
+
+    def case_stop(self, case_name: str) -> str:
+        stop_id = self.cases[case_name].stop_id
+        assert stop_id is not None, f"{case_name} should name its stop"
+        return stop_id
+
+
+_TRIP_EVENTS = (
+    "SELECT stop_sequence, stop_id, direction_id, arrival_dt, headway_seconds FROM events "
+    "WHERE trip_key = ? ORDER BY stop_sequence"
+)
+
+
+@pytest.fixture(scope="module")
+def recorded(cta_fixtures: Path, tmp_path_factory: pytest.TempPathFactory) -> Iterator[RecordedDay]:
+    """Infer the recorded date's rail events into a copy of its store, once for every test here."""
+    folder = cta_fixtures / "infer" / RECORDED_DAY.isoformat()
+    if not folder.is_dir():
+        pytest.skip(
+            f"no recorded rail service date, unpack it into infer/{RECORDED_DAY} of the fixtures"
+        )
+    root = tmp_path_factory.mktemp("recorded-rail")
+    shutil.copytree(folder, root / "store", ignore=shutil.ignore_patterns(CASES_FILE))
+    (root / "work").mkdir()
+    store = LocalStore(root / "store")
+    rail = ModeWork(RailGathering(store), [RailEventOutput(store, "0.0.0")])
+    inferred = DayInference(Workspace(root / "work"), [rail]).infer(RECORDED_DAY)
+    connection = duckdb.connect()
+    connection.execute("SET TimeZone = 'UTC'")
+    if inferred:
+        events = root / "store" / event_key(Mode.RAIL, RECORDED_DAY)
+        # The path is a quoted literal, so nothing is injected.
+        source = f"read_parquet({quote(str(events))})"
+        connection.execute(f"CREATE TABLE events AS SELECT * FROM {source}")  # noqa: S608
+    cases = _read_cases(folder / CASES_FILE)
+    yield RecordedDay(inferred, root / "store", store, connection, cases)
+    connection.close()
+
+
+def _read_cases(path: Path) -> dict[str, Case]:
+    cases = json.loads(path.read_text())["cases"]
+    return {
+        case["name"]: Case(case["trip_key"], case.get("next_trip_key"), case.get("stop_id"))
+        for case in cases
+    }
+
+
+def chicago_date(instant: datetime | None) -> date:
+    assert instant is not None
+    return instant.astimezone(CHICAGO).date()
+
+
+def test_a_recorded_rail_day_infers_its_events_past_every_invariant(
+    recorded: RecordedDay,
+) -> None:
+    assert recorded.inferred
+    assert recorded.store.exists(event_key(Mode.RAIL, RECORDED_DAY))
+
+
+def test_every_recorded_rail_event_has_a_gtfs_route_platform_and_direction(
+    recorded: RecordedDay,
+) -> None:
+    missing = recorded.events.execute(
+        "SELECT count(*) FROM events "
+        "WHERE route_id IS NULL OR stop_id IS NULL OR direction_id IS NULL"
+    ).fetchall()
+
+    assert missing == [(0,)]
+
+
+def test_a_run_that_changes_destination_ends_one_trip_and_starts_the_next_the_other_way(
+    recorded: RecordedDay,
+) -> None:
+    trip = recorded.case_trip("a run that changes destination")
+    following = recorded.next_trip("a run that changes destination")
+
+    assert all(event.timed for event in trip)
+    assert {event.direction_id for event in trip} != {event.direction_id for event in following}
+    assert trip[-1].arrival is not None
+    assert following[0].arrival is not None
+    assert trip[-1].arrival < following[0].arrival
+
+
+def test_a_trip_past_midnight_keeps_its_service_date_and_times_every_arrival(
+    recorded: RecordedDay,
+) -> None:
+    trip = recorded.case_trip("a trip past midnight")
+
+    assert all(event.timed for event in trip)
+    assert chicago_date(trip[0].arrival) == RECORDED_DAY
+    assert chicago_date(trip[-1].arrival) > RECORDED_DAY
+
+
+def test_an_arrival_in_a_gap_in_the_pings_has_no_time_and_its_neighbours_do(
+    recorded: RecordedDay,
+) -> None:
+    trip = recorded.case_trip("a gap in the pings")
+    untimed = [index for index, event in enumerate(trip) if not event.timed]
+
+    assert len(untimed) == 1
+    before, after = trip[untimed[0] - 1], trip[untimed[0] + 1]
+    assert before.arrival is not None
+    assert after.arrival is not None
+    assert (after.arrival - before.arrival).total_seconds() > GAP_SECONDS
+
+
+def test_a_run_moved_to_another_train_is_split_where_it_goes_back(
+    recorded: RecordedDay,
+) -> None:
+    trip = recorded.case_trip("a run moving to another train")
+    following = recorded.next_trip("a run moving to another train")
+    passed = {event.stop_id for event in trip}
+
+    # Where the run number moved, the train before the split never shows reaching its station.
+    assert not trip[-1].timed
+    # The new train is behind the old one, at platforms the trip had already passed.
+    assert following[0].stop_id in passed
+    assert following[1].stop_id in passed
+
+
+def test_the_first_arrival_after_midnight_follows_a_train_of_the_night_before(
+    recorded: RecordedDay,
+) -> None:
+    stop_id = recorded.case_stop("a headway across midnight")
+    first = recorded.case_trip("a headway across midnight")[0]
+
+    assert first.stop_id == stop_id
+    assert first.arrival is not None
+    assert first.headway_seconds is not None
+    previous = first.arrival - timedelta(seconds=first.headway_seconds)
+    assert chicago_date(first.arrival) == RECORDED_DAY
+    assert chicago_date(previous) < RECORDED_DAY
+
+
+def test_a_trip_with_one_platform_of_the_other_direction_takes_its_majority(
+    recorded: RecordedDay,
+) -> None:
+    trip = recorded.case_trip("platforms that disagree")
+    stop_id = recorded.case_stop("platforms that disagree")
+    directions = {event.direction_id for event in trip}
+
+    assert len(directions) == 1
+    assert stop_id in {event.stop_id for event in trip}
+    assert _gtfs_directions(recorded.folder, stop_id) == directions ^ {0, 1}
+
+
+def _gtfs_directions(folder: Path, stop_id: str) -> set[int]:
+    """The direction_ids of the recorded GTFS version's trips that stop at the platform."""
+    (version,) = (path.name for path in (folder / "gtfs" / "tables").iterdir())
+    paths = {
+        table: quote(str(folder / gtfs_table_key(version, table)))
+        for table in ("trips", "stop_times")
+    }
+    with duckdb.connect() as connection:
+        # Paths are quoted literals and the stop a parameter, so nothing is injected.
+        rows = connection.execute(
+            f"SELECT DISTINCT CAST(t.direction_id AS INTEGER) "  # noqa: S608
+            f"FROM read_parquet({paths['stop_times']}) st "
+            f"JOIN read_parquet({paths['trips']}) t USING (trip_id) WHERE st.stop_id = ?",
+            [stop_id],
+        ).fetchall()
+    return {row[0] for row in rows}
