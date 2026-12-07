@@ -3,7 +3,7 @@
  *
  * The docs link to each other by file name, such as `guide.md#known-limits`, so
  * the links also work when the Markdown is read on GitHub. Every doc's page is
- * served at its file name without the extension.
+ * served under /docs at its file name without the extension.
  */
 
 const DOC_LINK = /^([a-z0-9-]+)\.md(#[^\s]*)?$/;
@@ -14,5 +14,5 @@ export function docLink(url: string): string | undefined {
 		return undefined;
 	}
 	const [, name, anchor] = match;
-	return `/${name}${anchor ?? ''}`;
+	return `/docs/${name}${anchor ?? ''}`;
 }

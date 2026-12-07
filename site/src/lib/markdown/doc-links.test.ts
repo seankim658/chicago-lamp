@@ -3,11 +3,11 @@ import { docLink } from './doc-links';
 
 describe('docLink', () => {
 	it('sends a link to another doc to its page', () => {
-		expect(docLink('guide.md')).toBe('/guide');
+		expect(docLink('guide.md')).toBe('/docs/guide');
 	});
 
 	it('keeps the anchor of a link to a heading in another doc', () => {
-		expect(docLink('data-dictionary.md#time-methods')).toBe('/data-dictionary#time-methods');
+		expect(docLink('data-dictionary.md#time-methods')).toBe('/docs/data-dictionary#time-methods');
 	});
 
 	it.each([

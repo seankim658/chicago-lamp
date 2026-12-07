@@ -1,29 +1,30 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
-	import { resolve } from '$app/paths';
-	import '#lib/site.css';
+	import '../app.css';
+	import '@fontsource/inter/400.css';
+	import '@fontsource/inter/500.css';
+	import '@fontsource/inter/600.css';
+	import '@fontsource/source-serif-4/400.css';
+	import '@fontsource/source-serif-4/600.css';
+	import '@fontsource/source-serif-4/700.css';
+	import '@fontsource/source-serif-4/400-italic.css';
+	import favicon from '#lib/assets/favicon.svg';
+	import SiteHeader from '#lib/ui/SiteHeader.svelte';
+	import SiteFooter from '#lib/ui/SiteFooter.svelte';
 
 	let { children }: { children: Snippet } = $props();
-
-	const REPO_URL = 'https://github.com/seankim658/chicago-lamp';
 </script>
 
-<header>
-	<nav>
-		<a href={resolve('/')} class="name">Chicago LAMP</a>
-		<a href={resolve('/guide')}>Guide</a>
-		<a href={resolve('/data-dictionary')}>Data dictionary</a>
-	</nav>
-</header>
+<svelte:head>
+	<link rel="icon" href={favicon} />
+</svelte:head>
 
-<main>
-	{@render children()}
-</main>
+<div class="flex min-h-dvh flex-col">
+	<SiteHeader />
 
-<footer>
-	<p>
-		The data is provided by the Chicago Transit Authority. It is subject to CTA's Developer License
-		Agreement and is not endorsed by CTA.
-	</p>
-	<p><a href={REPO_URL}>Source code on GitHub</a></p>
-</footer>
+	<main class="flex-1 pt-11">
+		{@render children()}
+	</main>
+
+	<SiteFooter />
+</div>
