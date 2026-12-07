@@ -201,6 +201,21 @@ Nothing in CTA's schedule names a run, so `trip_id` and `scheduled_travel_time` 
 
 The rail file must pass the same checks as the bus file before it is stored, and the day's earlier file is kept when it doesn't.
 
+## What we never guess
+
+Where the feeds can't support a value, it is null. A null means "not known", never "zero" or "didn't happen". Each rule below is explained where it happens, and this list gathers them in one place.
+
+- **Which scheduled trip a vehicle ran.** No ID in either feed names it, and matching by timetable would pin a late vehicle to the next trip. So `trip_id` and `scheduled_travel_time` are always null. See [buses](#7-match-to-ctas-schedule) and [trains](#5-match-to-ctas-schedule).
+- **When a train left a station.** Train Tracker doesn't show it, so trains have no departure or dwell times. See [trains](#4-work-out-travel-times-and-headways).
+- **How long a bus waited at a stop it wasn't seen at.** A bus can arrive, load and leave between pings, so dwell is only given when two pings saw the bus at the stop. See [buses](#5-time-each-stop).
+- **A time across a long gap or a jump.** A stop between two pings or reports more than 2 minutes apart, or between two bus pings further apart than a bus could go, has no time. See [buses](#5-time-each-stop) and [trains](#3-find-each-arrival).
+- **A time when a train's reports contradict themselves.** A station a train flickers past, or the arrival just before its run number seems to move to another train, has no time. See [trains](#3-find-each-arrival).
+- **A headway past a vehicle no one saw.** When another vehicle could have come between the two unseen, the true headway would be shorter, so it is null. See [buses](#6-work-out-travel-times-and-headways) and [trains](#4-work-out-travel-times-and-headways).
+- **An ID the schedule doesn't have.** A route, stop, platform or direction the day's schedule doesn't match is null, and the row keeps its times.
+- **A direction the schedule doesn't give.** On lines where CTA's schedule gives both ways the same `direction_id`, the rows keep it rather than one worked out from the feeds. See [Known limits](#known-limits).
+- **Arrivals of Yellow Line trains.** Train Tracker drops them before their next station moves on, so none can be seen, and none are made up. See [Known limits](#known-limits).
+- **Where a train is.** Train Tracker gives each train a map position, but those positions jump about, with over a thousand stray ones a day on the Blue Line alone. They are never used. Only the station a train names is.
+
 ## Known limits
 
 **Not every scheduled trip is in the files.** A trip is missing when collection missed it or when CTA didn't run it, and the data can't tell those apart.
