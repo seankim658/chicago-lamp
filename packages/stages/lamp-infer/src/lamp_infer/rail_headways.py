@@ -13,8 +13,10 @@ rather than a wait.
 A headway is also null when another train could have reached the platform
 between the two unseen, since the true headway would then be shorter. That is
 so when a train reached the platform at a time its pings can't tell, between
-the ping before its change of next station and the ping after. Only the
-service date's headways are kept and counted.
+the ping before its change of next station and the ping after. A train whose
+pings stop for longer than a trip may pause has left service, so it could
+have arrived only that long after its last ping, not at any time until its
+run number comes back. Only the service date's headways are kept and counted.
 """
 
 from dataclasses import dataclass
@@ -22,6 +24,7 @@ from datetime import date
 
 import duckdb
 
+from .rail_trips import OUT_OF_SERVICE_MINUTES
 from .tables import RAIL_HEADWAYS, RAIL_STATION_ARRIVALS
 
 # A gap longer than this since the train before is a break in service, not a headway.
@@ -59,14 +62,17 @@ def build_rail_headways(connection: duckdb.DuckDBPyConnection, day: date) -> Rai
 _KNOWN = "arrival_dt IS NOT NULL AND route_id IS NOT NULL AND stop_id IS NOT NULL"
 
 # A train that reached the platform at an unknown time that could fall between
-# the two arrivals. A trip is never counted as passing between itself and
-# another, so a station it named twice can't null its own headway.
+# the two arrivals, no later than a trip's longest pause after its last ping.
+# A trip is never counted as passing between itself and another, so a station
+# it named twice can't null its own headway.
 _UNSEEN_BETWEEN = f"""EXISTS (
     SELECT 1 FROM {RAIL_STATION_ARRIVALS} u
     WHERE u.arrival_dt IS NULL
         AND u.route_id = a.route_id AND u.stop_id = a.stop_id
         AND u.trip_key <> a.trip_key AND u.trip_key <> a.previous_trip_key
-        AND u.last_before <= a.arrival_dt AND u.first_after >= a.previous_arrival
+        AND u.last_before <= a.arrival_dt
+        AND least(u.first_after, u.last_before + to_minutes({OUT_OF_SERVICE_MINUTES}))
+            >= a.previous_arrival
 )"""  # noqa: S608
 
 _CREATE_HEADWAYS = f"""

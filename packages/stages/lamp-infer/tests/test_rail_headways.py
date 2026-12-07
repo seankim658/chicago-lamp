@@ -162,6 +162,18 @@ def test_a_train_whose_unknown_arrival_falls_outside_the_two_leaves_the_headway(
     assert ("802", "Wilson south", 300) in rows
 
 
+@pytest.mark.parametrize(("start", "headway"), [(1000, None), (2000, 300)])
+def test_a_train_that_left_service_hides_an_arrival_only_within_half_an_hour_of_its_last_ping(
+    headways: Headways, start: int, headway: int | None
+) -> None:
+    # Its last ping names Wilson, and its run number comes back an hour later.
+    gone = [ping("803", 100, "Wilson"), *train("803", 3700)[1:]]
+
+    rows, _ = headways(*gone, *train("801", start), *train("802", start + 300))
+
+    assert ("802", "Wilson south", headway) in rows
+
+
 def test_an_arrival_after_midnight_follows_a_train_of_the_date_before(
     headways: Headways,
 ) -> None:
