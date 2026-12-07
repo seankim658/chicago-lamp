@@ -14,7 +14,7 @@ Every time is a UTC instant. Read it in `America/Chicago` to get local time. Eac
 | `interpolated` | Bus only. The bus passed the stop between two pings. The time is worked out in proportion to distance, and is both arrival and departure.        |
 | `poll_change`  | Rail only. The train's next station changed between two of its reports, and the time is halfway between the times Train Tracker stamped on them. |
 
-A time is null, rather than guessed, when the reports can't support it. How each time is found, and how far off it can be, is in the guide's [Times](guide.md#times) section.
+A time is null, rather than guessed, when the reports can't support it. How each time is found, and how far off it can be, is in the guide, for [buses](guide.md#5-time-each-stop) and [trains](guide.md#3-find-each-arrival).
 
 ## Columns
 
