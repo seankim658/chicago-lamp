@@ -48,7 +48,13 @@ uv lock
 uv sync --all-packages
 ```
 
-Run every check before you push. It runs linting, formatting, type checking, dependency checks, import rules and tests and it never changes a file.
+A full check also builds the website in `site/`, which needs Node 22 and [pnpm](https://pnpm.io/).
+
+```bash
+cd site && pnpm install
+```
+
+Run every check before you push. It runs linting, formatting, type checking, dependency checks, import rules and tests, for the Python packages and for the website, and it never changes a file.
 
 ```bash
 bash scripts/check.sh            # everything

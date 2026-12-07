@@ -23,13 +23,16 @@ usage: bash scripts/check.sh [--parallel] [--packages a,b] [--help]
 
 Run every check on the whole repository, or with --packages on chosen packages,
 and print one line per step with the time it took. The steps are lint, format,
-mypy, deps, imports, licenses, guide and tests. The guide step checks that each
-line of code the guide's rule table quotes is still in the file it links to.
+mypy, deps, imports, licenses, guide and tests, then the website's install,
+format, lint, types, tests and build. The guide step checks that each line of
+code the guide's rule table quotes is still in the file it links to. The
+website's build fails on a link to a page or heading that doesn't exist.
 
 Every step runs even after one fails. A failed step prints the last lines of its
 output, and every step's full output stays in the log folder named at the end.
-Dependencies are used in locked mode, so a check never rewrites the lock file,
-and a lock file that is out of date fails the check. Run uv lock to update it.
+Dependencies are used in locked mode, so a check never rewrites a lock file,
+and a lock file that is out of date fails the check. Run uv lock, or pnpm install
+in site/, to update one.
 The script exits 1 if any step failed and 2 on a usage error. A local pass is
 never release evidence.
 
@@ -41,7 +44,8 @@ options
                     still run on the whole workspace. Packages that depend on the named ones are not
                     added, so a change to a shared package can break a dependent
                     that a scoped run never checks. The tests of scripts/checks
-                    run only in a full check. A scoped run is never a full check.
+                    and the website's steps run only in a full check. A scoped
+                    run is never a full check.
   -h, --help        show this help and exit
 EOF
 }
@@ -250,6 +254,27 @@ guide_rules() { uv_run python scripts/checks/guide_rules.py; }
 
 run_test_command() { uv_run pytest "$@"; }
 
+# Each website step runs inside site/, with the dependencies its lock file pins.
+in_site() { (cd site && "$@"); }
+site_install() { in_site pnpm install --frozen-lockfile; }
+site_format() { in_site pnpm exec prettier --check .; }
+site_lint() { in_site pnpm exec eslint .; }
+site_types() { in_site pnpm run check; }
+site_tests() { in_site pnpm run test; }
+site_build() { in_site pnpm run build; }
+
+run_site_steps() {
+    if ! run_step site-install "" site_install; then
+        echo "SKIP  site-format, site-lint, site-types, site-tests, site-build  dependencies did not install"
+        return
+    fi
+    run_step site-format "" site_format
+    run_step site-lint "" site_lint
+    run_step site-types "" site_types
+    run_step site-tests "" site_tests
+    run_step site-build "" site_build
+}
+
 test_options=(-q -rs)
 if ((parallel == 1)); then
     test_options+=(-n auto --dist loadscope)
@@ -302,6 +327,9 @@ run_steps() {
     run_step licenses "$whole_note" licenses
     run_step guide "$whole_note" guide_rules
     run_tests
+    if ((scoped == 0)); then
+        run_site_steps
+    fi
 }
 
 # ---- summary ----------------------------------------------------------------
@@ -330,6 +358,6 @@ if ((scoped == 1)); then
     else
         echo "  Skipped: none"
     fi
-    echo "  Not run: tests of scripts/checks"
+    echo "  Not run: tests of scripts/checks, website"
 fi
 exit "$status"
