@@ -50,6 +50,45 @@ CTA's schedule, in the GTFS format, is downloaded every 6 hours, and each new ve
 
 The schedule is used to turn the IDs CTA's feeds use into GTFS IDs, and to count how many trips were planned. It is never used to fill in a time the feeds didn't show.
 
+## What can go missing
+
+CTA's feeds only show the present, so a position that wasn't collected when CTA showed it is gone for good. This section lists every way that happens, and how each loss is noticed.
+
+### Polls that never happen
+
+- **A slow poll skips the next one.** When CTA is slow to answer, a poll can run past the next poll's time, and that next poll is skipped. This happens only while CTA is struggling. In the first 10 days of collection, 6 bus polls were skipped this way, and no train polls.
+- **A restart can miss a poll.** When the collector restarts, such as when new code is installed, a poll can fall in the second it is down. Each restart costs at most one poll of each feed. In the first 10 days of collection, restarts cost 3 polls of each feed.
+
+The coverage log has no row for a poll that never happened, so these show up as gaps in it.
+
+### Calls that fail
+
+A call that fails on both attempts leaves its routes out of that poll. Bus Tracker answers for 10 routes per call, so one failed bus call leaves out the buses of those 10 routes for 30 seconds. Most failures are on CTA's side: refused connections, timeouts, or error messages from CTA's servers.
+
+A short failure costs little, since a bus or train missed in one poll is usually seen in the next. A long one leaves a gap in every trip it touches. For example, from about 3 to 5 p.m. on December 1, 2026, CTA's servers failed about one bus call in seven, and each route lost about 18 minutes of positions spread across those two hours.
+
+### Vehicles the feeds don't show
+
+A vehicle CTA's feeds don't report can't be in the data. A bus that Bus Tracker doesn't report, such as one whose tracking equipment isn't working, is never seen, and Train Tracker leaves some trains out, such as Yellow Line trains heading away from Oakton-Skokie (see [Known limits](#known-limits)).
+
+### What compaction keeps
+
+Each night, the day's saved answers are packed into one file per feed. Only answers judged ok go in, so an error message can never be read as data. Each feed reports the same position in several polls in a row, and a position is kept once, as its first poll saw it.
+
+A day's file for a feed is not written at all when one of its saved answers is missing from storage, or holds a value of a type CTA doesn't document, since that usually means CTA changed the feed. The day's earlier file is kept, and the day is redone once the cause is fixed. A file built without one of its answers would look complete when it isn't.
+
+### How losses are noticed
+
+A health check runs on the collector's server every 2 minutes, and alerts the maintainer when:
+
+- a feed has had no fully successful poll for 10 minutes
+- over 10 percent of a feed's calls in 15 minutes failed on both attempts
+- saved answers haven't reached cloud storage within 2 hours
+- the server's disk is nearly full
+- the server stops reporting at all, such as when it is down
+
+The schedule download and the nightly steps alert the maintainer too, when they fail. An alert can't bring back what CTA's feeds showed while collection was failing. What it does is make the loss known the same day, and catch any fault on the archive's own side quickly.
+
 ## Times
 
 Every time says how it was found, as one of the methods in the data dictionary's [Time methods](data-dictionary.md#time-methods) table. A time is null, rather than guessed, when the reports can't support it.
