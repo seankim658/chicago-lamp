@@ -15,6 +15,8 @@ The repository is a uv workspace. Each package lives at `packages/<layer>/<name>
 
 Packages in the same layer never import each other. The check script enforces this.
 
+The website lives in `site/`. It is a static SvelteKit site that renders the guide and the data dictionary, whose Markdown sources live in `site/src/content/`.
+
 ## Getting CTA keys
 
 The collector needs two keys, and CTA issues them separately. A third is optional.
@@ -46,7 +48,7 @@ uv lock
 uv sync --all-packages
 ```
 
-Run every check before you push. It runs linting, formatting, type checking, dependency checks, import rules and tests, and it never changes a file.
+Run every check before you push. It runs linting, formatting, type checking, dependency checks, import rules and tests and it never changes a file.
 
 ```bash
 bash scripts/check.sh            # everything

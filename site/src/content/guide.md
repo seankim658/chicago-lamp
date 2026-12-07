@@ -1,7 +1,5 @@
 # How the data is made
 
-The data is provided by the Chicago Transit Authority. It is subject to CTA's Developer License Agreement and is not endorsed by CTA.
-
 This guide explains how the event files are built from CTA's feeds, and what they can and can't tell you. The [data dictionary](data-dictionary.md) says what each column holds.
 
 ## Where the data comes from

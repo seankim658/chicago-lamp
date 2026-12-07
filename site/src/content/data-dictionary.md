@@ -1,7 +1,5 @@
 # Data dictionary
 
-The data is provided by the Chicago Transit Authority. It is subject to CTA's Developer License Agreement and is not endorsed by CTA.
-
 Each event file holds one service date of one mode, with one row for each trip at each stop or station it passed. Bus and rail files share the same columns, and a column that belongs to one mode is null in the other's files.
 
 ## Time methods

@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-GUIDE = REPO_ROOT / "docs" / "guide.md"
+GUIDE = REPO_ROOT / "site" / "src" / "content" / "guide.md"
 TABLE_HEADING = "## Every rule and number"
 REPO_URL = "https://github.com/seankim658/chicago-lamp/blob/main/"
 
