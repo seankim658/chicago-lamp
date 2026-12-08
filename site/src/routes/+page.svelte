@@ -4,13 +4,14 @@
 	import ThemeToggle from '#lib/ui/ThemeToggle.svelte';
 
 	const REPO_URL = 'https://github.com/seankim658/chicago-lamp';
+	const MBTA_LAMP_URL = 'https://performancedata.mbta.com/';
 </script>
 
 <svelte:head>
 	<title>Chicago LAMP</title>
 	<meta
 		name="description"
-		content="An open archive of when every CTA bus and 'L' train actually reached each stop, built from CTA's real-time feeds."
+		content="A daily record of CTA bus and 'L' train arrivals. Chicago LAMP is modelled on the MBTA's LAMP project."
 	/>
 </svelte:head>
 
@@ -79,12 +80,21 @@
 				Chicago LAMP
 			</h1>
 			<p class="mt-9 font-serif text-2xl leading-snug text-ink-primary italic sm:text-3xl">
-				When every CTA bus and 'L' train actually reached each stop, kept day by day from the
-				positions the city's real-time feeds report.
+				A daily record of CTA bus and 'L' train arrivals.
 			</p>
 			<p class="mt-6 max-w-[32.5rem] leading-relaxed text-ink-secondary sm:text-lg">
-				Every response the feeds return is kept as it came. Each day becomes files of arrivals,
-				departures and travel times, and every time says how it was found.
+				Chicago LAMP is modelled on the
+				<a
+					href={MBTA_LAMP_URL}
+					target="_blank"
+					rel="noopener noreferrer"
+					class="text-ink-primary underline decoration-accent decoration-1 underline-offset-3 hover:text-accent"
+				>
+					MBTA's LAMP
+				</a>
+				(Lightweight Application for Measuring Performance) project. LAMP takes real-time data from the
+				MBTA network, turns it into performance metrics, and makes the results public for anyone to use.
+				This project aims to provide similar data for Chicago transit.
 			</p>
 		</div>
 	</div>
