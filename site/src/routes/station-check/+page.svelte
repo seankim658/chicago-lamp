@@ -6,18 +6,33 @@
 	 * page, and a reload goes back to where the saved session left off.
 	 */
 	import { onMount } from 'svelte';
+	import { observationsCsv, type Observation } from '#lib/observations/csv.ts';
 	import { browserClockSource, ClockWatch } from '#lib/station-check/clock.ts';
+	import { downloadText } from '#lib/station-check/download.ts';
 	import {
 		loadPlatformList,
 		type ListFailure,
+		type Platform,
 		type PlatformList
 	} from '#lib/station-check/platform-list.ts';
+	import {
+		clockStatus,
+		csvFileName,
+		defaultRoute,
+		recordingRows,
+		recordingsSummary
+	} from '#lib/station-check/recording-view.ts';
 	import {
 		agree,
 		choosePlatforms,
 		chooseStation,
 		keepClockCheck,
 		NEW_SESSION,
+		record,
+		recordBlock,
+		remove,
+		setLine,
+		undo,
 		type Session
 	} from '#lib/station-check/session.ts';
 	import {
@@ -29,10 +44,15 @@
 	import ConsentScreen, { CONSENT_VERSION } from '#lib/station-check/ui/ConsentScreen.svelte';
 	import ListUnavailable from '#lib/station-check/ui/ListUnavailable.svelte';
 	import PlatformScreen from '#lib/station-check/ui/PlatformScreen.svelte';
+	import RecordScreen from '#lib/station-check/ui/RecordScreen.svelte';
+	import ReviewScreen from '#lib/station-check/ui/ReviewScreen.svelte';
 	import StationScreen from '#lib/station-check/ui/StationScreen.svelte';
 	import StepList, { type Step } from '#lib/station-check/ui/StepList.svelte';
 
-	type Screen = 'loading' | 'consent' | 'station' | 'platform';
+	type Screen = 'loading' | 'consent' | 'station' | 'platform' | 'record' | 'review';
+
+	const TICK_MS = 1000;
+	const TAP_BUZZ_MS = 30;
 
 	let session = $state<Session>(NEW_SESSION);
 	let platformList = $state<PlatformList | null>(null);
@@ -42,16 +62,32 @@
 	let screen = $state<Screen>('loading');
 	let storageWarning = $state<string | null>(null);
 	let store: KeyValueStore | null = null;
+	let nowMs = $state(Date.now());
+	let online = $state(true);
+	/** The recordings as they stood at the last download, to say whether the file is current. */
+	let downloadedRecordings = $state<readonly Observation[] | null>(null);
 
 	const step = $derived<Step>(
 		screen === 'loading' || screen === 'consent'
 			? 'Agree'
 			: screen === 'station'
 				? 'Station'
-				: 'Platforms'
+				: screen === 'platform'
+					? 'Platforms'
+					: 'Record'
 	);
 	const station = $derived(
 		platformList?.stations.find((candidate) => candidate.stationId === session.stationId)
+	);
+	const chosenPlatforms = $derived(
+		station?.platforms.filter((platform) => session.stopIds.includes(platform.stopId)) ?? []
+	);
+	const status = $derived(clockStatus(session.clock, nowMs, online));
+	const rows = $derived(
+		platformList === null ? [] : recordingRows(session.recordings, platformList, session.stationId)
+	);
+	const latest = $derived(
+		session.recordings.find((recording) => recording.observationId === session.undoableId) ?? null
 	);
 
 	onMount(() => {
@@ -64,10 +100,17 @@
 			update(keepClockCheck(session, check));
 		});
 		const measure = () => void clock.measure();
+		const tick = () => {
+			nowMs = Date.now();
+			online = navigator.onLine;
+		};
 		clock.start();
+		tick();
+		const ticker = setInterval(tick, TICK_MS);
 		window.addEventListener('online', measure);
 		return () => {
 			clock.stop();
+			clearInterval(ticker);
 			window.removeEventListener('online', measure);
 		};
 	});
@@ -91,7 +134,10 @@
 		if (session.consentVersion !== CONSENT_VERSION) {
 			return 'consent';
 		}
-		return station === undefined ? 'station' : 'platform';
+		if (station === undefined) {
+			return 'station';
+		}
+		return chosenPlatforms.length === 0 ? 'platform' : 'record';
 	}
 
 	function loadWarning(dropped: number, unreadable: boolean): string | null {
@@ -114,7 +160,7 @@
 
 	function startAfterConsent(): void {
 		update(agree(session, CONSENT_VERSION));
-		screen = station === undefined ? 'station' : 'platform';
+		screen = firstScreen();
 	}
 
 	function pickStation(stationId: string): void {
@@ -124,6 +170,22 @@
 
 	function pickPlatforms(stopIds: string[]): void {
 		update(choosePlatforms(session, stopIds));
+		screen = 'record';
+	}
+
+	function tap(platform: Platform): void {
+		const localMs = Date.now();
+		if (recordBlock(session, localMs) !== null) {
+			return;
+		}
+		const routeId = defaultRoute(platform);
+		update(record(session, { stopId: platform.stopId, routeId, localMs }, crypto.randomUUID()));
+		navigator.vibrate?.(TAP_BUZZ_MS);
+	}
+
+	function download(): void {
+		downloadText(csvFileName(Date.now()), observationsCsv(session.recordings));
+		downloadedRecordings = session.recordings;
 	}
 </script>
 
@@ -171,13 +233,40 @@
 				lastStationId={session.stationId}
 				onChoose={pickStation}
 			/>
-		{:else}
-			<PlatformScreen
-				{station}
-				chosenStopIds={session.stopIds}
-				onChoose={pickPlatforms}
-				onChangeStation={() => (screen = 'station')}
+		{:else if screen === 'record' && chosenPlatforms.length > 0}
+			<RecordScreen
+				stationName={station.name}
+				platforms={chosenPlatforms}
+				{status}
+				{latest}
+				{rows}
+				onTap={tap}
+				onUndo={() => update(undo(session))}
+				onSetLine={(id, routeId) => update(setLine(session, id, routeId))}
+				onRemove={(id) => update(remove(session, id))}
+				onChangePlatforms={() => (screen = 'platform')}
+				onReview={() => (screen = 'review')}
+				onDownload={download}
 			/>
+		{:else if screen === 'review'}
+			<ReviewScreen
+				summary={recordingsSummary(session.recordings, station.name)}
+				{rows}
+				fileName={csvFileName(nowMs)}
+				downloaded={downloadedRecordings === session.recordings}
+				onBack={() => (screen = 'record')}
+				onRemove={(id) => update(remove(session, id))}
+				onDownload={download}
+			/>
+		{:else}
+			{#key station.stationId}
+				<PlatformScreen
+					{station}
+					chosenStopIds={session.stopIds}
+					onChoose={pickPlatforms}
+					onChangeStation={() => (screen = 'station')}
+				/>
+			{/key}
 		{/if}
 	</div>
 </div>
