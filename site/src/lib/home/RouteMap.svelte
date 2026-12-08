@@ -14,7 +14,8 @@
 	// The build may not write the file, so it can't be named as a typed static asset.
 	// The site is served from the domain root.
 	const MAP_URL = '/map.json';
-	const FRAMING: Framing = { zoom: 2.5, loopAcross: 0.85 };
+	// The zoom shows about 1,200 map units across, which fills a 1,320 pixel column at 1080p.
+	const FRAMING: Framing = { zoom: 1.365, loopAcross: 0.85 };
 
 	let routeMap = $state<RouteMap | null>(null);
 	let width = $state(0);
@@ -70,6 +71,7 @@
 		animation: fade-in 0.8s ease-out both;
 	}
 
+	/* Widths are in rem, so lines grow with the page's type on large screens. */
 	path {
 		fill: none;
 		stroke-linecap: round;
@@ -80,7 +82,7 @@
 	.stops {
 		stroke: var(--color-ink-primary);
 		stroke-opacity: 0.45;
-		stroke-width: 1.6;
+		stroke-width: 0.1rem;
 		opacity: 0.5;
 	}
 
@@ -90,35 +92,35 @@
 
 	.bus {
 		stroke: var(--color-ink-primary);
-		stroke-width: 0.75;
+		stroke-width: 0.047rem;
 		stroke-opacity: 0.2;
 	}
 
 	/* Busier routes are drawn wider and darker. */
 	.band-0 {
-		stroke-width: 0.4;
+		stroke-width: 0.025rem;
 		stroke-opacity: 0.1;
 	}
 	.band-1 {
-		stroke-width: 0.7;
+		stroke-width: 0.044rem;
 		stroke-opacity: 0.16;
 	}
 	.band-2 {
-		stroke-width: 1.1;
+		stroke-width: 0.069rem;
 		stroke-opacity: 0.24;
 	}
 	.band-3 {
-		stroke-width: 1.7;
+		stroke-width: 0.106rem;
 		stroke-opacity: 0.34;
 	}
 	.band-4 {
-		stroke-width: 2.6;
+		stroke-width: 0.1625rem;
 		stroke-opacity: 0.46;
 	}
 
 	.rail {
 		stroke: var(--color-accent);
-		stroke-width: 2.5;
+		stroke-width: 0.156rem;
 		opacity: 0.65;
 	}
 

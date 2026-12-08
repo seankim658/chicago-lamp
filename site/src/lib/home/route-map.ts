@@ -51,13 +51,14 @@ export function parseRouteMap(value: unknown): RouteMap | null {
 /**
  * Return a view box that fills a box of `size` with the map, zoomed in on it.
  *
- * At zoom 1 the view is as tall as the whole network. The Loop sits halfway
- * down and `loopAcross` of the way across, so the box's shape never moves it.
+ * At zoom 1 the view is as wide as the whole network, so the map keeps the
+ * same scale against the box's width however tall the box is. The Loop sits
+ * halfway down and `loopAcross` of the way across.
  */
 export function framedViewBox(routeMap: RouteMap, size: Size, framing: Framing): string {
-	const networkHeight = Number(routeMap.viewBox.split(' ')[3]);
-	const height = networkHeight / framing.zoom;
-	const width = height * (size.width / size.height);
+	const networkWidth = Number(routeMap.viewBox.split(' ')[2]);
+	const width = networkWidth / framing.zoom;
+	const height = width * (size.height / size.width);
 	const [loopX, loopY] = routeMap.loop;
 	const left = loopX - framing.loopAcross * width;
 	const top = loopY - height / 2;

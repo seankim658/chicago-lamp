@@ -15,7 +15,7 @@
 	/>
 </svelte:head>
 
-<section class="relative flex min-h-svh flex-col overflow-hidden">
+<section class="home relative flex min-h-svh flex-col overflow-hidden">
 	<!-- The map fades into the page at the top and bottom edges. -->
 	<div class="pointer-events-none absolute inset-0" aria-hidden="true">
 		<div
@@ -26,7 +26,7 @@
 		></div>
 	</div>
 
-	<div class="relative mx-auto flex w-full max-w-[1320px] flex-1 flex-col px-6 sm:px-12">
+	<div class="relative mx-auto flex w-full max-w-[82.5rem] flex-1 flex-col px-6 sm:px-12">
 		<!-- The map is framed by the text's column, so the two keep their places at any width,
 		     and draws past the column to the window's edges. It fades behind the text. -->
 		<div class="pointer-events-none absolute inset-0" aria-hidden="true">
@@ -99,3 +99,11 @@
 		</div>
 	</div>
 </section>
+
+<style>
+	/* Past 1920 pixels wide, the home page grows as a whole, so a large screen shows the
+	   same composition as a 1080p one. Everything on it is sized in rem. */
+	:global(html:has(.home)) {
+		font-size: clamp(100%, 100vw / 120, 200%);
+	}
+</style>

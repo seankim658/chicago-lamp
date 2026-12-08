@@ -37,18 +37,27 @@ describe('framedViewBox', () => {
 		return viewBox.split(' ').map(Number);
 	}
 
-	it('shows the whole network height at zoom 1', () => {
-		const [, , , height] = box(
+	it('shows the whole network width at zoom 1', () => {
+		const [, , width] = box(
 			framedViewBox(routeMap, { width: 100, height: 100 }, { zoom: 1, loopAcross: 0.5 })
 		);
-		expect(height).toBe(2470);
+		expect(width).toBe(1648);
 	});
 
-	it('divides the network height by the zoom', () => {
-		const [, , , height] = box(
-			framedViewBox(routeMap, { width: 100, height: 100 }, { zoom: 2.5, loopAcross: 0.5 })
+	it('divides the network width by the zoom', () => {
+		const [, , width] = box(
+			framedViewBox(routeMap, { width: 100, height: 100 }, { zoom: 2, loopAcross: 0.5 })
 		);
-		expect(height).toBe(988);
+		expect(width).toBe(824);
+	});
+
+	it('keeps the same width of map however tall the box is', () => {
+		const framing = { zoom: 2, loopAcross: 0.8 };
+		const [left, , width] = box(framedViewBox(routeMap, { width: 1600, height: 900 }, framing));
+		const [tallLeft, , tallWidth] = box(
+			framedViewBox(routeMap, { width: 1600, height: 1400 }, framing)
+		);
+		expect([tallLeft, tallWidth]).toEqual([left, width]);
 	});
 
 	it('places the Loop halfway down and the asked share of the way across', () => {
