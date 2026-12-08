@@ -138,3 +138,17 @@ def test_reading_refuses_to_start_when_the_shared_format_has_changed(
 
     with pytest.raises(ObservationFormatError, match="understands version 1"):
         read_observations(_write(tmp_path, _row()))
+
+
+def test_a_file_as_the_website_writes_it_is_read(tmp_path: Path) -> None:
+    path = tmp_path / "observations.csv"
+    # The website's writer ends each line with CR LF and leaves an unknown route empty.
+    path.write_bytes(
+        f"{HEADER}\r\n"
+        f"1,{FIRST_ID},30074,Brn,{OBSERVED_MS},-1250\r\n"
+        f"1,{SECOND_ID},30074,,{OBSERVED_MS},-1250\r\n".encode()
+    )
+
+    read = read_observations(path)
+
+    assert [o.route_id for o in read.observations] == ["Brn", None]
