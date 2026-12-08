@@ -12,8 +12,8 @@
 	let agreed = $state(false);
 </script>
 
-<div class="flex flex-1 flex-col gap-4">
-	<h1 class="text-3xl leading-tight">Help check our train times</h1>
+<div class="flex flex-1 flex-col gap-4 lg:max-w-xl">
+	<h1 class="text-3xl leading-tight lg:text-4xl">Help check our train times</h1>
 	<p>
 		This page records the moment a train stops at your platform. We compare your times with the
 		times our archive worked out, to see how close they are.

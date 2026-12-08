@@ -39,7 +39,7 @@
 	);
 </script>
 
-<div class="flex flex-1 flex-col gap-4">
+<div class="flex flex-1 flex-col gap-4 lg:max-w-xl">
 	<svg
 		aria-hidden="true"
 		viewBox="0 0 24 24"
@@ -50,7 +50,7 @@
 		<circle cx="12" cy="12" r="9.5" />
 		<path d="M12 7.5v5.5M12 16.25v.25" />
 	</svg>
-	<h1 class="text-3xl leading-tight">{wording.heading}</h1>
+	<h1 class="text-3xl leading-tight lg:text-4xl">{wording.heading}</h1>
 	<p>{wording.body}</p>
 
 	{#if savedRecordings > 0}

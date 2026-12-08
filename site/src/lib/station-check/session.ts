@@ -47,9 +47,9 @@ export function agree(session: Session, consentVersion: string): Session {
 	return { ...session, consentVersion };
 }
 
-/** Choose a station, which leaves the platforms to be chosen again. */
+/** Choose a station. A different one leaves the platforms to be chosen again. */
 export function chooseStation(session: Session, stationId: string): Session {
-	return { ...session, stationId, stopIds: [] };
+	return stationId === session.stationId ? session : { ...session, stationId, stopIds: [] };
 }
 
 /** Choose the platforms to record at, keeping each once. */

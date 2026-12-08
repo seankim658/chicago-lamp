@@ -25,7 +25,7 @@
 		<button
 			type="button"
 			onclick={() => onChoose(station.stationId)}
-			class="flex w-full flex-col gap-1.5 border border-line-default bg-surface-raised px-3.5 py-3 text-left hover:border-line-strong"
+			class="flex h-full w-full flex-col gap-1.5 border border-line-default bg-surface-raised px-3.5 py-3 text-left hover:border-line-strong"
 		>
 			<span class="text-[17px] font-semibold">{station.name}</span>
 			<span class="flex flex-wrap gap-x-3 gap-y-1 text-sm text-ink-secondary">
@@ -38,8 +38,8 @@
 {/snippet}
 
 <div class="flex flex-1 flex-col gap-4">
-	<h1 class="text-3xl leading-tight">Which station are you at?</h1>
-	<div class="flex flex-col gap-1.5">
+	<h1 class="text-3xl leading-tight lg:text-4xl">Which station are you at?</h1>
+	<div class="flex flex-col gap-1.5 lg:max-w-md">
 		<label for="station-search" class="text-sm font-medium text-ink-secondary">
 			Search stations
 		</label>
@@ -57,7 +57,7 @@
 			<h2 id="last-used" class="font-sans! text-xs tracking-wider text-ink-secondary uppercase">
 				Last used
 			</h2>
-			<ul class="flex flex-col gap-2.5">
+			<ul class="flex flex-col gap-2.5 lg:grid lg:grid-cols-3">
 				{@render stationButton(lastStation)}
 			</ul>
 		</section>
@@ -70,7 +70,7 @@
 		{#if matches.length === 0}
 			<p class="text-ink-secondary">No station has that name.</p>
 		{:else}
-			<ul class="flex flex-col gap-2.5">
+			<ul class="flex flex-col gap-2.5 lg:grid lg:grid-cols-3">
 				{#each matches as station (station.stationId)}
 					{@render stationButton(station)}
 				{/each}

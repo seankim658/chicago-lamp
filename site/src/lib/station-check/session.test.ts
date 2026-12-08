@@ -128,6 +128,12 @@ describe('chooseStation', () => {
 	});
 });
 
+describe('chooseStation again', () => {
+	it('keeps the platforms when the station is the same', () => {
+		expect(chooseStation(ready(), '40380').stopIds).toEqual(['30074', '30075']);
+	});
+});
+
 describe('choosePlatforms', () => {
 	it('keeps each platform once, in the order chosen', () => {
 		const session = choosePlatforms(NEW_SESSION, ['30075', '30074', '30075']);
