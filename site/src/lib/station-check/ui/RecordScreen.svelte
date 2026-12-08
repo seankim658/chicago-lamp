@@ -47,6 +47,10 @@
 	const latestPlatform = $derived(
 		latest === null ? undefined : platforms.find((platform) => platform.stopId === latest.stopId)
 	);
+	// Room for the latest train is kept from the start, so the buttons don't jump when it appears.
+	const latestRoom = $derived(
+		platforms.some((platform) => platform.lines.length > 1) ? 'min-h-38' : 'min-h-18'
+	);
 	const detail = $derived(
 		single && platforms[0] ? platformTitle(platforms[0], []) : `${platforms.length} platforms`
 	);
@@ -63,6 +67,8 @@
 		<h1 class="sr-only lg:not-sr-only lg:mt-1 lg:text-3xl">Tap the moment a train stops</h1>
 		<ClockNotice {status} />
 
+		<!-- On a phone, equal space above the buttons and below the latest train centres them. -->
+		<div class="flex-1 lg:hidden"></div>
 		<div class={['flex flex-col gap-3', !single && 'lg:grid lg:grid-cols-2 lg:gap-4']}>
 			{#each platforms as platform (platform.stopId)}
 				{@const only = platform.lines.length === 1 ? platform.lines[0] : undefined}
@@ -94,54 +100,56 @@
 			{/each}
 		</div>
 
-		{#if latest !== null}
-			<section
-				aria-label="Latest train"
-				aria-live="polite"
-				class="flex flex-col gap-2.5 border border-line-default bg-surface-raised px-3.5 py-2.5"
-			>
-				<div class="flex items-center justify-between gap-3">
-					<span class="flex flex-col gap-0.5">
-						<span class="font-semibold">{formatTime(latest.observedUtcMs)} recorded</span>
-						{#if !single && latestPlatform}
-							<span class="text-sm text-ink-secondary">
-								{platformTitle(latestPlatform, [])}
-							</span>
-						{/if}
-					</span>
-					<button
-						type="button"
-						onclick={onUndo}
-						class="min-h-11 px-1 text-[15px] font-medium text-accent hover:text-accent-hover"
-					>
-						Undo
-					</button>
-				</div>
-				{#if latestPlatform && latestPlatform.lines.length > 1}
-					<span class="text-sm text-ink-secondary">Which line was it? Optional.</span>
-					<div class="grid grid-cols-3 gap-2">
-						{#each latestPlatform.lines as { line } (line.routeId)}
-							<button
-								type="button"
-								aria-pressed={latest.routeId === line.routeId}
-								onclick={() => onSetLine(latest.observationId, line.routeId)}
-								class="flex h-11 items-center justify-center border border-line-strong bg-surface-raised text-[15px] font-medium aria-pressed:border-ink-primary aria-pressed:bg-ink-primary aria-pressed:text-surface-page"
-							>
-								<LineName {line} />
-							</button>
-						{/each}
+		<div class={[latestRoom, 'lg:min-h-0']}>
+			{#if latest !== null}
+				<section
+					aria-label="Latest train"
+					aria-live="polite"
+					class="flex flex-col gap-2.5 border border-line-default bg-surface-raised px-3.5 py-2.5"
+				>
+					<div class="flex items-center justify-between gap-3">
+						<span class="flex flex-col gap-0.5">
+							<span class="font-semibold">{formatTime(latest.observedUtcMs)} recorded</span>
+							{#if !single && latestPlatform}
+								<span class="text-sm text-ink-secondary">
+									{platformTitle(latestPlatform, [])}
+								</span>
+							{/if}
+						</span>
 						<button
 							type="button"
-							aria-pressed={latest.routeId === null}
-							onclick={() => onSetLine(latest.observationId, null)}
-							class="h-11 border border-line-strong bg-surface-raised text-[15px] font-medium aria-pressed:border-ink-primary aria-pressed:bg-ink-primary aria-pressed:text-surface-page"
+							onclick={onUndo}
+							class="min-h-11 px-1 text-[15px] font-medium text-accent hover:text-accent-hover"
 						>
-							Not sure
+							Undo
 						</button>
 					</div>
-				{/if}
-			</section>
-		{/if}
+					{#if latestPlatform && latestPlatform.lines.length > 1}
+						<span class="text-sm text-ink-secondary">Which line was it? Optional.</span>
+						<div class="grid grid-cols-3 gap-2">
+							{#each latestPlatform.lines as { line } (line.routeId)}
+								<button
+									type="button"
+									aria-pressed={latest.routeId === line.routeId}
+									onclick={() => onSetLine(latest.observationId, line.routeId)}
+									class="flex h-11 items-center justify-center border border-line-strong bg-surface-raised text-[15px] font-medium aria-pressed:border-ink-primary aria-pressed:bg-ink-primary aria-pressed:text-surface-page"
+								>
+									<LineName {line} />
+								</button>
+							{/each}
+							<button
+								type="button"
+								aria-pressed={latest.routeId === null}
+								onclick={() => onSetLine(latest.observationId, null)}
+								class="h-11 border border-line-strong bg-surface-raised text-[15px] font-medium aria-pressed:border-ink-primary aria-pressed:bg-ink-primary aria-pressed:text-surface-page"
+							>
+								Not sure
+							</button>
+						</div>
+					{/if}
+				</section>
+			{/if}
+		</div>
 
 		<div class="flex-1 lg:hidden"></div>
 		<button
