@@ -14,50 +14,62 @@
 	/>
 </svelte:head>
 
-<section class="relative flex flex-col overflow-hidden md:min-h-screen">
-	<header
-		class="relative z-10 flex flex-wrap items-center justify-between gap-4 px-6 pt-5 sm:px-[6vw]"
-	>
-		<a href={resolve('/')} class="font-serif text-xl text-ink-primary hover:text-accent">
-			Chicago LAMP
-		</a>
-		<div class="flex items-center gap-7">
-			<nav class="flex items-center gap-6 text-sm" aria-label="Primary">
-				<a
-					href={resolve('/docs')}
-					class="text-ink-secondary transition-colors hover:text-ink-primary"
-				>
-					Docs
-				</a>
-				<a
-					href={resolve('/docs/[slug]', { slug: 'data-dictionary' })}
-					class="hidden text-ink-secondary transition-colors hover:text-ink-primary sm:inline"
-				>
-					Data dictionary
-				</a>
-				<a
-					href={REPO_URL}
-					target="_blank"
-					rel="noopener noreferrer"
-					class="text-ink-secondary transition-colors hover:text-ink-primary"
-				>
-					GitHub
-				</a>
-			</nav>
-			<ThemeToggle />
-		</div>
-	</header>
-
-	<div
-		class="pointer-events-none order-last h-[28rem] w-full md:absolute md:top-21 md:right-0 md:bottom-0 md:h-auto md:w-[58%]"
-	>
-		<RouteMap />
+<section class="relative flex min-h-svh flex-col overflow-hidden">
+	<!-- The map fades into the page at the top and bottom edges. -->
+	<div class="pointer-events-none absolute inset-0" aria-hidden="true">
+		<div
+			class="absolute inset-x-0 top-0 z-10 h-30 bg-linear-to-b from-surface-page to-transparent"
+		></div>
+		<div
+			class="absolute inset-x-0 bottom-0 z-10 h-40 bg-linear-to-t from-surface-page to-transparent"
+		></div>
 	</div>
 
-	<div
-		class="relative flex flex-col justify-center px-6 pt-16 pb-10 sm:px-[6vw] md:flex-1 md:pt-24 md:pb-36"
-	>
-		<div class="max-w-3xl">
+	<div class="relative mx-auto flex w-full max-w-[1320px] flex-1 flex-col px-6 sm:px-12">
+		<!-- The map is framed by the text's column, so the two keep their places at any width,
+		     and draws past the column to the window's edges. It fades behind the text. -->
+		<div class="pointer-events-none absolute inset-0" aria-hidden="true">
+			<RouteMap />
+			<div
+				class="absolute inset-0 bg-surface-page/70 md:bg-transparent md:bg-linear-to-r md:from-surface-page md:from-30% md:to-transparent md:to-62% md:opacity-60"
+			></div>
+			<div
+				class="absolute inset-y-0 right-full hidden w-screen bg-surface-page opacity-60 md:block"
+			></div>
+		</div>
+
+		<header class="relative z-20 flex flex-wrap items-center justify-between gap-4 py-5">
+			<a href={resolve('/')} class="font-serif text-xl text-ink-primary hover:text-accent">
+				Chicago LAMP
+			</a>
+			<div class="flex items-center gap-7">
+				<nav class="flex items-center gap-6 text-sm" aria-label="Primary">
+					<a
+						href={resolve('/docs')}
+						class="text-ink-secondary transition-colors hover:text-ink-primary"
+					>
+						Docs
+					</a>
+					<a
+						href={resolve('/docs/[slug]', { slug: 'data-dictionary' })}
+						class="hidden text-ink-secondary transition-colors hover:text-ink-primary sm:inline"
+					>
+						Data dictionary
+					</a>
+					<a
+						href={REPO_URL}
+						target="_blank"
+						rel="noopener noreferrer"
+						class="text-ink-secondary transition-colors hover:text-ink-primary"
+					>
+						GitHub
+					</a>
+				</nav>
+				<ThemeToggle />
+			</div>
+		</header>
+
+		<div class="relative z-20 flex max-w-[35rem] flex-1 flex-col justify-center pt-10 pb-30">
 			<p class="text-xs font-medium tracking-[0.14em] text-ink-muted uppercase">
 				An open archive of CTA stop events
 			</p>
@@ -66,13 +78,11 @@
 			>
 				Chicago LAMP
 			</h1>
-			<p
-				class="mt-10 max-w-2xl font-serif text-2xl leading-snug text-ink-primary italic sm:text-3xl"
-			>
+			<p class="mt-9 font-serif text-2xl leading-snug text-ink-primary italic sm:text-3xl">
 				When every CTA bus and 'L' train actually reached each stop, kept day by day from the
 				positions the city's real-time feeds report.
 			</p>
-			<p class="mt-7 max-w-xl leading-relaxed text-ink-secondary sm:text-lg">
+			<p class="mt-6 max-w-[32.5rem] leading-relaxed text-ink-secondary sm:text-lg">
 				Every response the feeds return is kept as it came. Each day becomes files of arrivals,
 				departures and travel times, and every time says how it was found.
 			</p>
