@@ -14,7 +14,7 @@
 	} from '#lib/station-check/platform-list.ts';
 	import {
 		agree,
-		choosePlatform,
+		choosePlatforms,
 		chooseStation,
 		keepClockCheck,
 		NEW_SESSION,
@@ -115,7 +115,7 @@
 	}
 
 	function pickPlatform(stopId: string): void {
-		update(choosePlatform(session, stopId));
+		update(choosePlatforms(session, [stopId]));
 	}
 </script>
 
@@ -152,7 +152,7 @@
 	{:else}
 		<PlatformScreen
 			{station}
-			chosenStopId={session.stopId}
+			chosenStopId={session.stopIds[0] ?? null}
 			onChoose={pickPlatform}
 			onChangeStation={() => (screen = 'station')}
 		/>

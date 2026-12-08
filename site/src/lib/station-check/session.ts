@@ -14,8 +14,8 @@ export interface Session {
 	/** The version of the consent wording the observer agreed to, or null before they agree. */
 	readonly consentVersion: string | null;
 	readonly stationId: string | null;
-	/** The platform being recorded at, as a GTFS `stop_id`. */
-	readonly stopId: string | null;
+	/** The platforms being recorded at, as GTFS `stop_id`s, in the order chosen. Empty before any is chosen. */
+	readonly stopIds: readonly string[];
 	readonly clock: ClockCheck | null;
 	/** Oldest first. */
 	readonly recordings: readonly Observation[];
@@ -24,6 +24,7 @@ export interface Session {
 }
 
 export interface Tap {
+	/** The chosen platform the train stopped at. */
 	readonly stopId: string;
 	readonly routeId: string | null;
 	/** The phone's own time of the tap, before correction. */
@@ -36,7 +37,7 @@ export type RecordBlock = 'no-clock-check' | 'clock-moved-back';
 export const NEW_SESSION: Session = {
 	consentVersion: null,
 	stationId: null,
-	stopId: null,
+	stopIds: [],
 	clock: null,
 	recordings: [],
 	undoableId: null
@@ -46,13 +47,14 @@ export function agree(session: Session, consentVersion: string): Session {
 	return { ...session, consentVersion };
 }
 
-/** Choose a station, which leaves the platform to be chosen again. */
+/** Choose a station, which leaves the platforms to be chosen again. */
 export function chooseStation(session: Session, stationId: string): Session {
-	return { ...session, stationId, stopId: null };
+	return { ...session, stationId, stopIds: [] };
 }
 
-export function choosePlatform(session: Session, stopId: string): Session {
-	return { ...session, stopId };
+/** Choose the platforms to record at, keeping each once. */
+export function choosePlatforms(session: Session, stopIds: readonly string[]): Session {
+	return { ...session, stopIds: [...new Set(stopIds)] };
 }
 
 export function keepClockCheck(session: Session, clock: ClockCheck): Session {
@@ -77,6 +79,9 @@ export function record(session: Session, tap: Tap, observationId: string): Sessi
 	const block = recordBlock(session, tap.localMs);
 	if (block !== null || session.clock === null) {
 		throw new Error(`a tap can't be recorded while the session has ${block ?? 'no-clock-check'}`);
+	}
+	if (!session.stopIds.includes(tap.stopId)) {
+		throw new Error(`a tap must be at a chosen platform, and ${tap.stopId} is not one`);
 	}
 	const recording: Observation = {
 		observationId,

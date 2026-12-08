@@ -32,7 +32,7 @@ function session(): Session {
 		...NEW_SESSION,
 		consentVersion: 'v1',
 		stationId: '40380',
-		stopId: '30074',
+		stopIds: ['30074', '30075'],
 		clock: CHECK
 	};
 	const tap = { stopId: '30074', routeId: 'G', localMs: CHECK.checkedUtcMs };
@@ -107,6 +107,14 @@ describe('loadSession', () => {
 
 		expect(loaded.session.recordings.map((r) => r.observationId)).toEqual([SECOND]);
 		expect(loaded.droppedRecordings).toBe(1);
+	});
+
+	it('keeps only the platforms that are text', () => {
+		const store = storedWith((stored) => {
+			stored.stopIds = ['30074', 30075, ''];
+		});
+
+		expect(loadSession(store).session.stopIds).toEqual(['30074']);
 	});
 
 	it('drops a malformed clock check and keeps the rest', () => {

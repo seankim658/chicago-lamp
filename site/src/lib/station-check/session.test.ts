@@ -3,7 +3,7 @@ import { observationsCsv } from '../observations/csv.ts';
 import {
 	NEW_SESSION,
 	agree,
-	choosePlatform,
+	choosePlatforms,
 	chooseStation,
 	clearRecordings,
 	keepClockCheck,
@@ -22,12 +22,12 @@ const CHECK = { offsetMs: 1250, checkedUtcMs: 1_796_742_000_000 };
 const LOCAL = CHECK.checkedUtcMs - CHECK.offsetMs;
 
 function ready(): Session {
-	const session = choosePlatform(chooseStation(agree(NEW_SESSION, 'v1'), '40380'), '30074');
-	return keepClockCheck(session, CHECK);
+	const session = chooseStation(agree(NEW_SESSION, 'v1'), '40380');
+	return keepClockCheck(choosePlatforms(session, ['30074', '30075']), CHECK);
 }
 
-function tap(localMs: number, routeId: string | null = null) {
-	return { stopId: '30074', routeId, localMs };
+function tap(localMs: number, routeId: string | null = null, stopId = '30074') {
+	return { stopId, routeId, localMs };
 }
 
 function recordThree(): Session {
@@ -124,6 +124,27 @@ describe('chooseStation', () => {
 		const session = chooseStation(ready(), '40630');
 
 		expect(session.stationId).toBe('40630');
-		expect(session.stopId).toBeNull();
+		expect(session.stopIds).toEqual([]);
+	});
+});
+
+describe('choosePlatforms', () => {
+	it('keeps each platform once, in the order chosen', () => {
+		const session = choosePlatforms(NEW_SESSION, ['30075', '30074', '30075']);
+
+		expect(session.stopIds).toEqual(['30075', '30074']);
+	});
+});
+
+describe('recording at several platforms', () => {
+	it('records each train at the platform it stopped at', () => {
+		let session = record(ready(), tap(LOCAL + 60_000, 'Brn', '30075'), FIRST);
+		session = record(session, tap(LOCAL + 70_000, 'G', '30074'), SECOND);
+
+		expect(session.recordings.map((recording) => recording.stopId)).toEqual(['30075', '30074']);
+	});
+
+	it('refuses a tap at a platform that was not chosen', () => {
+		expect(() => record(ready(), tap(LOCAL, null, '30374'), FIRST)).toThrow('30374');
 	});
 });

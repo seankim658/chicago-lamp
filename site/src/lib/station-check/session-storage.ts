@@ -57,7 +57,7 @@ export function saveSession(store: KeyValueStore, session: Session): boolean {
 		version: STORED_VERSION,
 		consentVersion: session.consentVersion,
 		stationId: session.stationId,
-		stopId: session.stopId,
+		stopIds: session.stopIds,
 		clock: session.clock,
 		recordings: session.recordings
 	};
@@ -84,7 +84,7 @@ export function loadSession(store: KeyValueStore): LoadedSession {
 	const session: Session = {
 		consentVersion: textOrNull(stored.consentVersion),
 		stationId: textOrNull(stored.stationId),
-		stopId: textOrNull(stored.stopId),
+		stopIds: textList(stored.stopIds),
 		clock: isClockCheck(stored.clock) ? stored.clock : null,
 		recordings,
 		undoableId: null
@@ -136,6 +136,11 @@ function isClockCheck(value: unknown): value is ClockCheck {
 		Number.isSafeInteger(value.offsetMs) &&
 		Number.isSafeInteger(value.checkedUtcMs)
 	);
+}
+
+/** Return the list's text items, or an empty list when `value` isn't a list. */
+function textList(value: unknown): string[] {
+	return Array.isArray(value) ? value.filter(isText) : [];
 }
 
 function textOrNull(value: unknown): string | null {
