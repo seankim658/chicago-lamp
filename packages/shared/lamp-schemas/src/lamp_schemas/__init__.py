@@ -1,5 +1,6 @@
 """Names and layouts every stage agrees on, from feeds and storage keys to table columns."""
 
+from .arrival_windows import ARRIVAL_WINDOW_COLUMNS, ARRIVAL_WINDOWS_PREFIX, rail_arrival_window_key
 from .columns import Column, ColumnType
 from .compacted import (
     BUS_PATTERN_TABLE,
@@ -46,6 +47,8 @@ from .schedule import (
 from .trip_coverage import TRIP_COVERAGE_COLUMNS, TRIP_COVERAGE_PREFIX, trip_coverage_key
 
 __all__ = [
+    "ARRIVAL_WINDOWS_PREFIX",
+    "ARRIVAL_WINDOW_COLUMNS",
     "ATTEMPTS",
     "BUS_PATTERN_TABLE",
     "BUS_ROUTE_TABLE",
@@ -90,6 +93,7 @@ __all__ = [
     "gtfs_table_key",
     "journal_folder",
     "journal_key",
+    "rail_arrival_window_key",
     "raw_key",
     "trip_coverage_key",
 ]

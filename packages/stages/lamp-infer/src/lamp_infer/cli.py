@@ -15,8 +15,9 @@ from .bus_day import BusGathering, GatheredBusDay
 from .bus_events import BusEventOutput
 from .dates import RECENT_DATES, UnreadyDateError, check_ready, recent_ready_dates
 from .day import DayInference, ModeRun, ModeWork, Output, Workspace
-from .rail_day import RailGathering
+from .rail_day import GatheredRailDay, RailGathering
 from .rail_events import RailEventOutput
+from .rail_windows import RailArrivalWindowOutput
 from .settings import InferSettings
 from .trip_coverage import TripCoverageOutput
 
@@ -83,9 +84,13 @@ def modes(store: Store, pipeline_version: str) -> list[ModeRun]:
         BusEventOutput(store, pipeline_version),
         TripCoverageOutput(store, pipeline_version),
     ]
+    rail_outputs: list[Output[GatheredRailDay]] = [
+        RailEventOutput(store, pipeline_version),
+        RailArrivalWindowOutput(store, pipeline_version),
+    ]
     return [
         ModeWork(BusGathering(store), bus_outputs),
-        ModeWork(RailGathering(store), [RailEventOutput(store, pipeline_version)]),
+        ModeWork(RailGathering(store), rail_outputs),
     ]
 
 
