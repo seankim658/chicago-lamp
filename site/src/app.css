@@ -121,3 +121,9 @@ h4 {
 	font-family: var(--font-serif);
 	font-weight: 600;
 }
+
+/* Keyboard focus in the accent, so it looks like the site and stands off a chosen card's border. */
+:focus-visible {
+	outline: 2px solid var(--accent);
+	outline-offset: 2px;
+}
