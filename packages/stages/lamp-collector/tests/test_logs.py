@@ -1,6 +1,8 @@
 import io
 import logging
+import os
 from collections.abc import Iterator
+from pathlib import Path
 
 import httpx
 import pytest
@@ -75,3 +77,29 @@ def test_a_real_call_through_httpx_logs_no_url(output: io.StringIO) -> None:
 
     assert "HTTP Request" not in output.getvalue()
     assert_no_key(output.getvalue())
+
+
+@pytest.mark.usefixtures("output")
+def test_journal_lines_have_their_priority_and_no_key(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    with (tmp_path / "journal").open("w+") as journal:
+        info = os.fstat(journal.fileno())
+        monkeypatch.setenv("JOURNAL_STREAM", f"{info.st_dev}:{info.st_ino}")
+        configure_logging(KEYS, journal)
+        logger = logging.getLogger("lamp_collector.test")
+
+        logger.info("loaded %d bus routes", 125)
+        try:
+            raise RuntimeError(f"failed calling ?key={KEYS.train}")
+        except RuntimeError:
+            logger.warning("poll failed", exc_info=True)
+
+        journal.seek(0)
+        lines = journal.read().splitlines()
+
+    assert lines[0].startswith("<6>")
+    assert len(lines) > 2
+    assert all(line.startswith("<4>") for line in lines[1:])
+    assert "<4>RuntimeError: failed calling ?key=REDACTED" in lines
+    assert_no_key("\n".join(lines))

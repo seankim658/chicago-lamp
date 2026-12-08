@@ -95,6 +95,8 @@ sudo journalctl -u chicago-lamp-collector -f
 
 Within a minute the log shows a line for each feed it polls, the number of bus routes loaded, and then a warning for each call that fails. Ten minutes in, it writes one summary line per feed. Stop following the log with Ctrl-C, which leaves the service running.
 
+The journal stores each line at its level, so `sudo journalctl -u chicago-lamp-collector -p warning` shows only warnings and errors, and `-p err` only errors. The same works for every service in this guide.
+
 Then look at what it saved.
 
 ```bash
