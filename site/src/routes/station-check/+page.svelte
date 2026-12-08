@@ -124,7 +124,7 @@
 	<meta name="description" content="Record when trains stop at your 'L' platform." />
 </svelte:head>
 
-<div class="mx-auto flex min-h-[calc(100dvh-2.75rem)] max-w-md flex-col gap-4 px-5 pt-4 pb-6">
+<div class="mx-auto flex min-h-[calc(100dvh-2.75rem)] max-w-md flex-col gap-4 px-5 pt-8 pb-6">
 	{#if storageWarning}
 		<p role="alert" class="border border-feedback-warning bg-surface-sunken p-3 text-sm">
 			{storageWarning}
