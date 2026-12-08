@@ -2,3 +2,5 @@ node_modules
 /.svelte-kit
 /build
 vite.config.ts.timestamp-*
+# Drawn from CTA data at build time by scripts/build_site.sh.
+/static/map.json
