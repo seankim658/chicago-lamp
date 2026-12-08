@@ -1,0 +1,42 @@
+{
+  "description": "Train arrivals recorded by observers on station platforms. A file is UTF-8 CSV with a header row that names every column in this order. An optional column's value may be empty.",
+  "version": 1,
+  "columns": [
+    {
+      "name": "format_version",
+      "type": "integer",
+      "required": true,
+      "meaning": "The version of this format the row was written in."
+    },
+    {
+      "name": "observation_id",
+      "type": "text",
+      "required": true,
+      "meaning": "A UUID the recording page gives the observation, so a row merged in twice can be found."
+    },
+    {
+      "name": "stop_id",
+      "type": "text",
+      "required": true,
+      "meaning": "The GTFS stop of the platform."
+    },
+    {
+      "name": "route_id",
+      "type": "text",
+      "required": false,
+      "meaning": "The GTFS route of the train, when the observer gave it."
+    },
+    {
+      "name": "observed_utc_ms",
+      "type": "integer",
+      "required": true,
+      "meaning": "The moment the train stopped, in milliseconds since 1970-01-01 UTC, after the clock correction."
+    },
+    {
+      "name": "clock_offset_ms",
+      "type": "integer",
+      "required": true,
+      "meaning": "The milliseconds added to the phone's clock to match the website's Date header."
+    }
+  ]
+}

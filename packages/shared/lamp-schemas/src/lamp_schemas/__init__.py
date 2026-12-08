@@ -35,6 +35,12 @@ from .layout import (
     journal_key,
     raw_key,
 )
+from .observations import (
+    OBSERVATION_FORMAT,
+    ObservationFormat,
+    ObservationFormatError,
+    parse_observation_format,
+)
 from .schedule import (
     GTFS_TABLES_PREFIX,
     SERVICE_DATE,
@@ -64,6 +70,7 @@ __all__ = [
     "JOURNAL_NAME_FORMAT",
     "JOURNAL_PREFIX",
     "MAX_CALLS_PER_POLL",
+    "OBSERVATION_FORMAT",
     "POINT_LIST",
     "POLL_TIME",
     "RAW_PATH",
@@ -84,6 +91,8 @@ __all__ = [
     "Feed",
     "InvalidCallError",
     "Mode",
+    "ObservationFormat",
+    "ObservationFormatError",
     "Status",
     "TimeMethod",
     "collection_date",
@@ -93,6 +102,7 @@ __all__ = [
     "gtfs_table_key",
     "journal_folder",
     "journal_key",
+    "parse_observation_format",
     "rail_arrival_window_key",
     "raw_key",
     "trip_coverage_key",
