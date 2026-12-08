@@ -1,7 +1,8 @@
 """Draw the website's home page map from a CTA GTFS zip.
 
 The map shows each 'L' line, each bus route weighted by how many trips it runs
-on a weekday, and every bus stop, as SVG path data in one JSON file. The site
+on a weekday, and every bus stop, as SVG path data in one JSON file. It also
+gives the map position of the Loop, so the home page can frame its view there. The site
 fetches the file at run time and shows no map when it is missing, so the
 repository never holds CTA's data.
 
@@ -42,6 +43,8 @@ MAP_UNIT_METRES = 20.0
 MAP_LATITUDE = 41.88
 MAP_ORIGIN = (-87.95, 42.10)
 MAP_MARGIN = 40
+# State and Madison, where Chicago's street numbering starts, in the middle of the Loop.
+LOOP = (-87.6278, 41.8819)
 # Upper bounds of each band of weekday trips in one direction, quietest first.
 TRIP_BANDS = (30, 60, 100, 150, math.inf)
 
@@ -89,6 +92,7 @@ def build_map(
         "rail": path_data(rail),
         "bus": [path_data(band) for band in bus_bands],
         "stops": "".join(f"M{x} {y}h0" for x, y in stops),
+        "loop": list(project(LOOP)),
     }
     return day, route_map
 

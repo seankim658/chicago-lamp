@@ -5,6 +5,7 @@ from pathlib import Path
 
 import pytest
 from site_map import (
+    LOOP,
     TRIP_BANDS,
     GtfsError,
     build_map,
@@ -173,4 +174,10 @@ def test_main_writes_the_map_as_json(tmp_path: Path) -> None:
     assert main([str(write_gtfs(tmp_path / "gtfs.zip")), str(output)]) == 0
 
     route_map = json.loads(output.read_text(encoding="utf-8"))
-    assert set(route_map) == {"viewBox", "rail", "bus", "stops"}
+    assert set(route_map) == {"viewBox", "rail", "bus", "stops", "loop"}
+
+
+def test_the_loop_is_placed_where_its_street_corner_projects(tmp_path: Path) -> None:
+    _day, route_map = draw(write_gtfs(tmp_path / "gtfs.zip"))
+
+    assert route_map["loop"] == list(project(LOOP))
