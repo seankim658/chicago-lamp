@@ -101,9 +101,11 @@
 </section>
 
 <style>
-	/* Past 1920 pixels wide, the home page grows as a whole, so a large screen shows the
-	   same composition as a 1080p one. Everything on it is sized in rem. */
+	/* Past 1920 pixels wide, the home page's type and column grow gently, to a quarter
+	   larger at 3840. Everything on it is sized in rem, and the map keeps its place against
+	   the column, so the text and the map keep their 1080p proportions while the rest of a
+	   wide screen shows more of the city. */
 	:global(html:has(.home)) {
-		font-size: clamp(100%, 100vw / 120, 200%);
+		font-size: clamp(100%, 100% + (100vw - 1920px) / 480, 125%);
 	}
 </style>
