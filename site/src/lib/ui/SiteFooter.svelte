@@ -3,6 +3,7 @@
 
 	const REPO_URL = 'https://github.com/seankim658/chicago-lamp';
 	const ISSUES_URL = 'https://github.com/seankim658/chicago-lamp/issues';
+	const CTA_DEVELOPERS_URL = 'https://www.transitchicago.com/developers/';
 </script>
 
 <footer class="border-t border-line-subtle">
@@ -47,6 +48,21 @@
 								class="text-ink-secondary hover:text-accent"
 							>
 								Issues
+							</a>
+						</li>
+					</ul>
+				</div>
+				<div>
+					<h2 class="text-xs font-medium tracking-wider text-ink-muted uppercase">CTA</h2>
+					<ul class="mt-3 space-y-1.5 text-sm">
+						<li>
+							<a
+								href={CTA_DEVELOPERS_URL}
+								target="_blank"
+								rel="noopener noreferrer"
+								class="text-ink-secondary hover:text-accent"
+							>
+								Developer Center
 							</a>
 						</li>
 					</ul>
