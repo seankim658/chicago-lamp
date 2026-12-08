@@ -8,6 +8,9 @@ platform when that event's trip has timed arrivals either side of the
 observed moment, since the train may be the one inference saw but couldn't
 time. An event with a time but no window is reported apart, since events and
 windows are written as separate files.
+
+The check passes once enough observations at enough stations match timed
+arrivals and enough of them fall within their windows.
 """
 
 import statistics
@@ -21,6 +24,12 @@ from .observations import Observation
 
 MATCH_LIMIT = timedelta(minutes=5)
 WINDOW_MARGIN = timedelta(seconds=5)
+
+# The check passes once this many observations at this many stations match
+# timed arrivals, and this share of them fall within their windows.
+MIN_TIMED_MATCHES = 30
+MIN_STATIONS = 2
+MIN_PASSED_PERCENT = 90
 
 
 class Outcome(StrEnum):
@@ -36,6 +45,7 @@ class RailEvent:
     trip_key: str
     stop_sequence: int
     stop_id: str | None
+    parent_station: str | None
     route_id: str | None
     arrival_dt: datetime | None
 
@@ -93,6 +103,32 @@ def summarize(checked: Sequence[CheckedObservation]) -> CheckSummary:
         return CheckSummary(counts, None, None)
     median = timedelta(seconds=statistics.median(sizes))
     return CheckSummary(counts, median, timedelta(seconds=_p90(sizes)))
+
+
+@dataclass(frozen=True)
+class Verdict:
+    # Observations matched to timed arrivals, whether or not their window was found.
+    timed_matches: int
+    passed: int
+    # Distinct stations among the timed matches.
+    stations: int
+
+    @property
+    def passes(self) -> bool:
+        return (
+            self.timed_matches >= MIN_TIMED_MATCHES
+            and self.stations >= MIN_STATIONS
+            and 100 * self.passed >= MIN_PASSED_PERCENT * self.timed_matches
+        )
+
+
+def judge(checked: Sequence[CheckedObservation]) -> Verdict:
+    """Whether the check passes. A match whose window is missing counts as not passing."""
+    timed = [item for item in checked if item.difference is not None]
+    passed = sum(1 for item in timed if item.outcome is Outcome.PASSED)
+    stations = {item.event.parent_station for item in timed if item.event is not None}
+    stations.discard(None)
+    return Verdict(len(timed), passed, len(stations))
 
 
 def _p90(sizes: Sequence[float]) -> float:

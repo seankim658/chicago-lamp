@@ -8,16 +8,21 @@ import pytest
 from lamp_duck import identifier, quote
 from lamp_infer.tables import BUS_PINGS, RAIL_PINGS
 from lamp_schemas import (
+    ARRIVAL_WINDOW_COLUMNS,
     BUS_PATTERN_TABLE,
     BUS_VEHICLE_TABLE,
+    EVENT_COLUMNS,
     SERVICE_DATE_COLUMNS,
     SERVICE_DATES_KEY,
     TRAIN_POSITION_TABLE,
     Column,
     ColumnType,
     Feed,
+    Mode,
     compacted_key,
+    event_key,
     gtfs_table_key,
+    rail_arrival_window_key,
 )
 from lamp_storage import LocalStore
 
@@ -107,6 +112,30 @@ GTFS_COLUMNS = {
     "trips": ("route_id", "direction_id", "direction", "trip_id", "service_id"),
     "stop_times": ("trip_id", "stop_sequence", "arrival_time", "departure_time", "stop_id"),
 }
+
+
+@pytest.fixture
+def put_rail_events(store: LocalStore, tmp_path: Path) -> Callable[..., None]:
+    """Store a service date's rail event file holding the events, unset fields null."""
+
+    def put(day: date, *events: Ping) -> None:
+        rows = ping_rows(
+            EVENT_COLUMNS, [{"service_date": day, "mode": "rail", **e} for e in events]
+        )
+        store.put(event_key(Mode.RAIL, day), parquet(tmp_path, EVENT_COLUMNS, rows))
+
+    return put
+
+
+@pytest.fixture
+def put_arrival_windows(store: LocalStore, tmp_path: Path) -> Callable[..., None]:
+    """Store a service date's rail arrival window file holding the windows, unset fields null."""
+
+    def put(day: date, *windows: Ping) -> None:
+        rows = ping_rows(ARRIVAL_WINDOW_COLUMNS, [{"service_date": day, **w} for w in windows])
+        store.put(rail_arrival_window_key(day), parquet(tmp_path, ARRIVAL_WINDOW_COLUMNS, rows))
+
+    return put
 
 
 @pytest.fixture

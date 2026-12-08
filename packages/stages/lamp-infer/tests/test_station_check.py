@@ -8,6 +8,7 @@ from lamp_infer.station_check import (
     RailEvent,
     WindowKey,
     check_observations,
+    judge,
     summarize,
 )
 
@@ -36,9 +37,10 @@ def _event(
     seconds: float | None,
     stop_id: str = PLATFORM,
     route_id: str = "Brn",
+    parent_station: str = "40380",
 ) -> RailEvent:
     arrival = None if seconds is None else _at(seconds)
-    return RailEvent(trip_key, stop_sequence, stop_id, route_id, arrival)
+    return RailEvent(trip_key, stop_sequence, stop_id, parent_station, route_id, arrival)
 
 
 def _window(start: float, end: float) -> ArrivalWindow:
@@ -206,3 +208,57 @@ def test_a_summary_with_no_timed_matches_has_no_differences() -> None:
     assert summary.counts[Outcome.NO_MATCH] == 1
     assert summary.median_difference is None
     assert summary.p90_difference is None
+
+
+def _timed_matches(passing: int, failing: int, stations: int) -> list[CheckedObservation]:
+    """Observations each matched to its own timed event, spread over the stations in turn."""
+    events = []
+    windows = {}
+    observations = []
+    for number in range(passing + failing):
+        trip_key = f"t{number:03d}"
+        station = f"4{number % stations:04d}"
+        events.append(_event(trip_key, 3, number * 1000, parent_station=station))
+        windows[(trip_key, 3)] = _window(number * 1000 - 20, number * 1000 + 20)
+        offset = 0 if number < passing else 60
+        observations.append(_observation(number * 1000 + offset, number=number))
+    return check_observations(observations, events, windows)
+
+
+def test_the_check_passes_at_30_timed_matches_90_percent_passing_at_2_stations() -> None:
+    verdict = judge(_timed_matches(passing=27, failing=3, stations=2))
+
+    assert (verdict.timed_matches, verdict.passed, verdict.stations) == (30, 27, 2)
+    assert verdict.passes
+
+
+def test_the_check_fails_with_fewer_than_30_timed_matches() -> None:
+    assert not judge(_timed_matches(passing=29, failing=0, stations=2)).passes
+
+
+def test_the_check_fails_below_90_percent_passing() -> None:
+    assert not judge(_timed_matches(passing=35, failing=5, stations=2)).passes
+
+
+def test_the_check_fails_at_one_station() -> None:
+    assert not judge(_timed_matches(passing=30, failing=0, stations=1)).passes
+
+
+def test_a_timed_match_with_no_window_counts_against_the_check() -> None:
+    checked = _timed_matches(passing=30, failing=0, stations=2)
+    without_window = check_observations(
+        [_observation(99_000, number=99)], [_event("w", 3, 99_000, parent_station="40000")], {}
+    )
+
+    verdict = judge(checked + without_window)
+
+    assert (verdict.timed_matches, verdict.passed) == (31, 30)
+
+
+def test_untimed_and_unmatched_observations_do_not_count_toward_the_check() -> None:
+    events = [_event("a", 2, -600, OTHER_PLATFORM), _event("a", 3, None), _event("a", 4, 600, "x")]
+    checked = check_observations(
+        [_observation(0, number=1), _observation(5000, number=2)], events, {}
+    )
+
+    assert judge(checked).timed_matches == 0

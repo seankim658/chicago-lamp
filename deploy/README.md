@@ -502,6 +502,20 @@ It prints what each date found, then one `inferred … rows into` line for each 
 
 Both run with the same memory cap and priority as the nightly runs, and once step 14 is done they wait for the batch lock like them. Even so, start them when neither a nightly run nor a GTFS fetch is due: not within 15 minutes of 00:17, 06:17, 12:17 or 18:17 UTC, and not between 03:00 and 04:00 Chicago time. Otherwise the nightly run waits for yours. A run with `--date` never records a success, so it can't clear or cause an alert.
 
+### Checking rail times against observers' timings
+
+The station check compares a CSV of arrivals that observers recorded on platforms with the rail events and arrival windows in the private bucket. Every observation's service date must be inferred first, and so must the date before it, since a trip can run past midnight. Copy the file to the server, then put it where the `chicago-lamp` user can read it.
+
+```bash
+sudo install -o chicago-lamp -g chicago-lamp -m 600 observations.csv /var/lib/chicago-lamp/observations.csv
+sudo systemd-run --quiet --wait --pipe --uid=chicago-lamp --gid=chicago-lamp \
+    --working-directory=/var/lib/chicago-lamp -p EnvironmentFile=/etc/chicago-lamp/infer.env \
+    -p PrivateTmp=yes -p MemoryMax=800M -p Nice=10 -p IOSchedulingClass=idle \
+    /opt/chicago-lamp/.venv/bin/lamp-infer compare --observations /var/lib/chicago-lamp/observations.csv
+```
+
+It prints how many observations passed, failed, matched no event, matched an untimed event and matched an event with no window, the median and 90th percentile difference from the matched arrival times, and whether the check passes. It only reads, so it doesn't wait for the batch lock. Exit status 2 means the CSV isn't valid, and the message names the line and column. Exit status 1 means a rail file is missing, and the message names it, so infer that date and run the check again.
+
 ## When something goes wrong
 
 - **The service stopped and stays stopped.** Its settings are missing or malformed. `sudo journalctl -u chicago-lamp-collector -n 20 --no-pager` names the setting, never its value. Fix `/etc/chicago-lamp/collector.env`, then run `sudo systemctl restart chicago-lamp-collector`.
