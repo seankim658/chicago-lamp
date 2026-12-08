@@ -34,6 +34,7 @@ def station_report(
             _line("Observations read", len(read.observations)),
             _line("Repeated rows left out", read.repeated),
             _line("Service dates read", ", ".join(day.isoformat() for day in days) or "none"),
+            _line("Longest wait after a clock check", _longest_wait(read)),
         ],
         [_line(_LABELS[outcome], summary.counts[outcome]) for outcome in Outcome],
         [
@@ -52,6 +53,16 @@ def station_report(
 
 def _line(label: str, value: object) -> str:
     return f"{label:<{_WIDTH}}{value}"
+
+
+def _longest_wait(read: Observations) -> str:
+    """The longest time from a clock check to a tap, which shows how stale a correction got."""
+    waits = [o.observed_at - o.clock_checked_at for o in read.observations]
+    if not waits:
+        return "none"
+    hours, remainder = divmod(int(max(waits).total_seconds()), 3600)
+    minutes, seconds = divmod(remainder, 60)
+    return f"{hours} h {minutes} min {seconds} s" if hours else f"{minutes} min {seconds} s"
 
 
 def _seconds(size: timedelta | None) -> str:

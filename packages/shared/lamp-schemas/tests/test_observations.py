@@ -34,6 +34,7 @@ def test_observations_have_their_columns_in_order() -> None:
         "route_id",
         "observed_utc_ms",
         "clock_offset_ms",
+        "clock_checked_utc_ms",
     ]
 
 
@@ -47,6 +48,7 @@ def test_times_and_the_version_are_whole_numbers() -> None:
     assert types["format_version"] is ColumnType.INTEGER
     assert types["observed_utc_ms"] is ColumnType.INTEGER
     assert types["clock_offset_ms"] is ColumnType.INTEGER
+    assert types["clock_checked_utc_ms"] is ColumnType.INTEGER
 
 
 def test_the_format_starts_at_version_1() -> None:

@@ -28,6 +28,7 @@ def _observation(seconds: float, route_id: str | None = None, number: int = 1) -
         route_id=route_id,
         observed_at=_at(seconds),
         clock_offset_ms=0,
+        clock_checked_at=_at(seconds - 60),
     )
 
 

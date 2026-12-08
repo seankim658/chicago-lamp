@@ -17,7 +17,9 @@ ARRIVAL = datetime(2026, 12, 7, 18, 0, 30, 500000, tzinfo=UTC)
 
 
 def _observation(observed_at: datetime) -> Observation:
-    return Observation("00000000-0000-4000-8000-000000000001", "30074", None, observed_at, 0)
+    return Observation(
+        "00000000-0000-4000-8000-000000000001", "30074", None, observed_at, 0, observed_at
+    )
 
 
 @pytest.fixture

@@ -1,7 +1,8 @@
 """Observers' platform timings, read from a CSV in the shared observation format.
 
 A row repeated with the same values is a file merged in twice, so it is kept
-once and counted. One observation ID with different values is refused, since
+once and counted. A clock offset can only be measured before the tap it
+corrects. One observation ID with different values is refused, since
 nothing says which row is right.
 """
 
@@ -28,6 +29,7 @@ _COLUMNS = (
     Column("route_id", ColumnType.TEXT),
     Column("observed_utc_ms", ColumnType.INTEGER),
     Column("clock_offset_ms", ColumnType.INTEGER),
+    Column("clock_checked_utc_ms", ColumnType.INTEGER),
 )
 _OPTIONAL = frozenset({"route_id"})
 _NAMES = [column.name for column in _COLUMNS]
@@ -45,6 +47,8 @@ class Observation:
     # The UTC instant the train stopped, after the clock correction.
     observed_at: datetime
     clock_offset_ms: int
+    # When the offset was last measured, by the corrected clock.
+    clock_checked_at: datetime
 
 
 @dataclass(frozen=True)
@@ -101,14 +105,29 @@ def _observation(line: int, row: Sequence[str]) -> Observation:
         raise InvalidObservationsError(
             f"line {line}: format_version must be {_VERSION}, not {version}"
         )
-    observed_ms = _whole_number(line, values, "observed_utc_ms")
+    observed_at, clock_checked_at = _times(line, values)
     return Observation(
         observation_id=_uuid(line, values),
         stop_id=_required(line, values, "stop_id"),
         route_id=values["route_id"] or None,
-        observed_at=_EPOCH + timedelta(milliseconds=observed_ms),
+        observed_at=observed_at,
         clock_offset_ms=_whole_number(line, values, "clock_offset_ms"),
+        clock_checked_at=clock_checked_at,
     )
+
+
+def _times(line: int, values: dict[str, str]) -> tuple[datetime, datetime]:
+    observed_ms = _whole_number(line, values, "observed_utc_ms")
+    checked_ms = _whole_number(line, values, "clock_checked_utc_ms")
+    if checked_ms > observed_ms:
+        raise InvalidObservationsError(
+            f"line {line}: clock_checked_utc_ms {checked_ms} is after observed_utc_ms {observed_ms}"
+        )
+    return _instant(observed_ms), _instant(checked_ms)
+
+
+def _instant(milliseconds: int) -> datetime:
+    return _EPOCH + timedelta(milliseconds=milliseconds)
 
 
 def _required(line: int, values: dict[str, str], name: str) -> str:

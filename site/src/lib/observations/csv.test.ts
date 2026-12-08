@@ -2,14 +2,17 @@ import { describe, expect, it, vi } from 'vitest';
 import format from '../../../../packages/shared/lamp-schemas/src/lamp_schemas/observations.json';
 import { observationsCsv, type Observation } from './csv.ts';
 
-const HEADER = 'format_version,observation_id,stop_id,route_id,observed_utc_ms,clock_offset_ms';
+const HEADER =
+	'format_version,observation_id,stop_id,route_id,observed_utc_ms,clock_offset_ms,' +
+	'clock_checked_utc_ms';
 
 const OBSERVATION: Observation = {
 	observationId: '0b6f3c1e-2d4a-4f5b-9c8d-7e6f5a4b3c2d',
 	stopId: '30074',
 	routeId: 'Brn',
 	observedUtcMs: 1796742245123,
-	clockOffsetMs: -1250
+	clockOffsetMs: -1250,
+	clockCheckedUtcMs: 1796742203123
 };
 
 describe('observationsCsv', () => {
@@ -22,8 +25,8 @@ describe('observationsCsv', () => {
 
 		expect(observationsCsv([OBSERVATION, second])).toBe(
 			`${HEADER}\r\n` +
-				'1,0b6f3c1e-2d4a-4f5b-9c8d-7e6f5a4b3c2d,30074,Brn,1796742245123,-1250\r\n' +
-				'1,5a4b3c2d-1e0f-4a9b-8c7d-6e5f4a3b2c1d,30074,Brn,1796742245123,-1250\r\n'
+				'1,0b6f3c1e-2d4a-4f5b-9c8d-7e6f5a4b3c2d,30074,Brn,1796742245123,-1250,1796742203123\r\n' +
+				'1,5a4b3c2d-1e0f-4a9b-8c7d-6e5f4a3b2c1d,30074,Brn,1796742245123,-1250,1796742203123\r\n'
 		);
 	});
 
@@ -71,6 +74,20 @@ describe('observationsCsv', () => {
 		expect(() => observationsCsv([{ ...OBSERVATION, clockOffsetMs: 0.5 }])).toThrow(
 			/clock_offset_ms must be a whole number/
 		);
+	});
+});
+
+describe('observationsCsv and the clock check', () => {
+	it('accepts a check at the moment of the tap', () => {
+		const atTap = { ...OBSERVATION, clockCheckedUtcMs: OBSERVATION.observedUtcMs };
+
+		expect(() => observationsCsv([atTap])).not.toThrow();
+	});
+
+	it('refuses a check after the tap', () => {
+		const late = { ...OBSERVATION, clockCheckedUtcMs: OBSERVATION.observedUtcMs + 1 };
+
+		expect(() => observationsCsv([late])).toThrow(/clock_checked_utc_ms .* is after/);
 	});
 });
 

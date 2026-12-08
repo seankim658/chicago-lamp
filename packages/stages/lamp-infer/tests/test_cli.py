@@ -2,7 +2,7 @@ import fcntl
 import json
 import re
 from collections.abc import Callable, Iterator
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 import boto3
@@ -209,7 +209,8 @@ def test_a_success_that_cannot_be_recorded_exits_1(
 
 
 OBSERVATIONS_HEADER = (
-    "format_version,observation_id,stop_id,route_id,observed_utc_ms,clock_offset_ms"
+    "format_version,observation_id,stop_id,route_id,observed_utc_ms,clock_offset_ms,"
+    "clock_checked_utc_ms"
 )
 # Noon on 7 December in Chicago.
 OBSERVED = datetime(2026, 12, 7, 18, 0, 30, tzinfo=UTC)
@@ -226,9 +227,10 @@ def report_value(report: str, label: str) -> str | None:
     return None if found is None else found.group(1)
 
 
-def observation_row(observed: datetime) -> str:
+def observation_row(observed: datetime, wait: timedelta = timedelta(minutes=12, seconds=3)) -> str:
     milliseconds = int(observed.timestamp() * 1000)
-    return f"1,00000000-0000-4000-8000-000000000001,30074,Brn,{milliseconds},-800"
+    checked = int((observed - wait).timestamp() * 1000)
+    return f"1,00000000-0000-4000-8000-000000000001,30074,Brn,{milliseconds},-800,{checked}"
 
 
 @pytest.fixture
@@ -282,6 +284,7 @@ def test_compare_prints_each_outcome_and_the_verdict(
     out = capsys.readouterr().out
     assert report_value(out, "Observations read") == "1"
     assert report_value(out, "Service dates read") == "2026-12-06, 2026-12-07"
+    assert report_value(out, "Longest wait after a clock check") == "12 min 3 s"
     assert report_value(out, "Passed") == "1"
     assert report_value(out, "Matched no event") == "0"
     assert report_value(out, "Median difference") == "10.0 s"
@@ -305,7 +308,7 @@ def test_compare_exits_1_naming_a_rail_file_not_in_storage(
 def test_compare_exits_2_on_an_observation_file_that_is_not_valid(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    path = write_observations(tmp_path, "1,not-a-uuid,30074,,0,0")
+    path = write_observations(tmp_path, "1,not-a-uuid,30074,,0,0,0")
 
     assert main(["compare", "--observations", str(path)]) == EXIT_BAD_INPUT
 
@@ -331,5 +334,20 @@ def test_compare_of_a_file_with_no_observations_reads_no_rail_files(
 
     out = capsys.readouterr().out
     assert report_value(out, "Service dates read") == "none"
+    assert report_value(out, "Longest wait after a clock check") == "none"
     assert report_value(out, "Median difference") == "none"
     assert "The check does not pass yet." in out
+
+
+@pytest.mark.usefixtures("bucket", "rail_files")
+def test_compare_shows_a_wait_of_hours_after_a_clock_check(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    wait = timedelta(hours=2, minutes=5, seconds=9)
+    path = write_observations(tmp_path, observation_row(OBSERVED, wait))
+
+    assert main(["compare", "--observations", str(path)]) == 0
+
+    assert (
+        report_value(capsys.readouterr().out, "Longest wait after a clock check") == "2 h 5 min 9 s"
+    )

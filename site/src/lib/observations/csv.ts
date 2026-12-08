@@ -15,6 +15,8 @@ export interface Observation {
 	/** The moment the train stopped, in milliseconds since 1970-01-01 UTC, after the clock correction. */
 	readonly observedUtcMs: number;
 	readonly clockOffsetMs: number;
+	/** When the offset was last measured, by the corrected clock. Never after `observedUtcMs`. */
+	readonly clockCheckedUtcMs: number;
 }
 
 /** The format this writer understands, as name, type and whether a value is required. */
@@ -25,7 +27,8 @@ const COLUMNS = [
 	['stop_id', 'text', true],
 	['route_id', 'text', false],
 	['observed_utc_ms', 'integer', true],
-	['clock_offset_ms', 'integer', true]
+	['clock_offset_ms', 'integer', true],
+	['clock_checked_utc_ms', 'integer', true]
 ] as const;
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -52,21 +55,21 @@ function checkFormat(): void {
 }
 
 function rowOf(observation: Observation): string[] {
-	const { observationId, stopId, routeId, observedUtcMs, clockOffsetMs } = observation;
+	const { observationId, stopId, routeId, observedUtcMs, clockOffsetMs, clockCheckedUtcMs } =
+		observation;
 	if (!UUID.test(observationId)) {
 		throw new Error(`observation_id must be a lower-case hyphenated UUID, not ${observationId}`);
 	}
 	if (stopId === '') {
 		throw new Error(`stop_id is required but empty in observation ${observationId}`);
 	}
-	return [
-		String(VERSION),
-		observationId,
-		stopId,
-		routeId ?? '',
-		wholeNumber('observed_utc_ms', observedUtcMs),
-		wholeNumber('clock_offset_ms', clockOffsetMs)
-	];
+	const observed = wholeNumber('observed_utc_ms', observedUtcMs);
+	const offset = wholeNumber('clock_offset_ms', clockOffsetMs);
+	const checked = wholeNumber('clock_checked_utc_ms', clockCheckedUtcMs);
+	if (clockCheckedUtcMs > observedUtcMs) {
+		throw new Error(`clock_checked_utc_ms ${checked} is after observed_utc_ms ${observed}`);
+	}
+	return [String(VERSION), observationId, stopId, routeId ?? '', observed, offset, checked];
 }
 
 function wholeNumber(name: string, value: number): string {

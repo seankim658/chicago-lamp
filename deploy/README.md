@@ -514,7 +514,7 @@ sudo systemd-run --quiet --wait --pipe --uid=chicago-lamp --gid=chicago-lamp \
     /opt/chicago-lamp/.venv/bin/lamp-infer compare --observations /var/lib/chicago-lamp/observations.csv
 ```
 
-It prints how many observations passed, failed, matched no event, matched an untimed event and matched an event with no window, the median and 90th percentile difference from the matched arrival times, and whether the check passes. It only reads, so it doesn't wait for the batch lock. Exit status 2 means the CSV isn't valid, and the message names the line and column. Exit status 1 means a rail file is missing, and the message names it, so infer that date and run the check again.
+It prints how many observations passed, failed, matched no event, matched an untimed event and matched an event with no window, the median and 90th percentile difference from the matched arrival times, and whether the check passes. It also prints the longest wait between a phone's clock check and a tap. A wait of hours means that phone recorded offline for a long time, so its times may have drifted. It only reads, so it doesn't wait for the batch lock. Exit status 2 means the CSV isn't valid, and the message names the line and column. Exit status 1 means a rail file is missing, and the message names it, so infer that date and run the check again.
 
 ## When something goes wrong
 
