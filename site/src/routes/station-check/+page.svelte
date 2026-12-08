@@ -26,6 +26,7 @@
 		agree,
 		choosePlatforms,
 		chooseStation,
+		clearRecordings,
 		keepClockCheck,
 		NEW_SESSION,
 		record,
@@ -46,10 +47,11 @@
 	import PlatformScreen from '#lib/station-check/ui/PlatformScreen.svelte';
 	import RecordScreen from '#lib/station-check/ui/RecordScreen.svelte';
 	import ReviewScreen from '#lib/station-check/ui/ReviewScreen.svelte';
+	import SendScreen from '#lib/station-check/ui/SendScreen.svelte';
 	import StationScreen from '#lib/station-check/ui/StationScreen.svelte';
 	import StepList, { type Step } from '#lib/station-check/ui/StepList.svelte';
 
-	type Screen = 'loading' | 'consent' | 'station' | 'platform' | 'record' | 'review';
+	type Screen = 'loading' | 'consent' | 'station' | 'platform' | 'record' | 'review' | 'send';
 
 	const TICK_MS = 1000;
 	const TAP_BUZZ_MS = 30;
@@ -64,8 +66,8 @@
 	let store: KeyValueStore | null = null;
 	let nowMs = $state(Date.now());
 	let online = $state(true);
-	/** The recordings as they stood at the last download, to say whether the file is current. */
-	let downloadedRecordings = $state<readonly Observation[] | null>(null);
+	/** The last download, to say whether the file is current and name it on the send screen. */
+	let lastDownload = $state<{ fileName: string; recordings: readonly Observation[] } | null>(null);
 
 	const step = $derived<Step>(
 		screen === 'loading' || screen === 'consent'
@@ -74,7 +76,9 @@
 				? 'Station'
 				: screen === 'platform'
 					? 'Platforms'
-					: 'Record'
+					: screen === 'send'
+						? 'Send'
+						: 'Record'
 	);
 	const station = $derived(
 		platformList?.stations.find((candidate) => candidate.stationId === session.stationId)
@@ -183,9 +187,18 @@
 		navigator.vibrate?.(TAP_BUZZ_MS);
 	}
 
+	/** Save the recordings as a file, then show how to send it. */
 	function download(): void {
-		downloadText(csvFileName(Date.now()), observationsCsv(session.recordings));
-		downloadedRecordings = session.recordings;
+		const fileName = csvFileName(Date.now());
+		downloadText(fileName, observationsCsv(session.recordings));
+		lastDownload = { fileName, recordings: session.recordings };
+		screen = 'send';
+	}
+
+	function clearAfterSending(): void {
+		update(clearRecordings(session));
+		lastDownload = null;
+		screen = 'record';
 	}
 </script>
 
@@ -253,10 +266,17 @@
 				summary={recordingsSummary(session.recordings, station.name)}
 				{rows}
 				fileName={csvFileName(nowMs)}
-				downloaded={downloadedRecordings === session.recordings}
+				downloaded={lastDownload?.recordings === session.recordings}
 				onBack={() => (screen = 'record')}
 				onRemove={(id) => update(remove(session, id))}
 				onDownload={download}
+			/>
+		{:else if screen === 'send' && lastDownload !== null}
+			<SendScreen
+				fileName={lastDownload.fileName}
+				trainCount={session.recordings.length}
+				onBack={() => (screen = 'review')}
+				onClear={clearAfterSending}
 			/>
 		{:else}
 			{#key station.stationId}
