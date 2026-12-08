@@ -16,18 +16,13 @@
 
 <ul aria-label="Recorded trains" class="flex flex-col">
 	{#each rows as row (row.observationId)}
-		<li class="flex min-h-14 items-center gap-3 border-t border-line-default">
+		<li class="flex min-h-14 flex-wrap items-center gap-x-3 border-t border-line-default">
 			<span class="w-26 flex-none font-semibold tabular-nums">{row.time}</span>
-			<span class="flex min-w-0 flex-1 flex-col gap-0.5 py-1.5">
-				<span class="text-[15px] leading-snug">{row.place}</span>
-				{#if row.lineMissing}
-					<span class="text-[13px] text-ink-secondary">Line not given</span>
-				{:else if row.line}
-					<span class="text-[13px] text-ink-secondary"><LineName line={row.line} /></span>
-				{/if}
-			</span>
 			{#if confirming === row.observationId}
-				<span class="flex flex-none gap-1">
+				<span class="min-w-32 flex-1 py-1.5 text-[15px] leading-snug font-medium">
+					Delete this train?
+				</span>
+				<span class="ml-auto flex flex-none gap-1">
 					<button
 						type="button"
 						onclick={() => onRemove(row.observationId)}
@@ -44,6 +39,14 @@
 					</button>
 				</span>
 			{:else}
+				<span class="flex min-w-0 flex-1 flex-col gap-0.5 py-1.5 break-words">
+					<span class="text-[15px] leading-snug">{row.place}</span>
+					{#if row.lineMissing}
+						<span class="text-[13px] text-ink-secondary">Line not given</span>
+					{:else if row.line}
+						<span class="text-[13px] text-ink-secondary"><LineName line={row.line} /></span>
+					{/if}
+				</span>
 				<button
 					type="button"
 					aria-label="Delete the train at {row.time}"
