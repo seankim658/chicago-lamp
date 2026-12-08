@@ -7,7 +7,11 @@
 	 */
 	import { onMount } from 'svelte';
 	import { browserClockSource, ClockWatch } from '#lib/station-check/clock.ts';
-	import { parsePlatformList, type PlatformList } from '#lib/station-check/platform-list.ts';
+	import {
+		loadPlatformList,
+		type ListFailure,
+		type PlatformList
+	} from '#lib/station-check/platform-list.ts';
 	import {
 		agree,
 		choosePlatform,
@@ -23,17 +27,17 @@
 		type KeyValueStore
 	} from '#lib/station-check/session-storage.ts';
 	import ConsentScreen, { CONSENT_VERSION } from '#lib/station-check/ui/ConsentScreen.svelte';
+	import ListUnavailable from '#lib/station-check/ui/ListUnavailable.svelte';
 	import PlatformScreen from '#lib/station-check/ui/PlatformScreen.svelte';
 	import StationScreen from '#lib/station-check/ui/StationScreen.svelte';
 
 	type Screen = 'loading' | 'consent' | 'station' | 'platform';
 
-	// The build may not write the file, so it can't be named as a typed static asset.
-	const PLATFORMS_URL = '/platforms.json';
-
 	let session = $state<Session>(NEW_SESSION);
 	let platformList = $state<PlatformList | null>(null);
-	let listFailed = $state(false);
+	let listFailure = $state<ListFailure | null>(null);
+	let retrying = $state(false);
+	let lastTriedAt = $state<Date | null>(null);
 	let screen = $state<Screen>('loading');
 	let storageWarning = $state<string | null>(null);
 	let store: KeyValueStore | null = null;
@@ -61,14 +65,17 @@
 	});
 
 	async function loadPlatforms(): Promise<void> {
-		try {
-			const response = await fetch(PLATFORMS_URL);
-			platformList = response.ok ? parsePlatformList(await response.json()) : null;
-		} catch (error) {
-			console.warn('The station list could not be loaded.', error);
-		}
-		listFailed = platformList === null;
+		const loaded = await loadPlatformList(fetch);
+		platformList = loaded.list;
+		listFailure = loaded.failure;
 		screen = firstScreen();
+	}
+
+	async function retryPlatforms(): Promise<void> {
+		retrying = true;
+		await loadPlatforms();
+		retrying = false;
+		lastTriedAt = listFailure === null ? null : new Date();
 	}
 
 	/** Go back to where the saved session left off. */
@@ -128,8 +135,14 @@
 		<p class="text-ink-secondary">Loading stations…</p>
 	{:else if screen === 'consent'}
 		<ConsentScreen onAgree={startAfterConsent} />
-	{:else if listFailed || platformList === null}
-		<p class="text-ink-secondary">The station list isn't available right now. Try again later.</p>
+	{:else if listFailure !== null || platformList === null}
+		<ListUnavailable
+			failure={listFailure ?? 'invalid'}
+			savedRecordings={session.recordings.length}
+			{retrying}
+			{lastTriedAt}
+			onRetry={retryPlatforms}
+		/>
 	{:else if screen === 'station' || station === undefined}
 		<StationScreen
 			stations={platformList.stations}

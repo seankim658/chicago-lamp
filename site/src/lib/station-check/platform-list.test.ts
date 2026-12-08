@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { parsePlatformList } from './platform-list.ts';
+import { describe, expect, it, vi } from 'vitest';
+import { loadPlatformList, parsePlatformList } from './platform-list.ts';
 
 const LIST = {
 	lines: {
@@ -96,5 +96,38 @@ describe('parsePlatformList', () => {
 		['an empty destination', withLine({ routeId: 'G', destinations: [''] })]
 	])('refuses %s', (_name, value) => {
 		expect(parsePlatformList(value)).toBeNull();
+	});
+});
+
+describe('loadPlatformList', () => {
+	function answer(response: Response): typeof fetch {
+		return vi.fn(async () => response);
+	}
+
+	it('loads a valid list', async () => {
+		const loaded = await loadPlatformList(answer(Response.json(LIST)));
+
+		expect(loaded.failure).toBeNull();
+		expect(loaded.list?.stations).toHaveLength(1);
+	});
+
+	it('reads the list the build writes beside the site', async () => {
+		const fetchFile = answer(Response.json(LIST));
+
+		await loadPlatformList(fetchFile);
+
+		expect(fetchFile).toHaveBeenCalledWith('/platforms.json');
+	});
+
+	it.each([
+		['the request fails', 'unreachable', () => Promise.reject(new TypeError('Failed to fetch'))],
+		['the site answers with an error', 'unreachable', () => new Response('', { status: 503 })],
+		['the site has no list', 'missing', () => new Response('', { status: 404 })],
+		['the list is not JSON', 'invalid', () => new Response('<html>')],
+		['the list is not valid', 'invalid', () => Response.json({ stations: [] })]
+	])('says why when %s', async (_name, failure, respond) => {
+		const loaded = await loadPlatformList(vi.fn(async () => respond()));
+
+		expect(loaded).toEqual({ list: null, failure });
 	});
 });

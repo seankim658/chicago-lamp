@@ -120,3 +120,40 @@ function isFields(value: unknown): value is Fields {
 function isText(value: unknown): value is string {
 	return typeof value === 'string' && value !== '';
 }
+
+/**
+ * Why the list couldn't be loaded: the site couldn't be reached, it has no
+ * list (the build couldn't draw one), or the list it has isn't valid.
+ */
+export type ListFailure = 'unreachable' | 'missing' | 'invalid';
+
+export type ListLoad =
+	| { readonly list: PlatformList; readonly failure: null }
+	| { readonly list: null; readonly failure: ListFailure };
+
+const PLATFORMS_URL = '/platforms.json';
+
+/** Load the list the build drew, saying why when it can't be had. */
+export async function loadPlatformList(fetchFile: typeof fetch): Promise<ListLoad> {
+	let response: Response;
+	try {
+		response = await fetchFile(PLATFORMS_URL);
+	} catch {
+		// No signal, or the request was cut off.
+		return { list: null, failure: 'unreachable' };
+	}
+	if (response.status === 404) {
+		return { list: null, failure: 'missing' };
+	}
+	if (!response.ok) {
+		return { list: null, failure: 'unreachable' };
+	}
+	let body: unknown;
+	try {
+		body = await response.json();
+	} catch {
+		return { list: null, failure: 'invalid' };
+	}
+	const list = parsePlatformList(body);
+	return list === null ? { list: null, failure: 'invalid' } : { list, failure: null };
+}
