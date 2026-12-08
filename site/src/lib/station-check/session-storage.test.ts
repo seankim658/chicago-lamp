@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { NEW_SESSION, record, type Session } from './session.ts';
-import { loadSession, saveSession, type KeyValueStore } from './session-storage.ts';
+import { browserStore, loadSession, saveSession, type KeyValueStore } from './session-storage.ts';
 
 const FIRST = '0b6c1f8e-4e0a-4c55-9a77-2f4a1d3c5e01';
 const SECOND = '0b6c1f8e-4e0a-4c55-9a77-2f4a1d3c5e02';
@@ -118,5 +118,24 @@ describe('loadSession', () => {
 
 		expect(loaded.clock).toBeNull();
 		expect(loaded.recordings).toHaveLength(2);
+	});
+});
+
+describe('browserStore', () => {
+	afterEach(() => {
+		vi.unstubAllGlobals();
+	});
+
+	it('refuses everything when the browser blocks its storage', () => {
+		vi.stubGlobal('window', {
+			get localStorage(): Storage {
+				throw new DOMException('blocked', 'SecurityError');
+			}
+		});
+
+		const store = browserStore();
+
+		expect(saveSession(store, session())).toBe(false);
+		expect(loadSession(store).session).toEqual(NEW_SESSION);
 	});
 });

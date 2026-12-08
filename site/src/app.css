@@ -8,6 +8,7 @@
  *   line-*      borders, dividers and separators
  *   accent-*    the one editorial accent
  *   feedback-*  status messages (error, warning, success)
+ *   swatch-ring the outline that keeps a line colour's square visible
  * ------------------------------------------------------------------------- */
 
 @theme {
@@ -35,6 +36,8 @@
 	--color-feedback-error: var(--feedback-error);
 	--color-feedback-warning: var(--feedback-warning);
 	--color-feedback-success: var(--feedback-success);
+
+	--color-swatch-ring: var(--swatch-ring);
 }
 
 /* Light mode, the default */
@@ -60,6 +63,8 @@
 	--feedback-error: #a8221c;
 	--feedback-warning: #b8821f;
 	--feedback-success: #2e6b3b;
+
+	--swatch-ring: rgb(28 26 23 / 0.25);
 }
 
 /* Dark mode */
@@ -85,6 +90,9 @@
 	--feedback-error: #d4584f;
 	--feedback-warning: #d4a64a;
 	--feedback-success: #5fa67a;
+
+	/* Brown and Purple almost vanish on the dark ground without a light ring. */
+	--swatch-ring: rgb(240 235 226 / 0.45);
 }
 
 html {

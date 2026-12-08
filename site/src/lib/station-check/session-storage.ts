@@ -32,6 +32,25 @@ const STORAGE_KEY = 'station-check';
 const STORED_VERSION = 1;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
+/** A store that refuses everything, as a browser with storage turned off does. */
+const REFUSING_STORE: KeyValueStore = {
+	getItem: () => {
+		throw new Error('browser storage is turned off');
+	},
+	setItem: () => {
+		throw new Error('browser storage is turned off');
+	}
+};
+
+/** Return the browser's storage, or a store that refuses everything when the browser blocks it. */
+export function browserStore(): KeyValueStore {
+	try {
+		return window.localStorage;
+	} catch {
+		return REFUSING_STORE;
+	}
+}
+
 /** Save the session, returning false when the browser won't store it. */
 export function saveSession(store: KeyValueStore, session: Session): boolean {
 	const stored = {
