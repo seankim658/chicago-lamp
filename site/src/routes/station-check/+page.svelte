@@ -69,6 +69,16 @@
 	/** The last download, to say whether the file is current and name it on the send screen. */
 	let lastDownload = $state<{ fileName: string; recordings: readonly Observation[] } | null>(null);
 
+	// Each screen opens at its top, as a new page would, so a screen scrolled
+	// down to its button doesn't hide the top of the next one.
+	let shownScreen: Screen = 'loading';
+	$effect(() => {
+		if (screen !== shownScreen) {
+			shownScreen = screen;
+			window.scrollTo({ top: 0 });
+		}
+	});
+
 	const step = $derived<Step>(
 		screen === 'loading' || screen === 'consent'
 			? 'Agree'
