@@ -18,10 +18,11 @@ from zoneinfo import ZoneInfo
 import duckdb
 import pytest
 from lamp_duck import quote
-from lamp_infer.day import DayInference, ModeWork, Workspace
-from lamp_infer.rail_day import RailGathering
+from lamp_infer.day import DayInference, ModeWork, Output, Workspace
+from lamp_infer.rail_day import GatheredRailDay, RailGathering
 from lamp_infer.rail_events import RailEventOutput
-from lamp_schemas import Mode, event_key, gtfs_table_key
+from lamp_infer.rail_windows import RailArrivalWindowOutput
+from lamp_schemas import Mode, event_key, gtfs_table_key, rail_arrival_window_key
 from lamp_storage import LocalStore
 
 RECORDED_DAY = date(2026, 11, 28)
@@ -97,7 +98,11 @@ def recorded(cta_fixtures: Path, tmp_path_factory: pytest.TempPathFactory) -> It
     shutil.copytree(folder, root / "store", ignore=shutil.ignore_patterns(CASES_FILE))
     (root / "work").mkdir()
     store = LocalStore(root / "store")
-    rail = ModeWork(RailGathering(store), [RailEventOutput(store, "0.0.0")])
+    outputs: list[Output[GatheredRailDay]] = [
+        RailEventOutput(store, "0.0.0"),
+        RailArrivalWindowOutput(store, "0.0.0"),
+    ]
+    rail = ModeWork(RailGathering(store), outputs)
     inferred = DayInference(Workspace(root / "work"), [rail]).infer(RECORDED_DAY)
     connection = duckdb.connect()
     connection.execute("SET TimeZone = 'UTC'")
@@ -106,6 +111,9 @@ def recorded(cta_fixtures: Path, tmp_path_factory: pytest.TempPathFactory) -> It
         # The path is a quoted literal, so nothing is injected.
         source = f"read_parquet({quote(str(events))})"
         connection.execute(f"CREATE TABLE events AS SELECT * FROM {source}")  # noqa: S608
+        windows = root / "store" / rail_arrival_window_key(RECORDED_DAY)
+        source = f"read_parquet({quote(str(windows))})"
+        connection.execute(f"CREATE TABLE windows AS SELECT * FROM {source}")  # noqa: S608
     cases = _read_cases(folder / CASES_FILE)
     yield RecordedDay(inferred, root / "store", store, connection, cases)
     connection.close()
@@ -129,6 +137,26 @@ def test_a_recorded_rail_day_infers_its_events_past_every_invariant(
 ) -> None:
     assert recorded.inferred
     assert recorded.store.exists(event_key(Mode.RAIL, RECORDED_DAY))
+
+
+def test_every_recorded_rail_event_has_one_window_and_each_time_is_its_midpoint(
+    recorded: RecordedDay,
+) -> None:
+    counts = recorded.events.execute(
+        "SELECT count(*), count(w.trip_key), "
+        "count(*) FILTER (WHERE (e.arrival_dt IS NULL) <> (w.last_before IS NULL)), "
+        "count(*) FILTER (WHERE e.arrival_dt IS NOT NULL AND NOT ("
+        "  w.last_before + (w.first_after - w.last_before) / 2 - e.arrival_dt "
+        "  BETWEEN INTERVAL 0 SECOND AND INTERVAL 999 MILLISECOND)) "
+        "FROM events e LEFT JOIN windows w USING (trip_key, stop_sequence)"
+    ).fetchone()
+    window_rows = recorded.events.execute("SELECT count(*) FROM windows").fetchone()
+
+    assert counts is not None
+    assert window_rows is not None
+    events, matched, timed_without_window, off_midpoint = counts
+    assert (matched, window_rows[0]) == (events, events)
+    assert (timed_without_window, off_midpoint) == (0, 0)
 
 
 def test_every_recorded_rail_event_has_a_gtfs_route_platform_and_direction(

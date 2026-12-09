@@ -15,6 +15,14 @@ The repository is a uv workspace. Each package lives at `packages/<layer>/<name>
 
 Packages in the same layer never import each other. The check script enforces this.
 
+The website lives in `site/`. It is a static SvelteKit site that renders the guide and the data dictionary, whose Markdown sources live in `site/src/content/`.
+
+The home page map is drawn from CTA's schedule, which can't be kept in this repository, so the website's build draws it. Cloudflare Pages builds the site from `site/` with `bash ../scripts/build_site.sh`, which downloads CTA's current schedule and writes the map to `site/static/map.json` before building. The site shows no map when that file is missing. To see the map locally, download [CTA's schedule zip](https://www.transitchicago.com/downloads/sch_data/google_transit.zip) and draw it yourself.
+
+```bash
+python3 scripts/site_map.py google_transit.zip site/static/map.json
+```
+
 ## Getting CTA keys
 
 The collector needs two keys, and CTA issues them separately. A third is optional.
@@ -46,7 +54,13 @@ uv lock
 uv sync --all-packages
 ```
 
-Run every check before you push. It runs linting, formatting, type checking, dependency checks, import rules and tests, and it never changes a file.
+A full check also builds the website in `site/`, which needs Node 22 and [pnpm](https://pnpm.io/).
+
+```bash
+cd site && pnpm install
+```
+
+Run every check before you push. It runs linting, formatting, type checking, dependency checks, import rules and tests, for the Python packages and for the website, and it never changes a file.
 
 ```bash
 bash scripts/check.sh            # everything

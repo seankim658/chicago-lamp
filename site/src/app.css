@@ -1,0 +1,129 @@
+@import 'tailwindcss';
+
+/* ---------------------------------------------------------------------------
+ * Design tokens
+ *
+ *   surface-*   page and panel backgrounds
+ *   ink-*       text and icon colors
+ *   line-*      borders, dividers and separators
+ *   accent-*    the one editorial accent
+ *   feedback-*  status messages (error, warning, success)
+ *   swatch-ring the outline that keeps a line colour's square visible
+ * ------------------------------------------------------------------------- */
+
+@theme {
+	--font-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+	--font-serif: 'Source Serif 4', ui-serif, Georgia, Cambria, 'Times New Roman', Times, serif;
+
+	--color-surface-page: var(--surface-page);
+	--color-surface-raised: var(--surface-raised);
+	--color-surface-sunken: var(--surface-sunken);
+
+	--color-ink-primary: var(--ink-primary);
+	--color-ink-secondary: var(--ink-secondary);
+	--color-ink-muted: var(--ink-muted);
+	--color-ink-inverse: var(--ink-inverse);
+
+	--color-line-default: var(--line-default);
+	--color-line-subtle: var(--line-subtle);
+	--color-line-strong: var(--line-strong);
+
+	--color-accent: var(--accent);
+	--color-accent-hover: var(--accent-hover);
+	--color-accent-active: var(--accent-active);
+	--color-accent-ink: var(--accent-ink);
+
+	--color-feedback-error: var(--feedback-error);
+	--color-feedback-warning: var(--feedback-warning);
+	--color-feedback-success: var(--feedback-success);
+
+	--color-swatch-ring: var(--swatch-ring);
+}
+
+/* Light mode, the default */
+:root {
+	--surface-page: #faf8f5;
+	--surface-raised: #ffffff;
+	--surface-sunken: #f1ede6;
+
+	--ink-primary: #1c1a17;
+	--ink-secondary: #4a453e;
+	--ink-muted: #807a70;
+	--ink-inverse: #faf8f5;
+
+	--line-default: #d9d3c8;
+	--line-subtle: #ebe6dc;
+	--line-strong: #a8a195;
+
+	--accent: #b8541f;
+	--accent-hover: #9d4719;
+	--accent-active: #823a14;
+	--accent-ink: #ffffff;
+
+	--feedback-error: #a8221c;
+	--feedback-warning: #b8821f;
+	--feedback-success: #2e6b3b;
+
+	--swatch-ring: rgb(28 26 23 / 0.25);
+}
+
+/* Dark mode */
+:root[data-theme='dark'] {
+	--surface-page: #1a1815;
+	--surface-raised: #232017;
+	--surface-sunken: #131210;
+
+	--ink-primary: #f0ebe2;
+	--ink-secondary: #c2bcb1;
+	--ink-muted: #8a8478;
+	--ink-inverse: #1a1815;
+
+	--line-default: #3a342c;
+	--line-subtle: #2a261f;
+	--line-strong: #5a5247;
+
+	--accent: #d96b2c;
+	--accent-hover: #e07b3f;
+	--accent-active: #c25a1f;
+	--accent-ink: #1a1815;
+
+	--feedback-error: #da6259;
+	--feedback-warning: #d4a64a;
+	--feedback-success: #5fa67a;
+
+	/* Brown and Purple almost vanish on the dark ground without a light ring. */
+	--swatch-ring: rgb(240 235 226 / 0.45);
+}
+
+html {
+	scrollbar-gutter: stable;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+	html {
+		scroll-behavior: smooth;
+	}
+}
+
+body {
+	background: var(--surface-page);
+	color: var(--ink-primary);
+	font-family: var(--font-sans);
+	font-feature-settings: 'ss01', 'cv11';
+	-webkit-font-smoothing: antialiased;
+	-moz-osx-font-smoothing: grayscale;
+}
+
+h1,
+h2,
+h3,
+h4 {
+	font-family: var(--font-serif);
+	font-weight: 600;
+}
+
+/* Keyboard focus in the accent, so it looks like the site and stands off a chosen card's border. */
+:focus-visible {
+	outline: 2px solid var(--accent);
+	outline-offset: 2px;
+}

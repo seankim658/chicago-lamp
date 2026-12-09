@@ -1,0 +1,32 @@
+name: Station check
+description: Send the train times you recorded on the station check page.
+title: "Station check: "
+labels: ["station check"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for recording trains. We compare your times with the times our archive worked out, to see how close they are.
+
+        This issue is public, and your GitHub account name shows on it.
+  - type: textarea
+    id: file
+    attributes:
+      label: Your file
+      description: Drag in the file the page saved, named like `station-check-2026-12-08.csv`. It's in your downloads. You can also paste what's in it.
+    validations:
+      required: true
+  - type: textarea
+    id: notes
+    attributes:
+      label: Anything we should know
+      description: For example, a train you missed or tapped late. Leave it empty if there's nothing.
+    validations:
+      required: false
+  - type: checkboxes
+    id: consent
+    attributes:
+      label: Consent
+      options:
+        - label: I agree that my times can be used and published.
+          required: true

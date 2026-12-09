@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" role="img" aria-label="Chicago LAMP">
+  <title>Chicago LAMP</title>
+  <style>
+    .mark { fill: #b8541f; }
+    @media (prefers-color-scheme: dark) {
+      .mark { fill: #d96b2c; }
+    }
+  </style>
+  <path class="mark" d="M9 5h5v17h9v5H9z" />
+</svg>

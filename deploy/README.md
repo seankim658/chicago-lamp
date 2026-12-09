@@ -95,6 +95,8 @@ sudo journalctl -u chicago-lamp-collector -f
 
 Within a minute the log shows a line for each feed it polls, the number of bus routes loaded, and then a warning for each call that fails. Ten minutes in, it writes one summary line per feed. Stop following the log with Ctrl-C, which leaves the service running.
 
+The journal stores each line at its level, so `sudo journalctl -u chicago-lamp-collector -p warning` shows only warnings and errors, and `-p err` only errors. The same works for every service in this guide.
+
 Then look at what it saved.
 
 ```bash
@@ -368,7 +370,7 @@ Every night at 03:07 Chicago time, compaction turns each of the 3 most recent fi
 
 ## 14. Infer stop events after each compaction
 
-Each time a nightly compaction succeeds, inference turns the 3 most recent ready service dates into bus stop events and train station events in the private bucket, one file per date under `events/bus/` and `events/rail/`. Beside each bus file it writes the date's trip coverage under `trip_coverage/bus/`, which counts the trips CTA's schedule starts against the bus journeys seen starting, per route, direction and 3-hour block. A service date is ready once the collection date after it has ended, since its trips can run past midnight. Rail inference also reads the collection date before, to tell a train under way at midnight from one that starts then. Inference has no timer of its own. Compaction starts it, so it always reads the files compaction has just written, and a compaction that fails starts nothing. A run succeeds only when it writes every date, and once step 7 is done the health check alerts when no run has succeeded for 26 hours.
+Each time a nightly compaction succeeds, inference turns the 3 most recent ready service dates into bus stop events and train station events in the private bucket, one file per date under `events/bus/` and `events/rail/`. Beside each bus file it writes the date's trip coverage under `trip_coverage/bus/`, which counts the trips CTA's schedule starts against the bus journeys seen starting, per route, direction and 3-hour block. Beside each rail file it writes the date's arrival windows under `arrival_windows/rail/`, the two train positions either side of each timed arrival, which the station check compares observers' timings with. Neither file is ever published. A service date is ready once the collection date after it has ended, since its trips can run past midnight. Rail inference also reads the collection date before, to tell a train under way at midnight from one that starts then. Inference has no timer of its own. Compaction starts it, so it always reads the files compaction has just written, and a compaction that fails starts nothing. A run succeeds only when it writes every date, and once step 7 is done the health check alerts when no run has succeeded for 26 hours.
 
 This step also turns on the batch lock. The GTFS fetch, compaction and inference each need a large share of this host's memory, so with the lock on, each waits for any other to finish before it starts, and logs how long it waited. The collector and the uploader never wait for it.
 
@@ -416,7 +418,7 @@ This step also turns on the batch lock. The GTFS fetch, compaction and inference
    sudo journalctl -u chicago-lamp-infer -f
    ```
 
-   Each date logs what it found, a `… scheduled bus trips seen` line with its trip coverage, then one `inferred … rows into` line for each of `events/bus/…`, `trip_coverage/bus/…` and `events/rail/…`. When the run ends, check how it ended and what it recorded.
+   Each date logs what it found, a `… scheduled bus trips seen` line with its trip coverage, then one `inferred … rows into` line for each of `events/bus/…`, `trip_coverage/bus/…`, `events/rail/…` and `arrival_windows/rail/…`. When the run ends, check how it ended and what it recorded.
 
    ```bash
    systemctl status chicago-lamp-infer --no-pager
@@ -498,9 +500,23 @@ sudo systemd-run --quiet --wait --pipe --uid=chicago-lamp --gid=chicago-lamp \
     /opt/chicago-lamp/.venv/bin/lamp-infer run --date YYYY-MM-DD
 ```
 
-It prints what each date found, then one `inferred … rows into` line for each of `events/bus/…`, `trip_coverage/bus/…` and `events/rail/…`. A service date can be inferred once the collection date after it has ended in Chicago. The archive's first collection date has no date before it, so it gets bus files but no rail file. Its run logs `could not gather rail inputs` and exits with status 1, which is expected.
+It prints what each date found, then one `inferred … rows into` line for each of `events/bus/…`, `trip_coverage/bus/…`, `events/rail/…` and `arrival_windows/rail/…`. A service date can be inferred once the collection date after it has ended in Chicago. The archive's first collection date has no date before it, so it gets bus files but no rail files. Its run logs `could not gather rail inputs` and exits with status 1, which is expected.
 
 Both run with the same memory cap and priority as the nightly runs, and once step 14 is done they wait for the batch lock like them. Even so, start them when neither a nightly run nor a GTFS fetch is due: not within 15 minutes of 00:17, 06:17, 12:17 or 18:17 UTC, and not between 03:00 and 04:00 Chicago time. Otherwise the nightly run waits for yours. A run with `--date` never records a success, so it can't clear or cause an alert.
+
+### Checking rail times against observers' timings
+
+The station check compares a CSV of arrivals that observers recorded on platforms with the rail events and arrival windows in the private bucket. Every observation's service date must be inferred first, and so must the date before it, since a trip can run past midnight. Copy the file to the server, then put it where the `chicago-lamp` user can read it.
+
+```bash
+sudo install -o chicago-lamp -g chicago-lamp -m 600 observations.csv /var/lib/chicago-lamp/observations.csv
+sudo systemd-run --quiet --wait --pipe --uid=chicago-lamp --gid=chicago-lamp \
+    --working-directory=/var/lib/chicago-lamp -p EnvironmentFile=/etc/chicago-lamp/infer.env \
+    -p PrivateTmp=yes -p MemoryMax=800M -p Nice=10 -p IOSchedulingClass=idle \
+    /opt/chicago-lamp/.venv/bin/lamp-infer compare --observations /var/lib/chicago-lamp/observations.csv
+```
+
+It prints how many observations passed, failed, matched no event, matched an untimed event and matched an event with no window, the median and 90th percentile difference from the matched arrival times, and whether the check passes. It also prints the longest wait between a phone's clock check and a tap. A wait of hours means that phone recorded offline for a long time, so its times may have drifted. It only reads, so it doesn't wait for the batch lock. Exit status 2 means the CSV isn't valid, and the message names the line and column. Exit status 1 means a rail file is missing, and the message names it, so infer that date and run the check again.
 
 ## When something goes wrong
 
