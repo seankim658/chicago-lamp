@@ -28,25 +28,23 @@
 
 <DocsMenuBar {currentSlug} pageTitle={currentPage?.title ?? 'Overview'} />
 
-<div class="mx-auto w-full max-w-3xl px-6 pt-8 pb-24 sm:px-12 lg:max-w-[82.5rem] lg:pt-12">
-	<div
-		class="lg:grid lg:grid-cols-[13.75rem_minmax(0,1fr)] lg:items-start lg:gap-14 xl:grid-cols-[13.75rem_minmax(0,1fr)_12.5rem]"
-	>
-		<aside class="hidden lg:sticky lg:top-12 lg:block">
-			<DocsNav {currentSlug} />
-		</aside>
+{#if currentPage}
+	<div class="mx-auto w-full max-w-3xl px-6 pt-8 pb-24 sm:px-12 lg:max-w-[82.5rem] lg:pt-12">
+		<div
+			class="lg:grid lg:grid-cols-[13.75rem_minmax(0,1fr)] lg:items-start lg:gap-14 xl:grid-cols-[13.75rem_minmax(0,1fr)_12.5rem]"
+		>
+			<aside class="hidden lg:sticky lg:top-12 lg:block">
+				<DocsNav {currentSlug} />
+			</aside>
 
-		<div class="min-w-0">
-			{#if currentPage}
+			<div class="min-w-0">
 				<p class="text-xs font-medium tracking-widest text-accent uppercase">
 					{currentPage.group}
 				</p>
-			{/if}
-			<div class="max-w-[42.5rem]" class:docs-prose={!!currentPage} bind:this={contentEl}>
-				{@render children()}
-			</div>
+				<div class="docs-prose max-w-[42.5rem]" bind:this={contentEl}>
+					{@render children()}
+				</div>
 
-			{#if currentPage}
 				<nav
 					class="mt-16 flex max-w-[42.5rem] justify-between gap-4 border-t border-line-subtle pt-6 text-sm"
 					aria-label="Pagination"
@@ -72,13 +70,15 @@
 						</a>
 					{/if}
 				</nav>
-			{/if}
-		</div>
+			</div>
 
-		<aside class="hidden xl:sticky xl:top-12 xl:block">
-			{#if currentPage}
+			<aside class="hidden xl:sticky xl:top-12 xl:block">
 				<TableOfContents {contentEl} slug={currentSlug} />
-			{/if}
-		</aside>
+			</aside>
+		</div>
 	</div>
-</div>
+{:else}
+	<div class="mx-auto w-full max-w-[82.5rem] px-6 pt-10 pb-24 sm:px-12 lg:pt-16">
+		{@render children()}
+	</div>
+{/if}
