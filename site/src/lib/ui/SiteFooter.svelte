@@ -8,7 +8,7 @@
 </script>
 
 <footer class="border-t border-line-subtle">
-	<div class="mx-auto max-w-6xl px-6 py-6 sm:px-12">
+	<div class="mx-auto max-w-[82.5rem] px-6 py-6 sm:px-12">
 		<div class="flex flex-col items-baseline gap-8 md:flex-row md:justify-between">
 			<div class="md:max-w-sm">
 				<a href={resolve('/')} class="font-serif text-lg text-ink-primary hover:text-accent">
