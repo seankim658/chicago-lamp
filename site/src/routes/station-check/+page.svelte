@@ -70,12 +70,13 @@
 	let lastDownload = $state<{ fileName: string; recordings: readonly Observation[] } | null>(null);
 
 	// Each screen opens at its top, as a new page would, so a screen scrolled
-	// down to its button doesn't hide the top of the next one.
+	// down to its button doesn't hide the top of the next one. It jumps there,
+	// since a glide past the old screen's place would look like a scroll.
 	let shownScreen: Screen = 'loading';
 	$effect(() => {
 		if (screen !== shownScreen) {
 			shownScreen = screen;
-			window.scrollTo({ top: 0 });
+			window.scrollTo({ top: 0, behavior: 'instant' });
 		}
 	});
 
