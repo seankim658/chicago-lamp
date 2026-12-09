@@ -17,11 +17,20 @@ Packages in the same layer never import each other. The check script enforces th
 
 The website lives in `site/`. It is a static SvelteKit site that renders the guide and the data dictionary, whose Markdown sources live in `site/src/content/`.
 
-The home page map is drawn from CTA's schedule, which can't be kept in this repository, so the website's build draws it. Cloudflare Pages builds the site from `site/` with `bash ../scripts/build_site.sh`, which downloads CTA's current schedule and writes the map to `site/static/map.json` before building. The site shows no map when that file is missing. To see the map locally, download [CTA's schedule zip](https://www.transitchicago.com/downloads/sch_data/google_transit.zip) and draw it yourself.
+The home page map is drawn from CTA's schedule, which can't be kept in this repository, so the website's build draws it. `bash scripts/build_site.sh` builds the site. It downloads CTA's current schedule and writes the map to `site/static/map.json` before building. The site shows no map when that file is missing. To see the map locally, download [CTA's schedule zip](https://www.transitchicago.com/downloads/sch_data/google_transit.zip) and draw it yourself.
 
 ```bash
 python3 scripts/site_map.py google_transit.zip site/static/map.json
 ```
+
+`bash scripts/deploy_site.sh` builds the site and uploads it to Cloudflare Pages. The current branch decides where it goes. `main` is the live site, and any other branch gets a preview at `<branch>.chicago-lamp.pages.dev`. It deploys only a clean checkout, so every deployment matches a commit. Before the first deployment, log in once and create the project.
+
+```bash
+pnpm dlx wrangler@4.172.1 login
+pnpm dlx wrangler@4.172.1 pages project create chicago-lamp --production-branch=main
+```
+
+The map and the platform list come from CTA's schedule on the day of each deployment, so deploy again after CTA changes its schedule.
 
 ## Getting CTA keys
 
