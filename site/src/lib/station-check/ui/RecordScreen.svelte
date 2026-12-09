@@ -112,7 +112,7 @@
 							<span class="font-semibold">{formatTime(latest.observedUtcMs)} recorded</span>
 							{#if !single && latestPlatform}
 								<span class="text-sm text-ink-secondary">
-									{platformTitle(latestPlatform, [])}
+									{platformTitle(latestPlatform, platforms)}
 								</span>
 							{/if}
 						</span>
