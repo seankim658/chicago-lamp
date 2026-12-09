@@ -1,0 +1,47 @@
+# Where the data comes from
+
+This guide explains how the event files are built from CTA's feeds, and what they can and can't tell you. The [data dictionary](data-dictionary.md) says what each column holds.
+
+Everything comes from CTA's public developer feeds and the schedule CTA publishes. Nothing comes from rider apps, websites or any other source.
+
+## The live feeds
+
+A collector on one server asks CTA's feeds for the position of every vehicle, around the clock.
+
+| Feed                    | What it gives                                                                                                                                   | How often it's asked                                  |
+| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
+| Bus Tracker vehicles    | Every bus in service: its route, its pattern, how far along the pattern it is, and the time Bus Tracker stamped on that position, to the second | Every 30 seconds                                      |
+| Train Tracker positions | Every 'L' train: its line, run number, destination, the station it's heading for, and the time Train Tracker stamped on that position           | Every 30 seconds                                      |
+| Bus Tracker patterns    | The stops of one version of a route, and how far along it each stop is                                                                          | The first time a bus is seen on that version each day |
+| Bus Tracker routes      | The list of bus routes                                                                                                                          | Every 6 hours                                         |
+
+A pattern is one version of a bus route, such as the short turn of a route or a detour. Buses report how far along their pattern they are, so the patterns are what turn those distances into stops.
+
+Polls run on the clock, at :00 and :30 of every minute. Bus Tracker answers for at most 10 routes per call, so each bus poll is about 13 calls, made at the same time.
+
+CTA also publishes GTFS-Realtime feeds. The collector can read them, but they need a key CTA hasn't issued, so none have been collected.
+
+## Every answer is kept
+
+Each answer is saved exactly as CTA sent it, before anything reads it, and is never changed afterwards. Every step after collection can be rerun from these saved answers, so a mistake found later can be fixed for every day already collected.
+
+Every attempt at a call also gets a row in a coverage log, saying when it was asked, when CTA answered, and how it went.
+
+| Outcome          | Meaning                                                                                                              |
+| ---------------- | -------------------------------------------------------------------------------------------------------------------- |
+| ok               | A valid answer. Bus Tracker's "no data found" for a route with no buses out counts as ok, since it is a true answer. |
+| CTA error        | CTA answered, but with an error message of its own                                                                   |
+| HTTP error       | CTA's server answered with an error code                                                                             |
+| Timeout          | CTA took more than 10 seconds to connect, or to send the next part of its answer                                     |
+| Connection error | The connection failed before any answer                                                                              |
+| Unreadable       | The answer couldn't be read as the format asked for                                                                  |
+
+A call that isn't ok is tried once more, if there is time before the next poll. A retry can start up to 20 seconds after its poll time. When a poll runs past the next poll's time, that next poll is skipped rather than run late. The positions it would have seen are lost, since the feeds only ever show the present.
+
+Answers are saved first on the server's own disk, then copied to cloud storage every 5 minutes and checked. A copy on the server is deleted only once it is safely stored and over a week old, so an outage at the storage provider loses nothing.
+
+## The schedule
+
+CTA's schedule, in the GTFS format, is downloaded every 6 hours, and each new version is kept for good. Each day uses the version that was in effect that day, which is not always the newest, since CTA can post a version before it starts.
+
+The schedule is used to turn the IDs CTA's feeds use into GTFS IDs, and to count how many trips were planned. It is never used to fill in a time the feeds didn't show.

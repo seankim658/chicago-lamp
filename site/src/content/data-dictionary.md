@@ -12,7 +12,7 @@ Every time is a UTC instant. Read it in `America/Chicago` to get local time. Eac
 | `interpolated` | Bus only. The bus passed the stop between two pings. The time is worked out in proportion to distance, and is both arrival and departure.        |
 | `poll_change`  | Rail only. The train's next station changed between two of its reports, and the time is halfway between the times Train Tracker stamped on them. |
 
-A time is null, rather than guessed, when the reports can't support it. How each time is found, and how far off it can be, is in the guide, for [buses](guide.md#5-time-each-stop) and [trains](guide.md#3-find-each-arrival).
+A time is null, rather than guessed, when the reports can't support it. How each time is found, and how far off it can be, is in the guide, for [buses](buses.md#5-time-each-stop) and [trains](trains.md#3-find-each-arrival).
 
 ## Columns
 
@@ -44,4 +44,4 @@ A time is null, rather than guessed, when the reports can't support it. How each
 
 ## Known limits
 
-What the data can't show, and where it can be wrong, is in the guide's [Known limits](guide.md#known-limits) section.
+What the data can't show, and where it can be wrong, is in the guide's [Known limits](known-limits.md) section.

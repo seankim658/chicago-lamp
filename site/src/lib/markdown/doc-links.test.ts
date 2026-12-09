@@ -3,7 +3,7 @@ import { docLink } from './doc-links';
 
 describe('docLink', () => {
 	it('sends a link to another doc to its page', () => {
-		expect(docLink('guide.md')).toBe('/docs/guide');
+		expect(docLink('buses.md')).toBe('/docs/buses');
 	});
 
 	it('keeps the anchor of a link to a heading in another doc', () => {
