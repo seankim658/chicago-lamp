@@ -1,9 +1,7 @@
 <script lang="ts">
-	import { resolve } from '$app/paths';
 	import RouteMap from '#lib/home/RouteMap.svelte';
-	import ThemeToggle from '#lib/ui/ThemeToggle.svelte';
+	import SiteHeader from '#lib/ui/SiteHeader.svelte';
 
-	const REPO_URL = 'https://github.com/seankim658/chicago-lamp';
 	const MBTA_LAMP_URL = 'https://performancedata.mbta.com/';
 </script>
 
@@ -39,36 +37,10 @@
 			></div>
 		</div>
 
-		<header class="relative z-20 flex flex-wrap items-center justify-between gap-4 py-5">
-			<a href={resolve('/')} class="font-serif text-xl text-ink-primary hover:text-accent">
-				Chicago LAMP
-			</a>
-			<div class="flex items-center gap-7">
-				<nav class="flex items-center gap-6 text-sm" aria-label="Primary">
-					<a
-						href={resolve('/docs')}
-						class="text-ink-secondary transition-colors hover:text-ink-primary"
-					>
-						Docs
-					</a>
-					<a
-						href={resolve('/docs/[slug]', { slug: 'data-dictionary' })}
-						class="hidden text-ink-secondary transition-colors hover:text-ink-primary sm:inline"
-					>
-						Data dictionary
-					</a>
-					<a
-						href={REPO_URL}
-						target="_blank"
-						rel="noopener noreferrer"
-						class="text-ink-secondary transition-colors hover:text-ink-primary"
-					>
-						GitHub
-					</a>
-				</nav>
-				<ThemeToggle />
-			</div>
-		</header>
+		<!-- The header brings its own column padding, so it steps out of this column's. -->
+		<div class="-mx-6 sm:-mx-12">
+			<SiteHeader ruled={false} />
+		</div>
 
 		<div class="relative z-20 flex max-w-[35rem] flex-1 flex-col justify-center pt-10 pb-30">
 			<p class="text-xs font-medium tracking-[0.14em] text-ink-muted uppercase">

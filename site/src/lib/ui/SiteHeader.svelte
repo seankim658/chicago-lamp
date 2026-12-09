@@ -1,22 +1,42 @@
 <script lang="ts">
+	/**
+	 * The header on every page, so the name and links stay in place from page
+	 * to page. It scrolls away with the page. A phone shows only the name and
+	 * a theme button, and the footer carries the links.
+	 */
 	import { resolve } from '$app/paths';
+	import ThemeButton from './ThemeButton.svelte';
 	import ThemeToggle from './ThemeToggle.svelte';
+
+	/** Whether a line divides the header from the page, which the home page's map doesn't need. */
+	let { ruled = true }: { ruled?: boolean } = $props();
 </script>
 
-<header
-	class="fixed inset-x-0 top-0 z-30 border-b border-line-subtle bg-surface-page/85 backdrop-blur-sm"
->
-	<div class="mx-auto flex max-w-6xl items-center justify-between px-6 py-1.5 sm:px-8">
-		<a href={resolve('/')} class="font-serif text-xl text-ink-primary hover:text-accent">
+<header class={['relative z-20', ruled && 'border-b border-line-subtle']}>
+	<div
+		class="mx-auto flex h-(--site-header-height) max-w-[82.5rem] items-center justify-between gap-4 px-6 sm:px-12"
+	>
+		<a
+			href={resolve('/')}
+			class="font-serif text-xl whitespace-nowrap text-ink-primary hover:text-accent"
+		>
 			Chicago LAMP
 		</a>
-		<div class="flex items-center gap-6">
-			<nav class="flex items-center gap-5 text-sm" aria-label="Primary">
-				<a href={resolve('/docs')} class="text-ink-secondary transition-colors hover:text-accent">
+		<div class="flex items-center gap-7">
+			<nav class="hidden items-center gap-6 text-sm sm:flex" aria-label="Primary">
+				<a
+					href={resolve('/docs')}
+					class="text-ink-secondary transition-colors hover:text-ink-primary"
+				>
 					Docs
 				</a>
 			</nav>
-			<ThemeToggle />
+			<div class="hidden sm:block">
+				<ThemeToggle />
+			</div>
+			<div class="-mr-1.5 sm:hidden">
+				<ThemeButton />
+			</div>
 		</div>
 	</div>
 </header>

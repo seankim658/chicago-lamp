@@ -23,7 +23,7 @@
 	font-family: var(--font-serif);
 	font-weight: 600;
 	line-height: 1.2;
-	scroll-margin-top: 5rem; /* clears the sticky header on anchor jumps */
+	scroll-margin-top: 1.5rem; /* leaves a little room above a heading on anchor jumps */
 }
 
 .docs-prose h1 {

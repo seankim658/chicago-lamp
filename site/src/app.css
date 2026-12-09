@@ -42,6 +42,9 @@
 
 /* Light mode, the default */
 :root {
+	/* The site header's height, which a page that fills the screen leaves room for. */
+	--site-header-height: 4.5rem;
+
 	--surface-page: #faf8f5;
 	--surface-raised: #ffffff;
 	--surface-sunken: #f1ede6;
@@ -68,6 +71,12 @@
 }
 
 /* Dark mode */
+@media (width >= 40rem) {
+	:root {
+		--site-header-height: 4.625rem;
+	}
+}
+
 :root[data-theme='dark'] {
 	--surface-page: #1a1815;
 	--surface-raised: #232017;

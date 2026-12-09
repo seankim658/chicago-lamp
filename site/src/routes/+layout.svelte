@@ -15,7 +15,7 @@
 
 	let { children }: { children: Snippet } = $props();
 
-	// The home page carries its own masthead in place of the site header.
+	// The home page places the header over its map itself.
 	const isHome = $derived(page.route.id === '/');
 </script>
 
@@ -28,7 +28,7 @@
 		<SiteHeader />
 	{/if}
 
-	<main class="flex-1 {isHome ? '' : 'pt-11'}">
+	<main class="flex-1">
 		{@render children()}
 	</main>
 

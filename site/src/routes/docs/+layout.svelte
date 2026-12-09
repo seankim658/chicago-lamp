@@ -68,7 +68,7 @@
 	</nav>
 {/snippet}
 
-<div class="mx-auto w-full max-w-3xl px-6 py-10 lg:max-w-5xl xl:max-w-7xl">
+<div class="mx-auto w-full max-w-3xl px-6 py-10 sm:px-12 lg:max-w-[82.5rem]">
 	<div
 		class="lg:grid lg:grid-cols-[15rem_minmax(0,1fr)] lg:items-start lg:gap-12 xl:grid-cols-[15rem_minmax(0,1fr)_13rem]"
 	>
@@ -83,7 +83,7 @@
 			</div>
 		</details>
 
-		<aside class="hidden lg:sticky lg:top-20 lg:block">
+		<aside class="hidden lg:sticky lg:top-10 lg:block">
 			{@render sidebarNav()}
 		</aside>
 
@@ -121,7 +121,7 @@
 			{/if}
 		</div>
 
-		<aside class="hidden xl:sticky xl:top-20 xl:block">
+		<aside class="hidden xl:sticky xl:top-10 xl:block">
 			{#if currentPage}
 				<TableOfContents {contentEl} slug={currentSlug} />
 			{/if}

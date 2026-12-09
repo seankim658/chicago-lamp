@@ -208,7 +208,7 @@
 </svelte:head>
 
 <div
-	class="mx-auto max-w-md px-5 pt-8 pb-6 lg:grid lg:max-w-6xl lg:grid-cols-[13.75rem_minmax(0,1fr)] lg:gap-14 lg:px-8 lg:pt-12 lg:pb-16"
+	class="mx-auto max-w-md px-6 pt-8 pb-6 lg:grid lg:max-w-[82.5rem] lg:grid-cols-[13.75rem_minmax(0,1fr)] lg:gap-14 lg:px-12 lg:pt-12 lg:pb-16"
 >
 	<aside class="hidden flex-col gap-6 lg:flex">
 		<span class="text-xs font-medium tracking-wider text-ink-secondary uppercase">
@@ -220,8 +220,10 @@
 		</p>
 	</aside>
 
-	<!-- On a phone the screen fills the height, so its main button sits at the bottom. -->
-	<div class="flex min-h-[calc(100dvh-2.75rem-3.5rem)] flex-col gap-4 lg:min-h-0">
+	<!-- On a phone the screen fills the height below the header and its line, so its main button sits at the bottom. -->
+	<div
+		class="flex min-h-[calc(100dvh-var(--site-header-height)-1px-3.5rem)] flex-col gap-4 lg:min-h-0"
+	>
 		{#if storageWarning}
 			<p role="alert" class="border border-feedback-warning bg-surface-sunken p-3 text-sm">
 				{storageWarning}
