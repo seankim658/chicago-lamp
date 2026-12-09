@@ -14,3 +14,6 @@ dist/
 
 # Recorded CTA responses for tests. They never enter the repository.
 /fixtures/
+
+# Wrangler keeps its cache here when it runs from the repository.
+.wrangler/
