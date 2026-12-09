@@ -42,7 +42,9 @@
 		onDownload: () => void;
 	} = $props();
 
-	const blocked = $derived(status.kind === 'waiting' || status.kind === 'moved-back');
+	const blocked = $derived(
+		status.kind === 'checking' || status.kind === 'waiting' || status.kind === 'moved-back'
+	);
 	const single = $derived(platforms.length === 1);
 	const latestPlatform = $derived(
 		latest === null ? undefined : platforms.find((platform) => platform.stopId === latest.stopId)

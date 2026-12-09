@@ -24,6 +24,7 @@ export interface RecordingRow {
 }
 
 export type ClockStatus =
+	| { readonly kind: 'checking' }
 	| { readonly kind: 'waiting' }
 	| { readonly kind: 'moved-back' }
 	| { readonly kind: 'checked'; readonly ago: string }
@@ -58,7 +59,7 @@ export function clockStatus(
 	online: boolean
 ): ClockStatus {
 	if (clock === null) {
-		return { kind: 'waiting' };
+		return online ? { kind: 'checking' } : { kind: 'waiting' };
 	}
 	const ageMs = localMs + clock.offsetMs - clock.checkedUtcMs;
 	if (ageMs < 0) {

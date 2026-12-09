@@ -61,8 +61,12 @@ const NOON = Date.UTC(2026, 11, 8, 18, 4, 5);
 describe('clockStatus', () => {
 	const CHECK = { offsetMs: 2000, checkedUtcMs: NOON };
 
-	it('waits for a first clock check', () => {
-		expect(clockStatus(null, NOON, true)).toEqual({ kind: 'waiting' });
+	it('waits for a signal to make a first clock check', () => {
+		expect(clockStatus(null, NOON, false)).toEqual({ kind: 'waiting' });
+	});
+
+	it('is checking the clock, not waiting, while there is a signal', () => {
+		expect(clockStatus(null, NOON, true)).toEqual({ kind: 'checking' });
 	});
 
 	it('says how long ago the clock was checked, online or not', () => {
