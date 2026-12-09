@@ -4,7 +4,7 @@
 </script>
 
 <div class="space-y-8">
-	<h1 class="font-serif text-5xl font-semibold tracking-tight">Documentation</h1>
+	<h1 class="font-serif text-4xl font-semibold tracking-tight sm:text-5xl">Documentation</h1>
 
 	<p class="text-ink-secondary">
 		How the archive is built from CTA's feeds, what each file holds, and what the data can and can't

@@ -12,6 +12,8 @@ export type DocGroup = 'Start here' | 'How times are found' | 'Reference';
 export interface DocPage {
 	readonly slug: string;
 	readonly title: string;
+	/** A shorter name for the docs menu, where the group already says what the page is. */
+	readonly navTitle?: string;
 	readonly description: string;
 	readonly group: DocGroup;
 	readonly load: () => Promise<{ default: Component }>;
@@ -37,6 +39,7 @@ export const DOC_PAGES: readonly DocPage[] = [
 	{
 		slug: 'buses',
 		title: 'Buses, step by step',
+		navTitle: 'Buses',
 		description: 'Eight steps from a day of pings to a file of bus stop times.',
 		group: 'How times are found',
 		load: () => import('#content/buses.md')
@@ -44,6 +47,7 @@ export const DOC_PAGES: readonly DocPage[] = [
 	{
 		slug: 'trains',
 		title: 'Trains, step by step',
+		navTitle: 'Trains',
 		description: 'Six steps from a day of train reports to a file of arrivals.',
 		group: 'How times are found',
 		load: () => import('#content/trains.md')
