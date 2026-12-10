@@ -1,5 +1,6 @@
 <script>
 	import StepList from '#lib/docs/StepList.svelte';
+	import JourneyFigure from '#lib/docs/figures/JourneyFigure.svelte';
 	import StopTimingFigure from '#lib/docs/figures/StopTimingFigure.svelte';
 </script>
 
@@ -23,6 +24,8 @@ Bus Tracker names a trip by its trip ID, bus number and service date, but some b
 - more than 30 minutes pass between them
 - the bus moves onto a pattern going the other way, or onto one whose direction is unknown
 - the bus falls more than 2,500 feet back along its pattern, which means it started its route again
+
+<JourneyFigure />
 
 A fall that the bus's next ping undoes within 2 minutes, by coming back to or past where the fall began, is a GPS error, not a new journey. A move onto a pattern going the same way, such as onto or off a detour, stays within one journey.
 
