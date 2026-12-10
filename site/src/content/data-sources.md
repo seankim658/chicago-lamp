@@ -1,3 +1,7 @@
+<script>
+	import PollFigure from '#lib/docs/figures/PollFigure.svelte';
+</script>
+
 # Where the data comes from
 
 This guide explains how the event files are built from CTA's feeds, and what they can and can't tell you. The [data dictionary](data-dictionary.md) says what each column holds.
@@ -18,6 +22,8 @@ A collector on one server asks CTA's feeds for the position of every vehicle, ar
 A pattern is one version of a bus route, such as the short turn of a route or a detour. Buses report how far along their pattern they are, so the patterns are what turn those distances into stops.
 
 Polls run on the clock, at :00 and :30 of every minute. Bus Tracker answers for at most 10 routes per call, so each bus poll is about 13 calls, made at the same time.
+
+<PollFigure />
 
 CTA also publishes GTFS-Realtime feeds. The collector can read them, but they need a key CTA hasn't issued, so none have been collected.
 
