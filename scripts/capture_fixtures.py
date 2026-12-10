@@ -180,8 +180,8 @@ def _index_entry(name: str | None, call: Call) -> dict[str, object]:
 
 
 def leaked_keys(members: Sequence[Member], keys: ApiKeys) -> list[str]:
-    """Return the names of members that hold either key."""
-    secrets = {keys.bus.encode(), keys.train.encode()}
+    """Return the names of members that hold any key, the GTFS-Realtime key included."""
+    secrets = [key.encode() for key in (keys.bus, keys.train, keys.gtfsrt) if key is not None]
     return [name for name, data in members if any(secret in data for secret in secrets)]
 
 
