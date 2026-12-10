@@ -1,5 +1,6 @@
 import { error } from '@sveltejs/kit';
 import { heading_slug } from 'mdsvex';
+import { columnGroupsIn } from '#lib/docs/dictionary.ts';
 import { stepsIn } from '#lib/docs/steps.ts';
 import type { PageServerLoad } from './$types';
 
@@ -11,5 +12,6 @@ export const load: PageServerLoad = async ({ params }) => {
 	if (source === undefined) {
 		error(404, `No doc is named ${params.slug}`);
 	}
-	return { steps: stepsIn(await source(), heading_slug) };
+	const markdown = await source();
+	return { steps: stepsIn(markdown, heading_slug), columnGroups: columnGroupsIn(markdown) };
 };
