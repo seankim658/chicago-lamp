@@ -111,6 +111,34 @@ def test_an_empty_gtfs_realtime_key_counts_as_unset(tmp_path: Path) -> None:
     assert not Settings(_env_file=path).api_keys().has(KeyKind.GTFSRT)
 
 
+def test_a_malformed_gtfs_realtime_key_is_left_out_so_collection_still_starts(
+    tmp_path: Path,
+) -> None:
+    path = env_file(
+        tmp_path, f"CTA_BUS_KEY={BUS_KEY}\nCTA_TRAIN_KEY={TRAIN_KEY}\nCTA_GTFSRT_KEY=abc-def\n"
+    )
+
+    settings = Settings(_env_file=path)
+
+    assert not settings.api_keys().has(KeyKind.GTFSRT)
+    assert settings.api_keys().bus == BUS_KEY
+    assert settings.gtfsrt_key_problem() == (
+        "CTA_GTFSRT_KEY must be 16 or more letters and digits only, got 7 characters "
+        "(the value is not shown), so the GTFS-Realtime feeds are skipped"
+    )
+
+
+def test_a_well_formed_or_unset_gtfs_realtime_key_has_no_problem(tmp_path: Path) -> None:
+    unset = env_file(tmp_path, f"CTA_BUS_KEY={BUS_KEY}\nCTA_TRAIN_KEY={TRAIN_KEY}\n")
+    well_formed = tmp_path / "with-gtfsrt.env"
+    well_formed.write_text(
+        f"CTA_BUS_KEY={BUS_KEY}\nCTA_TRAIN_KEY={TRAIN_KEY}\nCTA_GTFSRT_KEY={GTFSRT_KEY}\n"
+    )
+
+    assert Settings(_env_file=unset).gtfsrt_key_problem() is None
+    assert Settings(_env_file=well_formed).gtfsrt_key_problem() is None
+
+
 def test_the_collector_reads_its_buffer_folder(tmp_path: Path) -> None:
     path = env_file(
         tmp_path,

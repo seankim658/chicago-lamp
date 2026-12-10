@@ -1,7 +1,9 @@
 """Collector settings, from environment variables and then from .env in the current folder.
 
 Environment variables win over .env, and an empty value counts as unset.
-Validation errors never show input values, since the input holds keys.
+Validation errors never show input values, since the input holds keys. A
+malformed GTFS-Realtime key is not an error. It is left out, so its feeds are
+skipped and bus and train collection still starts.
 """
 
 from pathlib import Path
@@ -12,7 +14,7 @@ from lamp_storage import S3Settings
 from pydantic import DirectoryPath, SecretStr, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-from .keys import ApiKeys
+from .keys import GTFSRT_KEY_VARIABLE, ApiKeys, key_problem
 
 
 class Settings(BaseSettings):
@@ -30,11 +32,23 @@ class Settings(BaseSettings):
         return self
 
     def api_keys(self) -> ApiKeys:
+        gtfsrt = None
+        if self.cta_gtfsrt_key is not None and self.gtfsrt_key_problem() is None:
+            gtfsrt = self.cta_gtfsrt_key.get_secret_value()
         return ApiKeys(
             bus=self.cta_bus_key.get_secret_value(),
             train=self.cta_train_key.get_secret_value(),
-            gtfsrt=None if self.cta_gtfsrt_key is None else self.cta_gtfsrt_key.get_secret_value(),
+            gtfsrt=gtfsrt,
         )
+
+    def gtfsrt_key_problem(self) -> str | None:
+        """Say why a GTFS-Realtime key that is set was left out, or return None."""
+        if self.cta_gtfsrt_key is None:
+            return None
+        problem = key_problem(GTFSRT_KEY_VARIABLE, self.cta_gtfsrt_key.get_secret_value())
+        if problem is None:
+            return None
+        return f"{problem}, so the GTFS-Realtime feeds are skipped"
 
 
 class CollectorSettings(Settings):

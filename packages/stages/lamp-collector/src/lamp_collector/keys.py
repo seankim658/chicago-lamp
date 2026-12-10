@@ -66,9 +66,17 @@ class ApiKeys:
         return keys
 
 
+def key_problem(variable: str, key: str) -> str | None:
+    """Say why a key is malformed, without showing it, or return None when it is well formed."""
+    if _KEY_PATTERN.fullmatch(key):
+        return None
+    return (
+        f"{variable} must be 16 or more letters and digits only, "
+        f"got {len(key)} characters (the value is not shown)"
+    )
+
+
 def _check_key(variable: str, key: str) -> None:
-    if not _KEY_PATTERN.fullmatch(key):
-        raise ApiKeyError(
-            f"{variable} must be 16 or more letters and digits only, "
-            f"got {len(key)} characters (the value is not shown)"
-        )
+    problem = key_problem(variable, key)
+    if problem is not None:
+        raise ApiKeyError(problem)

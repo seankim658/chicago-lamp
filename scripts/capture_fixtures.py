@@ -232,13 +232,16 @@ def main(argv: Sequence[str]) -> int:
         sys.stderr.write(f"{arguments.output} already exists\n")
         return 2
     try:
-        keys = Settings().api_keys()
+        settings = Settings()
     except ValidationError as error:
         sys.stderr.write(f"{error}\n")
         return 2
+    keys = settings.api_keys()
     include_gtfsrt = keys.has(KeyKind.GTFSRT)
     if not include_gtfsrt:
-        sys.stdout.write("skipping GTFS-Realtime, CTA_GTFSRT_KEY is not set\n")
+        problem = settings.gtfsrt_key_problem()
+        reason = "CTA_GTFSRT_KEY is not set" if problem is None else problem
+        sys.stdout.write(f"skipping GTFS-Realtime: {reason}\n")
     with cta_client() as client:
         capture = Capture(Fetcher(client, keys), include_gtfsrt)
         status = run(capture, arguments.minutes, arguments.interval)
