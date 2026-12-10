@@ -16,6 +16,8 @@ import {
 const BLUE: Line = { routeId: 'Blue', name: 'Blue', color: '#00A1DE' };
 const BROWN: Line = { routeId: 'Brn', name: 'Brown', color: '#62361B' };
 const GREEN: Line = { routeId: 'G', name: 'Green', color: '#009B3A' };
+const ORANGE: Line = { routeId: 'Org', name: 'Orange', color: '#F9461C' };
+const PURPLE: Line = { routeId: 'P', name: 'Purple', color: '#522398' };
 
 function platform(stopId: string, label: string | null, lines: [Line, string[]][]): Platform {
 	return {
@@ -33,14 +35,38 @@ const ELEVATED = platform('30074', 'Elevated', [
 ]);
 const SUBWAY = platform('30374', 'Subway', [[BLUE, ['Forest Park']]]);
 
+// A station whose two platforms serve the same lines, one each way.
+const NORTHBOUND = platform('30257', null, [
+	[BROWN, ['Kimball']],
+	[PURPLE, ['Linden']]
+]);
+const SOUTHBOUND = platform('30258', null, [
+	[BROWN, ['Loop']],
+	[PURPLE, ['Loop']]
+]);
+
+// A station whose two platforms serve different lines.
+const OUTER = platform('30383', null, [
+	[BROWN, ['Kimball']],
+	[GREEN, ['Harlem/Lake']]
+]);
+const INNER = platform('30384', null, [
+	[ORANGE, ['Midway']],
+	[GREEN, ['Ashland/63rd', 'Cottage Grove']]
+]);
+
 // 2026-12-08 12:04:05 in Chicago, six hours behind UTC in December.
 const NOON = Date.UTC(2026, 11, 8, 18, 4, 5);
 
 describe('clockStatus', () => {
 	const CHECK = { offsetMs: 2000, checkedUtcMs: NOON };
 
-	it('waits for a first clock check', () => {
-		expect(clockStatus(null, NOON, true)).toEqual({ kind: 'waiting' });
+	it('waits for a signal to make a first clock check', () => {
+		expect(clockStatus(null, NOON, false)).toEqual({ kind: 'waiting' });
+	});
+
+	it('is checking the clock, not waiting, while there is a signal', () => {
+		expect(clockStatus(null, NOON, true)).toEqual({ kind: 'checking' });
 	});
 
 	it('says how long ago the clock was checked, online or not', () => {
@@ -91,7 +117,22 @@ describe('platformTitle', () => {
 	it('names a platform of several lines without a label by its lines', () => {
 		const unlabelled = { ...ELEVATED, label: null };
 
-		expect(platformTitle(unlabelled, [unlabelled])).toBe('Green / Brown');
+		expect(platformTitle(unlabelled, [unlabelled])).toBe('Green\u00a0/ Brown');
+	});
+
+	it('names platforms with the same lines by where their trains go', () => {
+		const chosen = [NORTHBOUND, SOUTHBOUND];
+
+		expect(platformTitle(NORTHBOUND, chosen)).toBe('To Kimball or Linden');
+		expect(platformTitle(SOUTHBOUND, chosen)).toBe('To Loop');
+	});
+
+	it('keeps naming platforms by their lines when the lines tell them apart', () => {
+		// A no-break space before each slash keeps it off the start of a wrapped line.
+		const chosen = [OUTER, INNER];
+
+		expect(platformTitle(OUTER, chosen)).toBe('Brown\u00a0/ Green');
+		expect(platformTitle(INNER, chosen)).toBe('Orange\u00a0/ Green');
 	});
 
 	it('names a line without destinations by its name', () => {
@@ -131,8 +172,13 @@ function recording(
 
 describe('platformName', () => {
 	it('names a platform in full', () => {
-		expect(platformName(TO_OHARE)).toBe("Blue to O'Hare");
-		expect(platformName(ELEVATED)).toBe('Elevated');
+		expect(platformName(TO_OHARE, [TO_OHARE, TO_FOREST_PARK])).toBe("Blue to O'Hare");
+		expect(platformName(ELEVATED, [ELEVATED, SUBWAY])).toBe('Elevated');
+	});
+
+	it('tells apart platforms of its station that serve the same lines', () => {
+		expect(platformName(SOUTHBOUND, [NORTHBOUND, SOUTHBOUND])).toBe('To Loop');
+		expect(platformName(SOUTHBOUND, [SOUTHBOUND])).toBe('Brown\u00a0/ Purple');
 	});
 });
 
@@ -140,7 +186,8 @@ describe('recordingRows', () => {
 	const LIST = {
 		stations: [
 			{ stationId: '40590', name: 'Damen (Blue)', platforms: [TO_OHARE, TO_FOREST_PARK] },
-			{ stationId: '40380', name: 'Clark/Lake', platforms: [ELEVATED, SUBWAY] }
+			{ stationId: '40380', name: 'Clark/Lake', platforms: [ELEVATED, SUBWAY] },
+			{ stationId: '41320', name: 'Belmont', platforms: [NORTHBOUND, SOUTHBOUND] }
 		]
 	};
 
@@ -181,6 +228,16 @@ describe('recordingRows', () => {
 		const [row] = recordingRows([recording('30017', NOON, 'Blue')], LIST, '40380');
 
 		expect(row?.place).toBe("Blue to O'Hare · Damen (Blue)");
+	});
+
+	it('tells apart platforms of one station that serve the same lines', () => {
+		const rows = recordingRows(
+			[recording('30257', NOON, 'P'), recording('30258', NOON - 1000, 'Brn')],
+			LIST,
+			'41320'
+		);
+
+		expect(rows.map((row) => row.place)).toEqual(['To Kimball or Linden', 'To Loop']);
 	});
 
 	it('names an unknown platform by its stop', () => {

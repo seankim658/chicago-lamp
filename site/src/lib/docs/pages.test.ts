@@ -15,7 +15,7 @@ describe('the docs registry', () => {
 	});
 
 	it('finds a page by its slug, and nothing for an unknown one', () => {
-		expect(findDocPage('guide')?.title).toBe('How the data is made');
+		expect(findDocPage('buses')?.title).toBe('Buses, step by step');
 		expect(findDocPage('nowhere')).toBeUndefined();
 	});
 

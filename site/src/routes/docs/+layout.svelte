@@ -2,7 +2,9 @@
 	import type { Snippet } from 'svelte';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
-	import { DOC_GROUPS, findDocPage, neighboursOf, pagesInGroup } from '#lib/docs/pages.ts';
+	import DocsMenuBar from '#lib/docs/DocsMenuBar.svelte';
+	import DocsNav from '#lib/docs/DocsNav.svelte';
+	import { findDocPage, neighboursOf } from '#lib/docs/pages.ts';
 	import TableOfContents from '#lib/docs/TableOfContents.svelte';
 	import '#lib/docs/prose.css';
 
@@ -24,77 +26,27 @@
 	<meta name="description" content={description} />
 </svelte:head>
 
-{#snippet docLink(slug: string, label: string, classes: string)}
-	<a
-		href={resolve('/docs/[slug]', { slug })}
-		aria-current={currentSlug === slug ? 'page' : undefined}
-		class={classes}
-	>
-		{label}
-	</a>
-{/snippet}
+<DocsMenuBar {currentSlug} pageTitle={currentPage?.title ?? 'Overview'} />
 
-{#snippet sidebarNav()}
-	<nav aria-label="Documentation">
-		<a
-			href={resolve('/docs')}
-			aria-current={currentSlug === '' ? 'page' : undefined}
-			class={`mb-6 block text-sm transition-colors ${
-				currentSlug === '' ? 'font-medium text-accent' : 'text-ink-secondary hover:text-ink-primary'
-			}`}
+{#if currentPage}
+	<div class="mx-auto w-full max-w-3xl px-6 pt-8 pb-24 sm:px-12 lg:max-w-[82.5rem] lg:pt-12">
+		<div
+			class="lg:grid lg:grid-cols-[13.75rem_minmax(0,1fr)] lg:items-start lg:gap-14 xl:grid-cols-[13.75rem_minmax(0,1fr)_12.5rem]"
 		>
-			Documentation home
-		</a>
-		{#each DOC_GROUPS as group (group)}
-			<div class="mb-6">
-				<h2 class="mb-2 text-xs font-medium tracking-wider text-ink-muted uppercase">{group}</h2>
-				<ul class="space-y-0.5">
-					{#each pagesInGroup(group) as doc (doc.slug)}
-						<li>
-							{@render docLink(
-								doc.slug,
-								doc.title,
-								`block border-l-2 py-1 pl-3 text-sm transition-colors ${
-									currentSlug === doc.slug
-										? 'border-accent font-medium text-accent'
-										: 'border-transparent text-ink-secondary hover:text-ink-primary'
-								}`
-							)}
-						</li>
-					{/each}
-				</ul>
-			</div>
-		{/each}
-	</nav>
-{/snippet}
+			<aside class="hidden lg:sticky lg:top-12 lg:block">
+				<DocsNav {currentSlug} />
+			</aside>
 
-<div class="mx-auto w-full max-w-3xl px-6 py-10 lg:max-w-5xl xl:max-w-7xl">
-	<div
-		class="lg:grid lg:grid-cols-[15rem_minmax(0,1fr)] lg:items-start lg:gap-12 xl:grid-cols-[15rem_minmax(0,1fr)_13rem]"
-	>
-		<details
-			class="mb-6 rounded-lg border border-line-subtle bg-surface-sunken px-4 py-2 lg:hidden"
-		>
-			<summary class="cursor-pointer text-sm font-medium text-ink-primary">
-				Documentation menu
-			</summary>
-			<div class="mt-4">
-				{@render sidebarNav()}
-			</div>
-		</details>
+			<div class="min-w-0">
+				<p class="text-xs font-medium tracking-widest text-accent uppercase">
+					{currentPage.group}
+				</p>
+				<div class="docs-prose max-w-[42.5rem]" bind:this={contentEl}>
+					{@render children()}
+				</div>
 
-		<aside class="hidden lg:sticky lg:top-20 lg:block">
-			{@render sidebarNav()}
-		</aside>
-
-		<div class="min-w-0">
-			<div class="max-w-[70ch]" class:docs-prose={!!currentPage} bind:this={contentEl}>
-				{@render children()}
-			</div>
-
-			{#if currentPage}
 				<nav
-					class="mt-16 flex justify-between gap-4 border-t border-line-subtle pt-6 text-sm"
+					class="mt-16 flex max-w-[42.5rem] justify-between gap-4 border-t border-line-subtle pt-6 text-sm"
 					aria-label="Pagination"
 				>
 					{#if neighbours.previous}
@@ -118,13 +70,15 @@
 						</a>
 					{/if}
 				</nav>
-			{/if}
-		</div>
+			</div>
 
-		<aside class="hidden xl:sticky xl:top-20 xl:block">
-			{#if currentPage}
+			<aside class="hidden xl:sticky xl:top-12 xl:block">
 				<TableOfContents {contentEl} slug={currentSlug} />
-			{/if}
-		</aside>
+			</aside>
+		</div>
 	</div>
-</div>
+{:else}
+	<div class="mx-auto w-full max-w-[82.5rem] px-6 pt-10 pb-24 sm:px-12 lg:pt-16">
+		{@render children()}
+	</div>
+{/if}

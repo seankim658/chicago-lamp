@@ -1,16 +1,20 @@
 <script lang="ts">
-	/** Where the phone's clock check stands, and whether trains can be recorded. */
+	/**
+	 * Where the phone's clock check stands, and whether trains can be recorded.
+	 * The notice keeps the same height in every state, so the tap buttons below
+	 * it never move when the check finishes or the signal comes and goes.
+	 */
 	import type { ClockStatus } from '../recording-view.ts';
 
 	let { status }: { status: ClockStatus } = $props();
 
-	const calm = $derived(status.kind === 'checked');
+	const calm = $derived(status.kind === 'checked' || status.kind === 'checking');
 </script>
 
 <p
 	role="status"
 	class={[
-		'flex items-start gap-2 border px-3 py-2.5 text-sm leading-snug',
+		'flex min-h-[calc(2lh+1.25rem+2px)] items-center gap-2 border px-3 py-2.5 text-sm leading-snug',
 		calm
 			? 'border-line-default bg-surface-raised text-feedback-success'
 			: 'border-feedback-warning bg-surface-sunken text-ink-primary'
@@ -20,7 +24,7 @@
 		aria-hidden="true"
 		viewBox="0 0 16 16"
 		class={[
-			'mt-0.5 size-4 flex-none fill-none stroke-[1.8]',
+			'size-4 flex-none fill-none stroke-[1.8]',
 			calm ? 'stroke-current' : 'stroke-feedback-warning'
 		]}
 	>
@@ -30,12 +34,14 @@
 	<span>
 		{#if status.kind === 'checked'}
 			Clock checked {status.ago}.
+		{:else if status.kind === 'checking'}
+			Checking your phone's clock…
 		{:else if status.kind === 'offline'}
-			No signal. Using the clock check from {status.ago}, which is fine. Keep recording.
+			No signal, which is fine. Clock checked {status.ago}.
 		{:else if status.kind === 'waiting'}
-			Waiting for a signal to check your phone's clock. You can record once it's checked.
+			No signal yet. You can record once the clock is checked.
 		{:else}
-			Your phone's clock changed since it was checked. Get a signal so it can be checked again.
+			Your phone's clock changed. Get a signal to check it again.
 		{/if}
 	</span>
 </p>

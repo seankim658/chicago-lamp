@@ -70,7 +70,11 @@
 
 {#if entries.length > 0}
 	<nav aria-label="On this page" class="text-sm">
-		<h2 class="mb-2 text-xs font-medium tracking-wider text-ink-muted uppercase">On this page</h2>
+		<h2
+			class="mb-3 font-sans! text-[0.6875rem] font-semibold tracking-widest text-ink-muted uppercase"
+		>
+			On this page
+		</h2>
 		<ul class="space-y-1.5">
 			{#each entries as entry (entry.id)}
 				<li class={entry.level === 3 ? 'pl-3' : ''}>

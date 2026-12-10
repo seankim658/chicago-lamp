@@ -24,6 +24,7 @@ export interface RecordingRow {
 }
 
 export type ClockStatus =
+	| { readonly kind: 'checking' }
 	| { readonly kind: 'waiting' }
 	| { readonly kind: 'moved-back' }
 	| { readonly kind: 'checked'; readonly ago: string }
@@ -58,7 +59,7 @@ export function clockStatus(
 	online: boolean
 ): ClockStatus {
 	if (clock === null) {
-		return { kind: 'waiting' };
+		return online ? { kind: 'checking' } : { kind: 'waiting' };
 	}
 	const ageMs = localMs + clock.offsetMs - clock.checkedUtcMs;
 	if (ageMs < 0) {
@@ -87,8 +88,8 @@ export function describeAge(ageMs: number): string {
  * Name a platform among the ones chosen, as briefly as still tells them apart.
  *
  * When every chosen platform has the same single line, its destination is
- * enough ("To O'Hare"). A platform with several lines goes by its label when
- * it has one, else by its lines.
+ * enough ("To O'Hare"). A platform with several lines is named as
+ * `severalLinesName` describes.
  */
 export function platformTitle(platform: Platform, chosen: readonly Platform[]): string {
 	const [first] = platform.lines;
@@ -99,12 +100,50 @@ export function platformTitle(platform: Platform, chosen: readonly Platform[]): 
 		}
 		return where === '' ? first.line.name : `${first.line.name} to ${where}`;
 	}
-	return platform.label ?? platform.lines.map(({ line }) => line.name).join(' / ');
+	return severalLinesName(platform, chosen);
 }
 
-/** Name a platform in full, such as "Blue to O'Hare", or by its label when it has several lines. */
-export function platformName(platform: Platform): string {
-	return platformTitle(platform, []);
+/**
+ * Name a platform in full, such as "Blue to O'Hare", told apart from the
+ * other platforms of its station.
+ */
+export function platformName(platform: Platform, stationPlatforms: readonly Platform[]): string {
+	return platform.lines.length > 1
+		? severalLinesName(platform, stationPlatforms)
+		: platformTitle(platform, []);
+}
+
+/**
+ * Name a platform of several lines by its label, else by its lines. Where
+ * another platform among `others` has the same lines, the lines can't tell
+ * them apart, so it goes by where its trains go ("To Loop").
+ */
+function severalLinesName(platform: Platform, others: readonly Platform[]): string {
+	if (platform.label !== null) {
+		return platform.label;
+	}
+	const where = destinationsText(destinationsOf(platform));
+	const twin = others.some(
+		(other) => other.stopId !== platform.stopId && sameLines(other, platform)
+	);
+	if (twin && where !== '') {
+		return `To ${where}`;
+	}
+	// A no-break space keeps each slash on the line of the name before it.
+	return platform.lines.map(({ line }) => line.name).join('\u00a0/ ');
+}
+
+function destinationsOf(platform: Platform): string[] {
+	const destinations = new Set<string>();
+	for (const { destinations: each } of platform.lines) {
+		each.forEach((destination) => destinations.add(destination));
+	}
+	return [...destinations];
+}
+
+function sameLines(a: Platform, b: Platform): boolean {
+	const routes = new Set(a.lines.map(({ line }) => line.routeId));
+	return a.lines.length === b.lines.length && b.lines.every(({ line }) => routes.has(line.routeId));
 }
 
 /** Return the recordings newest first, as the review list shows them. */
@@ -120,7 +159,10 @@ export function recordingRows(
 		const lines = found?.platform.lines ?? [];
 		const given = lines.find(({ line }) => line.routeId === recording.routeId)?.line ?? null;
 		const line = lines.length > 1 ? given : null;
-		let place = found === undefined ? `Platform ${recording.stopId}` : platformName(found.platform);
+		let place =
+			found === undefined
+				? `Platform ${recording.stopId}`
+				: platformName(found.platform, found.stationPlatforms);
 		if (found !== undefined && found.stationId !== stationId) {
 			place = `${place} · ${found.stationName}`;
 		}
@@ -138,6 +180,7 @@ interface Place {
 	readonly platform: Platform;
 	readonly stationId: string;
 	readonly stationName: string;
+	readonly stationPlatforms: readonly Platform[];
 }
 
 function placesByStop(list: PlatformList): Map<string, Place> {
@@ -147,7 +190,8 @@ function placesByStop(list: PlatformList): Map<string, Place> {
 			places.set(platform.stopId, {
 				platform,
 				stationId: station.stationId,
-				stationName: station.name
+				stationName: station.name,
+				stationPlatforms: station.platforms
 			});
 		}
 	}

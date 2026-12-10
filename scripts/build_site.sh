@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Build the website for Cloudflare Pages, with the home page map and the
-# recording page's platform list drawn from CTA's current schedule. Pages runs
-# it from site/ as its build command. When the schedule can't be downloaded,
-# or either file can't be drawn from it, the site builds without that file.
+# Build the website, with the home page map and the recording page's platform
+# list drawn from CTA's current schedule. deploy_site.sh runs it before
+# uploading the site. When the schedule can't be downloaded, or either file
+# can't be drawn from it, the site builds without that file.
 set -euo pipefail
 
 SCHEDULE_URL="https://www.transitchicago.com/downloads/sch_data/google_transit.zip"

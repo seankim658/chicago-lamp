@@ -3,9 +3,7 @@ from pathlib import Path
 import pytest
 from guide_rules import REPO_URL, GuideTableError, RuleRow, check, read_rows
 
-TABLE = f"""# Guide
-
-## Every rule and number
+TABLE = f"""# Every rule and number
 
 Some words.
 
@@ -15,7 +13,7 @@ Some words.
 | A long wait starts a journey | [trips.py]({REPO_URL}code/trips.py) | `WAIT_MINUTES = 30` |
 | A stop is near | [crossings.py]({REPO_URL}code/crossings.py) | `RADIUS_FEET = 100` |
 
-## Known limits
+Some closing words.
 """
 
 
@@ -64,7 +62,7 @@ def test_a_missing_file_fails(repo_root: Path) -> None:
 
 
 def test_a_guide_without_the_heading_is_refused() -> None:
-    with pytest.raises(GuideTableError, match="no '## Every rule and number' heading"):
+    with pytest.raises(GuideTableError, match="no '# Every rule and number' heading"):
         read_rows("# Guide\n")
 
 
@@ -76,7 +74,7 @@ def test_a_row_without_a_link_is_refused() -> None:
 
 
 def test_a_table_quoting_no_code_is_refused() -> None:
-    table = "## Every rule and number\n\n| Rule | Set in | Code |\n| --- | --- | --- |\n"
+    table = "# Every rule and number\n\n| Rule | Set in | Code |\n| --- | --- | --- |\n"
 
     with pytest.raises(GuideTableError, match="quotes no code"):
         read_rows(table)

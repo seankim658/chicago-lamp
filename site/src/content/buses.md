@@ -1,0 +1,73 @@
+<script>
+	import StepList from '#lib/docs/StepList.svelte';
+	import HeadwayFigure from '#lib/docs/figures/HeadwayFigure.svelte';
+	import JourneyFigure from '#lib/docs/figures/JourneyFigure.svelte';
+	import StopTimingFigure from '#lib/docs/figures/StopTimingFigure.svelte';
+</script>
+
+# Buses, step by step
+
+Each night, one service date of bus pings becomes one file of bus events, with a row for each journey at each stop it passed. A ping is one position Bus Tracker reported for one bus.
+
+<StepList />
+
+## 1. Gather the day's pings
+
+A bus trip's service date is the one Bus Tracker gives it, which runs from about 3 a.m. to about 3 a.m. the next day. So the date's pings are read from that collection date and the next. A ping seen in polls on both sides of midnight is kept once.
+
+A ping without a trip ID, bus number, service date, pattern, distance or time can't be placed on a route, so it is left out.
+
+## 2. Split trips into journeys
+
+Bus Tracker names a trip by its trip ID, bus number and service date, but some buses keep one trip ID for many journeys up and down their route. So each trip is split into journeys, one pass of one bus along its route. A new journey starts between two pings of a trip when:
+
+- the route changes
+- more than 30 minutes pass between them
+- the bus moves onto a pattern going the other way, or onto or off one whose direction is unknown
+- the bus is more than 2,500 feet further back along its pattern than its last ping on that pattern, which means it started its route again
+
+<JourneyFigure />
+
+A fall that the bus's next ping undoes within 2 minutes, by coming back on the same pattern to or past where the fall began, is a GPS error, not a new journey. A move onto a pattern going the same way, such as onto or off a detour, stays within one journey.
+
+## 3. Drop pings that go backwards
+
+GPS error can put a bus a little behind where it already was. A ping behind the furthest point the bus had reached on its current pattern is left out, so no stop is crossed twice. A ping at the same point is kept, since a bus standing at a stop reports the same distance more than once.
+
+## 4. Find each stop on the pattern
+
+Bus Tracker reports how far along its pattern each bus is, in feet. Each stretch of a journey on one pattern uses that pattern's stops as fetched on the day of the stretch's first ping, or the latest fetch before it. Every ping of the stretch is measured against the same stops, even past midnight. A detour pattern is used with its own stops, and its rows are marked `detoured`.
+
+A journey passed a stop when the stop lies between its first and last ping on the pattern. Stops are numbered in the order the journey passed them, straight across any change of pattern.
+
+## 5. Time each stop
+
+A bus's pings come about 30 seconds apart, as often as Bus Tracker is polled. A missed poll or a bus that reports late makes a longer gap now and then.
+
+Each stop's time is found in one of three ways, and names which, as one of the methods in the data dictionary's [Time methods](data-dictionary.md#time-methods) table. A time is never guessed. It is null when the pings can't support it.
+
+<StopTimingFigure />
+
+- **Seen at the stop (`observed`).** When two or more pings put the bus within 100 feet of the stop, about a bus length plus GPS error, the bus was seen there. Arrival is the first of those pings, departure the last, and dwell the time between. A ping within 100 feet of two stops counts only toward the nearer one.
+- **Worked out between pings (`interpolated`).** Otherwise, the time is worked out between the last ping short of the stop and the next one, in proportion to distance. It assumes the bus kept a steady speed between the two, so it is both arrival and departure, and dwell is unknown. It can be off by up to the gap between the two pings.
+- **Unknown (null).** The time is left null when the two pings are more than 2 minutes apart, when the bus would have had to move between them faster than 60 miles an hour, or when no ping comes before the stop. A move faster than any bus goes is a jump in the reported position, not travel.
+
+Most stop times are worked out between pings. Fewer are seen at the stop, and a small share is left without a time.
+
+## 6. Work out travel times and headways
+
+- **Travel time** runs from the previous stop's departure to this stop's arrival, within one journey, and is null when either is unknown.
+- **Headway** is the time since the bus before left the same stop, on the same route and direction as Bus Tracker names them, whatever pattern either bus was on. It is null for the first bus at the stop that day, for a bus whose pattern has no direction, and wherever another bus could have left between the two unseen. Such a bus is one whose time or direction there is unknown, or a bus of another service date on the route. A headway measured past an unseen bus would be too long.
+- **Passenger load** is the last one Bus Tracker reported for the bus at or before it left the stop.
+
+<HeadwayFigure />
+
+## 7. Match to CTA's schedule
+
+Bus Tracker's route and stop IDs are the same as the schedule's, so each is matched as it is. A direction is matched by name: Bus Tracker calls a pattern's direction "Northbound" where the schedule says "North", and it matches only when all the schedule's trips with that name share one direction. A route, stop or direction the day's schedule doesn't have is left null, and the event keeps its times.
+
+No ID in Bus Tracker names the scheduled trip a bus is running, so `trip_id` and `scheduled_travel_time` are always null. Matching by comparing times was rejected, since a late bus fits the next trip's times as well as its own.
+
+## 8. Check before storing
+
+Before the file is stored, every arrival must come no later than its departure, every journey's times must keep going forward from stop to stop, no travel time can be negative, and no journey can have two rows with the same stop number. A file that breaks a rule is not stored, and the day's earlier file is kept.

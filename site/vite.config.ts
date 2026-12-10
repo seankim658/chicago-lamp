@@ -10,7 +10,12 @@ import { docLink } from './src/lib/markdown/doc-links.ts';
 export default defineConfig({
 	plugins: [
 		tailwindcss(),
-		mdsvex({ extensions: ['.md'], heading_ids: true, rewrite: docLink }),
+		mdsvex({
+			extensions: ['.md'],
+			heading_ids: true,
+			rewrite: docLink,
+			components: '#lib/docs/markdown-components.ts'
+		}),
 		sveltekit({ adapter: adapter() })
 	],
 	server: {

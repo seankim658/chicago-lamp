@@ -1,6 +1,6 @@
 """Check that every row of the guide's rule table still matches the code it quotes.
 
-Each row of the table under the guide's "Every rule and number" heading names a
+Each row of the table on the guide's "Every rule and number" page names a
 rule in plain words, links to the file that sets it, and quotes one line of
 that file in backticks. Links point at the repository's main branch on GitHub,
 so they work wherever the guide is read, and are checked against the same path
@@ -15,8 +15,8 @@ from dataclasses import dataclass
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
-GUIDE = REPO_ROOT / "site" / "src" / "content" / "guide.md"
-TABLE_HEADING = "## Every rule and number"
+GUIDE = REPO_ROOT / "site" / "src" / "content" / "rules.md"
+TABLE_HEADING = "# Every rule and number"
 REPO_URL = "https://github.com/seankim658/chicago-lamp/blob/main/"
 
 _LINK = re.compile(r"^\[[^\]]+\]\(([^)#]+)\)$")

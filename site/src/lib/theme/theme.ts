@@ -12,6 +12,9 @@ export type ThemePreference = 'light' | 'dark' | 'system';
 export type ResolvedTheme = 'light' | 'dark';
 
 const STORAGE_KEY = 'theme';
+const ORDER: readonly ThemePreference[] = ['light', 'dark', 'system'];
+
+const listeners = new Set<(preference: ThemePreference) => void>();
 
 export function getStoredPreference(): ThemePreference {
 	if (!browser) return 'system';
@@ -41,6 +44,21 @@ export function setPreference(preference: ThemePreference): void {
 		// Storage can be blocked. The theme still changes for this visit.
 	}
 	applyTheme(resolvePreference(preference));
+	listeners.forEach((listener) => listener(preference));
+}
+
+/** Return the choice after `preference`, in the order light, dark, system. */
+export function nextPreference(preference: ThemePreference): ThemePreference {
+	return ORDER[(ORDER.indexOf(preference) + 1) % ORDER.length] ?? 'system';
+}
+
+/**
+ * Call `listener` with each new choice, so every theme control on the page
+ * shows it. Return a function that stops the calls.
+ */
+export function onPreferenceChange(listener: (preference: ThemePreference) => void): () => void {
+	listeners.add(listener);
+	return () => listeners.delete(listener);
 }
 
 function applyTheme(resolved: ResolvedTheme): void {
