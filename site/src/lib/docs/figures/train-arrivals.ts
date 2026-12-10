@@ -20,6 +20,8 @@ export interface Arrival {
 	readonly time: number | null;
 	/** Whether this change came straight back from a flicker. */
 	readonly flickered: boolean;
+	/** Whether the run goes back over its stations at this change, so a new trip starts. */
+	readonly beforeSplit: boolean;
 }
 
 export const MAX_GAP_SECONDS = 120;
@@ -32,13 +34,14 @@ export const MAX_GAP_SECONDS = 120;
  */
 export function arrivalsOf(reports: readonly Report[]): Arrival[] {
 	const changes = changeIndices(reports);
+	const cuts = new Set(repeatCuts(reports));
 	const arrivals: Arrival[] = [];
 	changes.forEach((index, position) => {
 		if (goesStraightBack(reports, changes, position)) {
 			return;
 		}
 		const flickered = position > 0 && goesStraightBack(reports, changes, position - 1);
-		arrivals.push(arrivalAt(reports, index, flickered));
+		arrivals.push(arrivalAt(reports, index, flickered, cuts.has(index + 1)));
 	});
 	return arrivals;
 }
@@ -63,14 +66,63 @@ function goesStraightBack(
 	return next === index + 1 && reports[index + 2].station === reports[index].station;
 }
 
-function arrivalAt(reports: readonly Report[], index: number, flickered: boolean): Arrival {
+function arrivalAt(
+	reports: readonly Report[],
+	index: number,
+	flickered: boolean,
+	beforeSplit: boolean
+): Arrival {
 	const gap = reports[index + 1].seconds - reports[index].seconds;
-	const timed = gap <= MAX_GAP_SECONDS && !flickered;
+	const timed = gap <= MAX_GAP_SECONDS && !flickered && !beforeSplit;
 	return {
 		station: reports[index].station,
 		before: index,
 		after: index + 1,
 		time: timed ? reports[index].seconds + Math.floor(gap / 2) : null,
-		flickered
+		flickered,
+		beforeSplit
 	};
+}
+
+/**
+ * The reports that start a new trip because the run names again a station it
+ * left two or more stations before. Train Tracker can move a run number from
+ * one train to another, so from there on it is a different train. A return to
+ * the station named just before is a flicker, not a cut. Each new trip is
+ * checked again from its own start.
+ */
+export function repeatCuts(reports: readonly Report[]): number[] {
+	const cuts: number[] = [];
+	let cut = firstRepeat(reports, 0);
+	while (cut !== null) {
+		cuts.push(cut);
+		cut = firstRepeat(reports, cut);
+	}
+	return cuts;
+}
+
+/** The first report from the start of a trip that names again a station left two or more stations before. */
+function firstRepeat(reports: readonly Report[], start: number): number | null {
+	const visits: string[] = [];
+	for (let index = start; index < reports.length; index += 1) {
+		const station = reports[index].station;
+		if (index > start && station === reports[index - 1].station) {
+			continue;
+		}
+		if (goesBack(visits, station)) {
+			return index;
+		}
+		visits.push(station);
+	}
+	return null;
+}
+
+/** Whether a visit to the station, after these visits, returns to it past two or more other stations. */
+function goesBack(visits: readonly string[], station: string): boolean {
+	const last = visits.lastIndexOf(station);
+	if (last === -1 || visits.length - last <= 2) {
+		return false;
+	}
+	const between = new Set(visits.slice(last + 1).filter((other) => other !== station));
+	return between.size >= 2;
 }

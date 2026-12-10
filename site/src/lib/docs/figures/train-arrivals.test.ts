@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { arrivalsOf, type Report } from './train-arrivals.ts';
+import { arrivalsOf, repeatCuts, type Report } from './train-arrivals.ts';
 
 function reports(...pairs: [number, string][]): Report[] {
 	return pairs.map(([seconds, station]) => ({ seconds, station }));
@@ -40,5 +40,51 @@ describe("timing a train's arrivals", () => {
 			['C', null, true],
 			['B', 118 + 14, false]
 		]);
+	});
+});
+
+describe('cutting a run where it seems to go back', () => {
+	it('cuts where the run names again a station it left two stations before', () => {
+		const run = reports([0, 'B'], [30, 'C'], [60, 'D'], [90, 'B']);
+
+		expect(repeatCuts(run)).toEqual([3]);
+	});
+
+	it('leaves a return to the station named just before as a flicker, not a cut', () => {
+		expect(repeatCuts(reports([0, 'B'], [30, 'C'], [60, 'B']))).toEqual([]);
+	});
+
+	it('leaves a return one station back as a flicker, then cuts at the return past two', () => {
+		const run = reports([0, 'B'], [30, 'C'], [60, 'D'], [90, 'C'], [120, 'B']);
+
+		expect(repeatCuts(run)).toEqual([4]);
+	});
+
+	it('checks the new trip from its own start after each cut', () => {
+		const run = reports(
+			[0, 'B'],
+			[30, 'C'],
+			[60, 'D'],
+			[90, 'B'],
+			[120, 'C'],
+			[150, 'D'],
+			[180, 'B']
+		);
+
+		expect(repeatCuts(run)).toEqual([3, 6]);
+	});
+
+	it('gives the arrival just before a cut no time', () => {
+		const arrivals = arrivalsOf(
+			reports([0, 'B'], [30, 'B'], [60, 'C'], [90, 'C'], [120, 'D'], [150, 'D'], [175, 'B'])
+		);
+
+		expect(arrivals.map((arrival) => [arrival.station, arrival.time, arrival.beforeSplit])).toEqual(
+			[
+				['B', 45, false],
+				['C', 105, false],
+				['D', null, true]
+			]
+		);
 	});
 });

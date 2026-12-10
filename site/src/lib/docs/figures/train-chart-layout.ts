@@ -18,6 +18,10 @@ export interface TrainChartLayout {
 	/** The font size of the notes drawn on the chart. */
 	readonly noteSize: number;
 	readonly gapLabel: (gap: string) => string;
+	/** The note beside the cut where a run goes back to a station, in a bold line and a plain one. */
+	readonly splitNote: (station: string) => readonly [string, string];
+	/** Whether that note sits at the top of the cut, clear of the notes near the axis. */
+	readonly splitNoteAtTop: boolean;
 }
 
 export const TRAIN_WIDE: TrainChartLayout = {
@@ -32,7 +36,9 @@ export const TRAIN_WIDE: TrainChartLayout = {
 	stationLabel: (station) => `Station ${station}`,
 	reportRadius: 5,
 	noteSize: 12,
-	gapLabel: (gap) => `${gap} between reports, more than 2 minutes`
+	gapLabel: (gap) => `${gap} between reports, more than 2 minutes`,
+	splitNote: (station) => ['New trip', `the run goes back to ${station}`],
+	splitNoteAtTop: false
 };
 
 export const TRAIN_COMPACT: TrainChartLayout = {
@@ -47,7 +53,9 @@ export const TRAIN_COMPACT: TrainChartLayout = {
 	stationLabel: (station) => station,
 	reportRadius: 4.5,
 	noteSize: 11,
-	gapLabel: (gap) => `${gap} apart, over 2 minutes`
+	gapLabel: (gap) => `${gap} apart, over 2 minutes`,
+	splitNote: (station) => ['New trip', `back to ${station}`],
+	splitNoteAtTop: true
 };
 
 export function trainX(layout: TrainChartLayout, seconds: number): number {

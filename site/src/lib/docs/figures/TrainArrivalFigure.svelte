@@ -2,8 +2,9 @@
 	/**
 	 * How a train's arrival is timed: a chart of made-up reports, each at the
 	 * station Train Tracker names next, with one tab each for an ordinary
-	 * arrival, a gap too long to time, and a flicker. The chart is drawn twice,
-	 * once for phones and once for wider screens, and the page shows one.
+	 * arrival, a gap too long to time, a flicker, and a run that goes back over
+	 * its stations. The chart is drawn twice, once for phones and once for wider
+	 * screens, and the page shows one.
 	 */
 	import { clock } from './stop-timing.ts';
 	import { TRAIN_EXAMPLES } from './train-arrival-examples.ts';
@@ -34,7 +35,7 @@
 	<div
 		role="group"
 		aria-label="Example"
-		class="mt-4 grid grid-cols-3 gap-0.5 rounded-full bg-surface-sunken p-0.75 sm:inline-flex"
+		class="mt-4 grid grid-cols-2 gap-0.5 rounded-[1.375rem] bg-surface-sunken p-0.75 min-[22rem]:grid-cols-4 min-[22rem]:rounded-full sm:inline-flex"
 	>
 		{#each TRAIN_EXAMPLES as item (item.id)}
 			<button

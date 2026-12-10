@@ -9,7 +9,10 @@
 	const arrivals = $derived(example.arrivals);
 	const timed = $derived(arrivals.filter((arrival) => arrival.time !== null));
 	const labelled = $derived(timed[0]);
-	const untimed = $derived(arrivals.find((arrival) => arrival.time === null && !arrival.flickered));
+	const untimed = $derived(
+		arrivals.find((arrival) => arrival.time === null && !arrival.flickered && !arrival.beforeSplit)
+	);
+	const split = $derived(arrivals.find((arrival) => arrival.beforeSplit));
 	const flicker = $derived(arrivals.find((arrival) => arrival.flickered));
 	const highlighted = $derived(
 		new Set(timed.flatMap((arrival) => [arrival.before, arrival.after]))
@@ -155,6 +158,49 @@
 			class="fill-ink-primary font-semibold"
 		>
 			No time at {untimed.station}
+		</text>
+	{/if}
+
+	{#if split !== undefined}
+		{@const before = reports[split.before]}
+		{@const cutX = (x(before.seconds) + x(reports[split.after].seconds)) / 2}
+		{@const [bold, plain] = layout.splitNote(reports[split.after].station)}
+		{@const noteY = layout.splitNoteAtTop ? topRow - 34 : layout.bottom - 14 - layout.noteSize}
+		<line
+			x1={cutX}
+			x2={cutX}
+			y1={topRow - 18}
+			y2={layout.bottom}
+			stroke-width="1.5"
+			stroke-dasharray="4 3"
+			class="stroke-ink-primary"
+		/>
+		<text
+			x={cutX - 6}
+			y={noteY}
+			text-anchor="end"
+			font-size={layout.noteSize}
+			class="fill-ink-primary font-semibold"
+		>
+			{bold}
+		</text>
+		<text
+			x={cutX - 6}
+			y={noteY + layout.noteSize + 3}
+			text-anchor="end"
+			font-size={layout.noteSize}
+			class="fill-ink-secondary"
+		>
+			{plain}
+		</text>
+		<text
+			x={x(before.seconds) - 10}
+			y={y(split.station) - 12}
+			text-anchor="end"
+			font-size={layout.noteSize}
+			class="fill-ink-primary font-semibold"
+		>
+			No time at {split.station}
 		</text>
 	{/if}
 
