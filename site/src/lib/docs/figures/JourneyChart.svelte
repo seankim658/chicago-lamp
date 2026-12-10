@@ -8,13 +8,9 @@
 		type JourneyExample
 	} from './journey-examples.ts';
 	import { fallAt, type PlacedPing } from './journeys.ts';
-	import {
-		journeyFeetLabel,
-		journeyX,
-		journeyY,
-		timeTicks,
-		type JourneyChartLayout
-	} from './journey-chart-layout.ts';
+	import { journeyFeetLabel, journeyY, type JourneyChartLayout } from './journey-chart-layout.ts';
+	import { spanX } from './spans.ts';
+	import TimeAxis from './TimeAxis.svelte';
 
 	let { layout, example }: { layout: JourneyChartLayout; example: JourneyExample } = $props();
 
@@ -27,7 +23,7 @@
 	const lineHeight = $derived(layout.noteSize + 3);
 
 	function x(seconds: number): number {
-		return journeyX(layout, example.spans, seconds);
+		return spanX(layout, example.spans, seconds);
 	}
 
 	function y(distance: number): number {
@@ -63,14 +59,6 @@
 			previous = item;
 		}
 		return result;
-	}
-
-	/** Where the axis breaks between two stretches of time. */
-	function breaks(): { from: number; to: number }[] {
-		return example.spans.slice(1).map(([from], index) => ({
-			from: x(example.spans[index][1]) + 4,
-			to: x(from) - 4
-		}));
 	}
 </script>
 
@@ -133,39 +121,7 @@
 		</text>
 	{/each}
 
-	{#each example.spans as [from, to] (from)}
-		<line
-			x1={from === example.spans[0][0] ? layout.left : x(from) - 4}
-			x2={to === example.spans[example.spans.length - 1][1] ? layout.right : x(to) + 4}
-			y1={layout.bottom}
-			y2={layout.bottom}
-			class="stroke-ink-primary"
-		/>
-	{/each}
-	{#each breaks() as gap (gap.from)}
-		{#each [gap.from, gap.to] as mark (mark)}
-			<line
-				x1={mark - 3}
-				x2={mark + 3}
-				y1={layout.bottom + 5}
-				y2={layout.bottom - 5}
-				class="stroke-ink-primary"
-			/>
-		{/each}
-	{/each}
-	{#each timeTicks(layout, example.spans) as seconds (seconds)}
-		<text
-			x={x(seconds)}
-			y={layout.bottom + 16}
-			text-anchor="middle"
-			class="fill-ink-muted text-[11px]"
-		>
-			{clock(seconds)}
-		</text>
-	{/each}
-	<text x={layout.right} y={layout.height - 4} text-anchor="end" class="fill-ink-muted text-[11px]">
-		Minutes after the first ping
-	</text>
+	<TimeAxis {layout} spans={example.spans} label={clock} title="Minutes after the first ping" />
 
 	{#each runs(placed) as run, index (index)}
 		<polyline

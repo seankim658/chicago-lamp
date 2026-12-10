@@ -3,13 +3,11 @@
  * not the computer one shrunk, so its labels stay readable.
  */
 
-import type { Span } from './journey-examples.ts';
+import type { SpanAxis } from './spans.ts';
 
-export interface JourneyChartLayout {
+export interface JourneyChartLayout extends SpanAxis {
 	readonly width: number;
 	readonly height: number;
-	readonly left: number;
-	readonly right: number;
 	readonly top: number;
 	readonly bottom: number;
 	readonly maxFeet: number;
@@ -18,8 +16,6 @@ export interface JourneyChartLayout {
 	readonly unitOnTop: boolean;
 	/** Seconds between time labels within one stretch of time. */
 	readonly tickSeconds: number;
-	/** The room left between two stretches of time, where the axis breaks. */
-	readonly breakGap: number;
 	readonly pingRadius: number;
 	/** The font size of the notes drawn on the chart. */
 	readonly noteSize: number;
@@ -81,41 +77,8 @@ export const JOURNEY_COMPACT: JourneyChartLayout = {
 	turnNote: 'Its own start is 0'
 };
 
-/**
- * The x of a time. Each stretch of time gets a share of the width in
- * proportion to its length, with a break between stretches.
- */
-export function journeyX(
-	layout: JourneyChartLayout,
-	spans: readonly Span[],
-	seconds: number
-): number {
-	const plotted = layout.right - layout.left - (spans.length - 1) * layout.breakGap;
-	const total = spans.reduce((sum, [from, to]) => sum + to - from, 0);
-	let x = layout.left;
-	for (const [from, to] of spans) {
-		const width = ((to - from) / total) * plotted;
-		if (seconds >= from && seconds <= to) {
-			return x + ((seconds - from) / (to - from)) * width;
-		}
-		x += width + layout.breakGap;
-	}
-	throw new RangeError(`${seconds} s is outside every stretch of time the chart draws`);
-}
-
 export function journeyY(layout: JourneyChartLayout, feet: number): number {
 	return layout.bottom - (feet / layout.maxFeet) * (layout.bottom - layout.top);
-}
-
-/** The times labelled on the time axis, every tick within each stretch. */
-export function timeTicks(layout: JourneyChartLayout, spans: readonly Span[]): number[] {
-	const ticks: number[] = [];
-	for (const [from, to] of spans) {
-		for (let seconds = from; seconds <= to; seconds += layout.tickSeconds) {
-			ticks.push(seconds);
-		}
-	}
-	return ticks;
 }
 
 /** A tick label on the distance axis. */

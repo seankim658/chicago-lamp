@@ -12,15 +12,14 @@ import {
 	type PlacedPing,
 	type Reason
 } from './journeys.ts';
-
-/** A stretch of time the chart draws. A trip with a long wait is drawn in two, with a break between. */
-export type Span = readonly [number, number];
+import type { Span } from './spans.ts';
 
 export interface JourneyExample {
 	readonly id: 'restart' | 'glitch' | 'wait' | 'turn';
 	readonly label: string;
 	/** The label on a phone, where four tabs share one row. */
 	readonly shortLabel: string;
+	/** The stretches of time the chart draws. A trip with a long wait is drawn in two, with a break between. */
 	readonly spans: readonly Span[];
 	readonly placed: readonly PlacedPing[];
 }
