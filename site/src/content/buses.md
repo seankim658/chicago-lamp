@@ -1,3 +1,7 @@
+<script>
+	import StopTimingFigure from '#lib/docs/figures/StopTimingFigure.svelte';
+</script>
+
 # Buses, step by step
 
 Each night, one service date of bus pings becomes one file of bus events, with a row for each journey at each stop it passed. A ping is one position Bus Tracker reported for one bus.
@@ -34,6 +38,8 @@ A journey passed a stop when the stop lies between its first and last ping on th
 A bus's pings come about 30 seconds apart, as often as Bus Tracker is polled. A missed poll or a bus that reports late makes a longer gap now and then.
 
 Each stop's time is found in one of three ways, and names which, as one of the methods in the data dictionary's [Time methods](data-dictionary.md#time-methods) table. A time is never guessed. It is null when the pings can't support it.
+
+<StopTimingFigure />
 
 - **Seen at the stop (`observed`).** When two or more pings put the bus within 100 feet of the stop, about a bus length plus GPS error, the bus was seen there. Arrival is the first of those pings, departure the last, and dwell the time between. A ping within 100 feet of two stops counts only toward the nearer one.
 - **Worked out between pings (`interpolated`).** Otherwise, the time is worked out between the last ping short of the stop and the next one, in proportion to distance. It assumes the bus kept a steady speed between the two, so it is both arrival and departure, and dwell is unknown. It can be off by up to the gap between the two pings.
