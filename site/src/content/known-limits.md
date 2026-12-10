@@ -1,3 +1,7 @@
+<script>
+	import LimitFigure from '#lib/docs/figures/LimitFigure.svelte';
+</script>
+
 # Known limits
 
 **Not every scheduled trip is in the files.** A trip is missing when collection missed it or when CTA didn't run it, and the data can't tell those apart.
@@ -11,6 +15,8 @@ These come from how Bus Tracker reports buses. The three that give false times a
 - **An arrival after a position jump can be early.** Bus Tracker sometimes reports a bus far ahead of where it is, then repeats that position for a few minutes. When that position is at a stop, the stop's `observed` arrival is the time of the jump, before the bus got there.
 - **A departure from a frozen position can be late.** Bus Tracker sometimes repeats a bus's position while it keeps moving, then catches up all at once. When that position is at a stop, the stop's `observed` departure is the last repeat, after the bus left.
 - **A bus that starts its trip away from its route can show a false first stop time.** Bus Tracker reports such a bus at the first stop until it reaches its route. Its first stop then gets an `observed` arrival and departure, though the bus wasn't there, and the stops it skipped have no times.
+
+<LimitFigure />
 
 ## Trains
 
