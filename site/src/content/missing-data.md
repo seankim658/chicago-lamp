@@ -1,3 +1,7 @@
+<script>
+	import CoverageFigure from '#lib/docs/figures/CoverageFigure.svelte';
+</script>
+
 # What can go missing
 
 CTA's feeds only show the present, so a position that wasn't collected when CTA showed it is gone for good. This section lists every way that happens, and how each loss is noticed.
@@ -42,5 +46,7 @@ The schedule download and the nightly steps alert the maintainer too, when they 
 Besides the rules every file must pass before it is stored (see [buses](buses.md#8-check-before-storing) and [trains](trains.md#6-check-before-storing)), each night compares the bus journeys seen with the trips CTA's schedule planned.
 
 Bus Tracker doesn't say which scheduled trip a bus is running, so the two can't be matched one by one. Instead, each route and direction is split into blocks of 3 hours, from 3 a.m. to 3 a.m. the next day, and each block counts the trips the schedule starts in it and the journeys seen starting in it. A journey counts only when it has a route, a direction and a time at 5 or more stops, so a fragment of a journey doesn't count as a trip. A block's seen trips are the smaller of its two counts, so an extra or split journey never makes up for a trip that wasn't seen. The day's share is its seen trips over its scheduled trips.
+
+<CoverageFigure />
 
 A trip can be missing because collection missed it or because CTA didn't run it, and the count can't tell those apart. There is no such count for trains.
