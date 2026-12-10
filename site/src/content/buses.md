@@ -1,5 +1,6 @@
 <script>
 	import StepList from '#lib/docs/StepList.svelte';
+	import HeadwayFigure from '#lib/docs/figures/HeadwayFigure.svelte';
 	import JourneyFigure from '#lib/docs/figures/JourneyFigure.svelte';
 	import StopTimingFigure from '#lib/docs/figures/StopTimingFigure.svelte';
 </script>
@@ -58,6 +59,8 @@ Most stop times are worked out between pings. Fewer are seen at the stop, and a 
 - **Travel time** runs from the previous stop's departure to this stop's arrival, within one journey, and is null when either is unknown.
 - **Headway** is the time since the bus before left the same stop, on the same route and direction as Bus Tracker names them, whatever pattern either bus was on. It is null for the first bus at the stop that day, for a bus whose pattern has no direction, and wherever another bus could have left between the two unseen. Such a bus is one whose time or direction there is unknown, or a bus of another service date on the route. A headway measured past an unseen bus would be too long.
 - **Passenger load** is the last one Bus Tracker reported for the bus at or before it left the stop.
+
+<HeadwayFigure />
 
 ## 7. Match to CTA's schedule
 
