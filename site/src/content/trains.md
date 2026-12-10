@@ -1,5 +1,6 @@
 <script>
 	import StepList from '#lib/docs/StepList.svelte';
+	import TrainArrivalFigure from '#lib/docs/figures/TrainArrivalFigure.svelte';
 </script>
 
 # Trains, step by step
@@ -31,6 +32,8 @@ Brown, Orange, Pink and Purple Line express trips out round the Loop and back ar
 ## 3. Find each arrival
 
 Train Tracker names the station each train is heading for, and moves that on to the following station as the train reaches it. Each change of a train's next station is an arrival at the station it named before, at the platform it named. Its time is halfway between the two reports either side of the change, so it can be off by up to half the gap between them, which is at most a minute.
+
+<TrainArrivalFigure />
 
 A station arrival has no time in three cases.
 
