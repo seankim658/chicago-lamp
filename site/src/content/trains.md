@@ -1,6 +1,7 @@
 <script>
 	import StepList from '#lib/docs/StepList.svelte';
 	import TrainArrivalFigure from '#lib/docs/figures/TrainArrivalFigure.svelte';
+	import TrainHeadwayFigure from '#lib/docs/figures/TrainHeadwayFigure.svelte';
 </script>
 
 # Trains, step by step
@@ -47,6 +48,8 @@ A train also names stations its line runs through without stopping, such as the 
 
 - **Travel time** runs from the trip's arrival at its previous station to its arrival at this one, so it includes the stop at the previous station. Train Tracker doesn't show when a train leaves, so trains have no departure or dwell times.
 - **Headway** is the time since the train before on the same route reached the same platform, whatever that train's service date. A platform serves one direction, so trains going opposite ways never count as following each other. It is null for the first train there, when the train before came more than an hour earlier, which is a break in service rather than a wait, and when another train could have arrived between the two unseen. Such a train is one whose arrival time there is unknown, up to 30 minutes after its last report, since a train silent for longer has left service.
+
+<TrainHeadwayFigure />
 
 ## 5. Match to CTA's schedule
 
