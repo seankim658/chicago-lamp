@@ -4,8 +4,6 @@
 
 # Where the data comes from
 
-This guide explains how the event files are built from CTA's feeds, and what they can and can't tell you. The [data dictionary](data-dictionary.md) says what each column holds.
-
 Everything comes from CTA's public developer feeds and the schedule CTA publishes. Nothing comes from rider apps, websites or any other source.
 
 ## The live feeds

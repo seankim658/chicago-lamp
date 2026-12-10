@@ -4,7 +4,7 @@
 
 # What can go missing
 
-CTA's feeds only show the present, so a position that wasn't collected when CTA showed it is gone for good. This section lists every way that happens, and how each loss is noticed.
+CTA's feeds only show the present, so a position that wasn't collected when CTA showed it is gone for good. This page lists every way that happens, and how each loss is noticed.
 
 ## Polls that never happen
 

@@ -23,12 +23,12 @@ Bus Tracker names a trip by its trip ID, bus number and service date, but some b
 
 - the route changes
 - more than 30 minutes pass between them
-- the bus moves onto a pattern going the other way, or onto one whose direction is unknown
-- the bus falls more than 2,500 feet back along its pattern, which means it started its route again
+- the bus moves onto a pattern going the other way, or onto or off one whose direction is unknown
+- the bus is more than 2,500 feet further back along its pattern than its last ping on that pattern, which means it started its route again
 
 <JourneyFigure />
 
-A fall that the bus's next ping undoes within 2 minutes, by coming back to or past where the fall began, is a GPS error, not a new journey. A move onto a pattern going the same way, such as onto or off a detour, stays within one journey.
+A fall that the bus's next ping undoes within 2 minutes, by coming back on the same pattern to or past where the fall began, is a GPS error, not a new journey. A move onto a pattern going the same way, such as onto or off a detour, stays within one journey.
 
 ## 3. Drop pings that go backwards
 

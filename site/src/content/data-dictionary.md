@@ -55,4 +55,4 @@ A time is null, rather than guessed, when the reports can't support it. How each
 
 ## Known limits
 
-What the data can't show, and where it can be wrong, is in the guide's [Known limits](known-limits.md) section.
+What the data can't show, and where it can be wrong, is on the [Known limits](known-limits.md) page.
