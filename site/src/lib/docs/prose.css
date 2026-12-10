@@ -1,6 +1,7 @@
 /* ---------------------------------------------------------------------------
  * .docs-prose, the typography of the docs pages that mdsvex renders.
- * A figure inside the prose keeps its own styles, so no rule here reaches into one.
+ * A component inside the prose marked .not-prose keeps its own styles, so no
+ * rule here reaches into it.
  * ------------------------------------------------------------------------- */
 
 .docs-prose {
@@ -21,12 +22,12 @@
 
 /* --- Headings --------------------------------------------------------- */
 
-.docs-prose h1:not(.docs-figure, .docs-figure *),
-.docs-prose h2:not(.docs-figure, .docs-figure *),
-.docs-prose h3:not(.docs-figure, .docs-figure *),
-.docs-prose h4:not(.docs-figure, .docs-figure *),
-.docs-prose h5:not(.docs-figure, .docs-figure *),
-.docs-prose h6:not(.docs-figure, .docs-figure *) {
+.docs-prose h1:not(.not-prose, .not-prose *),
+.docs-prose h2:not(.not-prose, .not-prose *),
+.docs-prose h3:not(.not-prose, .not-prose *),
+.docs-prose h4:not(.not-prose, .not-prose *),
+.docs-prose h5:not(.not-prose, .not-prose *),
+.docs-prose h6:not(.not-prose, .not-prose *) {
 	color: var(--color-ink-primary);
 	font-family: var(--font-serif);
 	font-weight: 600;
@@ -35,7 +36,7 @@
 	scroll-margin-top: 1.5rem; /* leaves a little room above a heading on anchor jumps */
 }
 
-.docs-prose h1:not(.docs-figure, .docs-figure *) {
+.docs-prose h1:not(.not-prose, .not-prose *) {
 	font-size: 2.25rem;
 	line-height: 1.1;
 	letter-spacing: -0.015em;
@@ -44,14 +45,14 @@
 }
 
 /* The paragraph under the title is the page's lede, set larger in the serif. */
-.docs-prose h1 + p:not(.docs-figure, .docs-figure *) {
+.docs-prose h1 + p:not(.not-prose, .not-prose *) {
 	margin-top: 0;
 	font-family: var(--font-serif);
 	font-size: 1.125rem;
 	line-height: 1.55;
 }
 
-.docs-prose h2:not(.docs-figure, .docs-figure *) {
+.docs-prose h2:not(.not-prose, .not-prose *) {
 	font-size: 1.625rem;
 	margin-top: 2.75rem;
 	margin-bottom: 1rem;
@@ -60,7 +61,7 @@
 }
 
 @media (width >= 40rem) {
-	.docs-prose h1:not(.docs-figure, .docs-figure *) {
+	.docs-prose h1:not(.not-prose, .not-prose *) {
 		font-size: 3rem;
 		line-height: 1.08;
 		letter-spacing: -0.02em;
@@ -68,23 +69,23 @@
 		margin-bottom: 1.25rem;
 	}
 
-	.docs-prose h1 + p:not(.docs-figure, .docs-figure *) {
+	.docs-prose h1 + p:not(.not-prose, .not-prose *) {
 		font-size: 1.25rem;
 	}
 
-	.docs-prose h2:not(.docs-figure, .docs-figure *) {
+	.docs-prose h2:not(.not-prose, .not-prose *) {
 		font-size: 1.875rem;
 		margin-top: 4rem;
 	}
 }
 
-.docs-prose h3:not(.docs-figure, .docs-figure *) {
+.docs-prose h3:not(.not-prose, .not-prose *) {
 	font-size: 1.3rem;
 	margin-top: 2rem;
 	margin-bottom: 0.75rem;
 }
 
-.docs-prose h4:not(.docs-figure, .docs-figure *) {
+.docs-prose h4:not(.not-prose, .not-prose *) {
 	font-size: 1.1rem;
 	margin-top: 1.5rem;
 	margin-bottom: 0.5rem;
@@ -92,21 +93,21 @@
 
 /* --- Body ------------------------------------------------------------- */
 
-.docs-prose p:not(.docs-figure, .docs-figure *) {
+.docs-prose p:not(.not-prose, .not-prose *) {
 	margin: 1rem 0;
 }
 
-.docs-prose a:not(.docs-figure, .docs-figure *) {
+.docs-prose a:not(.not-prose, .not-prose *) {
 	color: var(--color-accent);
 	text-decoration: underline;
 	text-underline-offset: 2px;
 }
 
-.docs-prose a:hover:not(.docs-figure, .docs-figure *) {
+.docs-prose a:hover:not(.not-prose, .not-prose *) {
 	color: var(--color-accent-hover);
 }
 
-.docs-prose strong:not(.docs-figure, .docs-figure *) {
+.docs-prose strong:not(.not-prose, .not-prose *) {
 	color: var(--color-ink-primary);
 	font-weight: 600;
 }
@@ -114,31 +115,31 @@
 /* --- Lists ------------------------------------------------------------ */
 /* Tailwind's preflight strips list styling; restore it inside prose. */
 
-.docs-prose ul:not(.docs-figure, .docs-figure *),
-.docs-prose ol:not(.docs-figure, .docs-figure *) {
+.docs-prose ul:not(.not-prose, .not-prose *),
+.docs-prose ol:not(.not-prose, .not-prose *) {
 	margin: 1rem 0;
 	padding-left: 1.5rem;
 }
 
-.docs-prose ul:not(.docs-figure, .docs-figure *) {
+.docs-prose ul:not(.not-prose, .not-prose *) {
 	list-style: disc;
 }
 
-.docs-prose ol:not(.docs-figure, .docs-figure *) {
+.docs-prose ol:not(.not-prose, .not-prose *) {
 	list-style: decimal;
 }
 
-.docs-prose li:not(.docs-figure, .docs-figure *) {
+.docs-prose li:not(.not-prose, .not-prose *) {
 	margin: 0.4rem 0;
 }
 
-.docs-prose li:not(.docs-figure, .docs-figure *)::marker {
+.docs-prose li:not(.not-prose, .not-prose *)::marker {
 	color: var(--color-ink-muted);
 }
 
 /* --- Blockquotes ------------------------------------------------------ */
 
-.docs-prose blockquote:not(.docs-figure, .docs-figure *) {
+.docs-prose blockquote:not(.not-prose, .not-prose *) {
 	margin: 1.5rem 0;
 	padding: 0.25rem 0 0.25rem 1rem;
 	border-left: 3px solid var(--color-accent);
@@ -149,7 +150,7 @@
 /* --- Tables ---------------------------------------------------------- */
 /* A wide table scrolls on its own rather than widening the page. */
 
-.docs-prose table:not(.docs-figure, .docs-figure *) {
+.docs-prose table:not(.not-prose, .not-prose *) {
 	display: block;
 	max-width: 100%;
 	overflow-x: auto;
@@ -158,15 +159,15 @@
 	font-size: 0.9rem;
 }
 
-.docs-prose th:not(.docs-figure, .docs-figure *),
-.docs-prose td:not(.docs-figure, .docs-figure *) {
+.docs-prose th:not(.not-prose, .not-prose *),
+.docs-prose td:not(.not-prose, .not-prose *) {
 	padding: 0.5rem 0.75rem;
 	border: 1px solid var(--color-line-subtle);
 	text-align: left;
 	vertical-align: top;
 }
 
-.docs-prose th:not(.docs-figure, .docs-figure *) {
+.docs-prose th:not(.not-prose, .not-prose *) {
 	background: var(--color-surface-sunken);
 	color: var(--color-ink-primary);
 	font-weight: 600;
@@ -174,7 +175,7 @@
 
 /* --- Horizontal rule -------------------------------------------------- */
 
-.docs-prose hr:not(.docs-figure, .docs-figure *) {
+.docs-prose hr:not(.not-prose, .not-prose *) {
 	margin: 2.5rem 0;
 	border: 0;
 	border-top: 1px solid var(--color-line-subtle);
@@ -182,7 +183,7 @@
 
 /* --- Inline code ------------------------------------------------------ */
 
-.docs-prose :not(pre) > code:not(.docs-figure, .docs-figure *) {
+.docs-prose :not(pre) > code:not(.not-prose, .not-prose *) {
 	background: var(--color-surface-sunken);
 	border: 1px solid var(--color-line-subtle);
 	border-radius: 0.25rem;
@@ -193,7 +194,7 @@
 
 /* --- Code blocks (container) ------------------------------------------ */
 
-.docs-prose pre:not(.docs-figure, .docs-figure *) {
+.docs-prose pre:not(.not-prose, .not-prose *) {
 	margin: 1.5rem 0;
 	padding: 1rem 1.25rem;
 	background: var(--color-surface-sunken);
@@ -204,7 +205,7 @@
 	line-height: 1.6;
 }
 
-.docs-prose pre code:not(.docs-figure, .docs-figure *) {
+.docs-prose pre code:not(.not-prose, .not-prose *) {
 	display: block;
 	background: none;
 	border: 0;

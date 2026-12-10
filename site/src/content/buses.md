@@ -1,10 +1,13 @@
 <script>
+	import StepList from '#lib/docs/StepList.svelte';
 	import StopTimingFigure from '#lib/docs/figures/StopTimingFigure.svelte';
 </script>
 
 # Buses, step by step
 
 Each night, one service date of bus pings becomes one file of bus events, with a row for each journey at each stop it passed. A ping is one position Bus Tracker reported for one bus.
+
+<StepList />
 
 ## 1. Gather the day's pings
 

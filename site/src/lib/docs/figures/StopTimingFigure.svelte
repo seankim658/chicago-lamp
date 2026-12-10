@@ -15,7 +15,7 @@
 </script>
 
 <figure
-	class="docs-figure my-10 border-t border-b border-t-ink-primary border-b-line-subtle pt-5 pb-4 sm:pt-6"
+	class="not-prose my-10 border-t border-b border-t-ink-primary border-b-line-subtle pt-5 pb-4 sm:pt-6"
 >
 	<figcaption>
 		<span
