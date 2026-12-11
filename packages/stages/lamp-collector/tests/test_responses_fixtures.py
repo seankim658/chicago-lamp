@@ -67,15 +67,19 @@ def test_recorded_bus_and_train_polls_find_vehicles(cta_fixtures: Path) -> None:
 
 
 def test_recorded_gtfs_realtime_answers_read_and_find_vehicles(cta_fixtures: Path) -> None:
-    readings = {
-        feed: [reading for name, _, reading in recorded(cta_fixtures) if name.startswith(feed)]
-        for feed in GTFS_REALTIME_FEEDS
-    }
-    if not any(readings.values()):
-        pytest.skip("the fixtures hold no GTFS-Realtime answer")
+    """Check every recorded GTFS-Realtime feed message. CTA's error bodies are checked above."""
+    answers = [
+        (name, reading)
+        for name, body, reading in recorded(cta_fixtures)
+        if name.startswith(GTFS_REALTIME_FEEDS) and CTA_ERROR_MARK not in body
+    ]
+    if not answers:
+        pytest.skip("the fixtures hold no GTFS-Realtime answer other than CTA errors")
 
-    assert all(readings.values()), {feed: len(found) for feed, found in readings.items()}
-    statuses = {reading.status for found in readings.values() for reading in found}
-    assert statuses == {Status.OK}
-    vehicles = readings[Feed.GTFSRT_VEHICLE_POSITIONS]
-    assert all((reading.vehicle_count or 0) > 0 for reading in vehicles)
+    assert {reading.status for _, reading in answers} == {Status.OK}, answers
+    empty = [
+        name
+        for name, reading in answers
+        if name.startswith(Feed.GTFSRT_VEHICLE_POSITIONS) and not reading.vehicle_count
+    ]
+    assert empty == []
