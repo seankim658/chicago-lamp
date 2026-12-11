@@ -19,6 +19,7 @@ from lamp_collector.cli import (
 )
 from lamp_collector.health import HealthCheck
 from lamp_collector.logs import configure_logging
+from lamp_collector.settings import Settings
 from lamp_storage import LocalStore, configure_storage_logging
 from moto import mock_aws
 
@@ -119,6 +120,46 @@ def test_health_on_a_buffer_with_no_polls_names_each_feed(
     text = log.getvalue()
     assert "bus_vehicles: no successful poll in the last 10 minutes" in text
     assert "train_positions: no successful poll in the last 10 minutes" in text
+
+
+def test_health_names_a_malformed_gtfs_realtime_key_without_showing_it(
+    empty_buffer: Path, log: io.StringIO, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("CTA_GTFSRT_KEY", "gtfsrt-key-with-dashes")
+
+    assert main(["health"]) == EXIT_UNHEALTHY
+
+    text = log.getvalue()
+    assert "CTA_GTFSRT_KEY must be 16 or more letters and digits only" in text
+    assert "gtfsrt_vehicle_positions" not in text
+    assert "gtfsrt-key-with-dashes" not in text
+
+
+@pytest.mark.usefixtures("no_settings")
+def test_run_logs_a_skipped_gtfs_realtime_key_as_an_error(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    monkeypatch.setenv("CTA_BUS_KEY", BUS_KEY)
+    monkeypatch.setenv("CTA_TRAIN_KEY", TRAIN_KEY)
+    monkeypatch.setenv("CTA_GTFSRT_KEY", "short")
+
+    cli.log_skipped_gtfsrt_key(Settings())
+
+    assert [record.levelno for record in caplog.records] == [logging.ERROR]
+    assert "GTFS-Realtime feeds are skipped" in caplog.text
+
+
+@pytest.mark.usefixtures("no_settings")
+def test_run_logs_nothing_about_a_well_formed_gtfs_realtime_key(
+    monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture
+) -> None:
+    monkeypatch.setenv("CTA_BUS_KEY", BUS_KEY)
+    monkeypatch.setenv("CTA_TRAIN_KEY", TRAIN_KEY)
+    monkeypatch.setenv("CTA_GTFSRT_KEY", "gtfsrt0key0gtfsrt0key0gtfsrt0k")
+
+    cli.log_skipped_gtfsrt_key(Settings())
+
+    assert caplog.records == []
 
 
 def test_health_names_a_gtfs_fetch_that_never_succeeded(

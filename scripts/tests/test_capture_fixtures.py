@@ -189,9 +189,17 @@ def test_leaked_keys_names_every_member_holding_a_key() -> None:
         ("a.json", b"clean"),
         ("b.json", f"echo {BUS_KEY}".encode()),
         (INDEX_NAME, f"key={TRAIN_KEY}".encode()),
+        ("c.pb", f"echo {GTFSRT_KEY}".encode()),
     ]
 
-    assert leaked_keys(members, KEYS) == ["b.json", INDEX_NAME]
+    assert leaked_keys(members, KEYS) == ["b.json", INDEX_NAME, "c.pb"]
+
+
+def test_leaked_keys_works_without_a_gtfs_realtime_key() -> None:
+    keys = ApiKeys(bus=BUS_KEY, train=TRAIN_KEY)
+    members = [("a.json", b"clean"), ("b.json", f"echo {BUS_KEY}".encode())]
+
+    assert leaked_keys(members, keys) == ["b.json"]
 
 
 def test_write_zip_holds_every_member(tmp_path: Path) -> None:

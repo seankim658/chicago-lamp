@@ -24,7 +24,7 @@ from .logs import configure_logging
 from .poll import PollRunner, Recorder
 from .raw import RawWriter
 from .schedule import Pacer
-from .settings import CollectorSettings, HealthSettings, UploaderSettings
+from .settings import CollectorSettings, HealthSettings, Settings, UploaderSettings
 from .stage_age import COMPACT_RUN, GTFS_FETCH, INFER_RUN, Stage, stage_problem
 from .upload import Uploader
 from .upload_log import UploadLog
@@ -89,6 +89,7 @@ def run() -> int:
         sys.stderr.write(f"lamp-collector: the settings are not valid\n{error}\n")
         return EXIT_BAD_SETTINGS
     configure_logging(settings.api_keys())
+    log_skipped_gtfsrt_key(settings)
     with cta_client() as client:
         collector = build_collector(settings, client)
         stop_on_signals(collector.stop)
@@ -131,13 +132,22 @@ def upload(*, delete: bool) -> int:
     return 0 if report.ok and cleanup.ok else EXIT_UPLOAD_FAILED
 
 
+def log_skipped_gtfsrt_key(settings: Settings) -> None:
+    problem = settings.gtfsrt_key_problem()
+    if problem is not None:
+        logger.error("%s", problem)
+
+
 def check_host(settings: HealthSettings) -> Found:
     """Run the health check now and log what it found."""
     now = utc_now()
     buffer_dir = settings.lamp_buffer_dir
     check = HealthCheck(LocalStore(buffer_dir), buffer_dir, steady_feeds(settings.api_keys()))
+    host = check.problems(now)
+    if (key_problem := settings.gtfsrt_key_problem()) is not None:
+        host.append(key_problem)
     found = Found(
-        host=check.problems(now),
+        host=host,
         gtfs=_stage_problems(GTFS_FETCH, settings.lamp_gtfs_state_file, now),
         compact=_watched_problems(COMPACT_RUN, settings.lamp_compact_state_file, now),
         infer=_watched_problems(INFER_RUN, settings.lamp_infer_state_file, now),

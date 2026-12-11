@@ -185,8 +185,9 @@ def test_other_gtfs_realtime_feeds_have_no_vehicle_count() -> None:
 
 def test_a_gtfs_realtime_xml_error_is_an_api_error() -> None:
     body = (
-        b'<?xml version="1.0" encoding="utf-16"?><ServiceAlerts><tmst>20261123 23:00:29</tmst>'
-        b"<errCd>101</errCd><errNm>Invalid API key.</errNm></ServiceAlerts>"
+        b'<?xml version="1.0" encoding="utf-16"?><ServiceAlerts><tmst>20261210 17:11:06</tmst>'
+        b"<TimeStamp>20261210 17:11:06</TimeStamp><errCd>101</errCd>"
+        b"<errNm>Invalid API key.</errNm></ServiceAlerts>"
     )
 
     reading = read(gtfs_realtime(Feed.GTFSRT_SERVICE_ALERTS), body)
