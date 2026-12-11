@@ -38,9 +38,9 @@ The collector needs two keys, and CTA issues them separately. A third is optiona
 
 1. **Bus Tracker key.** Create an account on CTA Bus Tracker, then apply under "Developer API" in your account. See [CTA's Bus Tracker developer page](https://www.transitchicago.com/developers/bustracker/).
 2. **Train Tracker key.** Apply through [CTA's Developer Center](https://www.transitchicago.com/developers/traintracker/).
-3. **GTFS-Realtime key (optional).** The Train Tracker key is rejected by the [GTFS-Realtime feeds](https://transitdata.transitchicago.com/). Without `CTA_GTFSRT_KEY` those feeds are skipped.
+3. **GTFS-Realtime key (optional).** Apply with [CTA's GTFS-Realtime form](https://www.transitchicago.com/developers/gtfsrealtimeapply/), and CTA emails the key. The Train Tracker key is rejected by the [GTFS-Realtime feeds](https://transitdata.transitchicago.com/). Without `CTA_GTFSRT_KEY` those feeds are skipped.
 
-By default CTA allows 100,000 calls a day on a Bus Tracker key and 50,000 on a Train Tracker key. Copy `.env.example` to `.env` and fill in the keys.
+By default CTA allows 100,000 calls a day on a Bus Tracker key and 50,000 on a Train Tracker key. CTA publishes no limit for a GTFS-Realtime key, and the collector makes about 3,200 calls a day with one. Copy `.env.example` to `.env` and fill in the keys.
 
 ## Running the collector
 
