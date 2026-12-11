@@ -1,4 +1,5 @@
 import json
+import logging
 from datetime import UTC, datetime
 
 import pytest
@@ -209,3 +210,17 @@ def test_an_unreadable_gtfs_realtime_body_is_a_parse_error(body: bytes, message:
     assert reading.status is Status.PARSE_ERROR
     assert reading.error is not None
     assert message in reading.error
+
+
+@pytest.mark.parametrize("request_", [bus_vehicles(["22"]), train_positions()])
+def test_a_body_that_breaks_the_reader_is_a_parse_error_not_a_crash(
+    request_: FeedRequest, caplog: pytest.LogCaptureFixture
+) -> None:
+    nested_too_deep = b"[" * 100_000
+
+    reading = read(request_, nested_too_deep)
+
+    assert reading.status is Status.PARSE_ERROR
+    assert reading.error is not None
+    assert reading.error.startswith("reading the body failed: ")
+    assert [record.levelno for record in caplog.records] == [logging.ERROR]

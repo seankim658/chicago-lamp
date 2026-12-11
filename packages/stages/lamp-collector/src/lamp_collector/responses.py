@@ -2,10 +2,13 @@
 
 Each call gets a status. A valid response also gives its vehicle count and the
 route or pattern IDs the collector acts on. Only the fields read here are
-validated, and a parse error names the field and the value it found.
+validated, and a parse error names the field and the value it found. A body
+that breaks the reader in an unforeseen way is a parse error too, so no answer
+CTA sends can stop the collector.
 """
 
 import json
+import logging
 import re
 from collections.abc import Callable
 from dataclasses import dataclass
@@ -23,6 +26,8 @@ NO_DATA_MESSAGE = "No data found for parameter"
 _XML_ERROR_CODE = re.compile(rb"<errCd>([^<]*)</errCd>")
 _XML_ERROR_NAME = re.compile(rb"<errNm>([^<]*)</errNm>")
 _SHOWN_VALUE_LENGTH = 80
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -62,6 +67,9 @@ def read_response(result: FetchResult) -> Reading:
         return Reading(Status.API_ERROR, error=str(error))
     except _InvalidResponseError as error:
         return Reading(Status.PARSE_ERROR, error=str(error))
+    except Exception as error:
+        logger.exception("reading a %s answer failed unexpectedly", result.request.feed)
+        return Reading(Status.PARSE_ERROR, error=f"reading the body failed: {_show(error)}")
 
 
 def _read_bus_vehicles(body: bytes) -> Reading:
