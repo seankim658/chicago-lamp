@@ -26,7 +26,7 @@ Polls run on the clock, at :00 and :30 of every minute. Bus Tracker answers for 
 
 <PollFigure />
 
-The GTFS-Realtime answers are saved like every other answer, but no later step reads them yet.
+The GTFS-Realtime answers are saved like every other answer. Each night the vehicle positions are packed into a daily file, as Bus Tracker's and Train Tracker's answers are, but no later step reads them yet.
 
 ## Every answer is kept
 

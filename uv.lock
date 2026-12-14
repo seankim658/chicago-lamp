@@ -715,6 +715,7 @@ version = "0.0.0"
 source = { editable = "packages/stages/lamp-compact" }
 dependencies = [
     { name = "duckdb" },
+    { name = "gtfs-realtime-bindings" },
     { name = "lamp-batch" },
     { name = "lamp-duck" },
     { name = "lamp-schemas" },
@@ -725,6 +726,7 @@ dependencies = [
 [package.metadata]
 requires-dist = [
     { name = "duckdb", specifier = ">=2.0.1" },
+    { name = "gtfs-realtime-bindings", specifier = ">=3.0.0" },
     { name = "lamp-batch", editable = "packages/shared/lamp-batch" },
     { name = "lamp-duck", editable = "packages/shared/lamp-duck" },
     { name = "lamp-schemas", editable = "packages/shared/lamp-schemas" },

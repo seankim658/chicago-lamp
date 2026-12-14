@@ -12,6 +12,7 @@ from lamp_schemas import (
     BUS_PATTERN_TABLE,
     BUS_ROUTE_TABLE,
     BUS_VEHICLE_TABLE,
+    GTFSRT_VEHICLE_POSITION_TABLE,
     TRAIN_POSITION_TABLE,
 )
 from lamp_storage import Store, configure_storage_logging
@@ -24,6 +25,7 @@ from .repeats import (
     BUS_PATTERN_REPEATS,
     BUS_ROUTE_REPEATS,
     BUS_VEHICLE_REPEATS,
+    GTFSRT_VEHICLE_POSITION_REPEATS,
     TRAIN_POSITION_REPEATS,
 )
 from .settings import CompactSettings
@@ -104,6 +106,7 @@ def outputs(store: Store) -> list[Output]:
         TableOutput(store, TRAIN_POSITION_TABLE, TRAIN_POSITION_REPEATS),
         TableOutput(store, BUS_ROUTE_TABLE, BUS_ROUTE_REPEATS),
         TableOutput(store, BUS_PATTERN_TABLE, BUS_PATTERN_REPEATS),
+        TableOutput(store, GTFSRT_VEHICLE_POSITION_TABLE, GTFSRT_VEHICLE_POSITION_REPEATS),
     ]
 
 

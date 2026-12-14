@@ -1,16 +1,18 @@
 import gzip
 import json
 from collections.abc import Callable
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
 import duckdb
 import pytest
+from google.transit import gtfs_realtime_pb2
 from lamp_compact.day import DayCompactor, Workspace
 from lamp_compact.repeats import (
     BUS_PATTERN_REPEATS,
     BUS_ROUTE_REPEATS,
     BUS_VEHICLE_REPEATS,
+    GTFSRT_VEHICLE_POSITION_REPEATS,
     TRAIN_POSITION_REPEATS,
     RepeatRule,
 )
@@ -20,6 +22,7 @@ from lamp_schemas import (
     BUS_ROUTE_TABLE,
     BUS_VEHICLE_TABLE,
     CHICAGO,
+    GTFSRT_VEHICLE_POSITION_TABLE,
     TRAIN_POSITION_TABLE,
     CompactedTable,
     Feed,
@@ -34,11 +37,13 @@ BUS_KEY = "compacted/bus_vehicles/2026-11-24.parquet"
 TRAIN_KEY = "compacted/train_positions/2026-11-24.parquet"
 PATTERN_KEY = "compacted/bus_patterns/2026-11-24.parquet"
 ROUTE_KEY = "compacted/bus_routes/2026-11-24.parquet"
+VEHICLE_POSITION_KEY = "compacted/gtfsrt_vehicle_positions/2026-11-24.parquet"
 REPEATS: dict[Feed, RepeatRule] = {
     Feed.BUS_VEHICLES: BUS_VEHICLE_REPEATS,
     Feed.TRAIN_POSITIONS: TRAIN_POSITION_REPEATS,
     Feed.BUS_PATTERNS: BUS_PATTERN_REPEATS,
     Feed.BUS_ROUTES: BUS_ROUTE_REPEATS,
+    Feed.GTFSRT_VEHICLE_POSITIONS: GTFSRT_VEHICLE_POSITION_REPEATS,
 }
 # 10:30 pm on 24 November in Chicago, and the next bus poll.
 FIRST = datetime(2026, 11, 25, 4, 30, tzinfo=UTC)
@@ -66,10 +71,17 @@ class Day:
         self.rows: list[Row] = []
 
     def response(self, feed: str, poll: datetime, body: object, call: int = 0) -> str:
+        return self._saved(feed, poll, json.dumps(body).encode(), call)
+
+    def protobuf_response(self, feed: str, poll: datetime, body: bytes) -> str:
+        return self._saved(feed, poll, body, 0)
+
+    def _saved(self, feed: str, poll: datetime, body: bytes, call: int) -> str:
         stamp = poll.strftime("%Y%m%dT%H%M%SZ")
         day = poll.astimezone(CHICAGO).date().isoformat()
-        raw_path = f"raw/{feed}/{day}/{stamp}-{call:02d}-1.json.gz"
-        self._store.put(raw_path, gzip.compress(json.dumps(body).encode()))
+        extension = Feed(feed).extension
+        raw_path = f"raw/{feed}/{day}/{stamp}-{call:02d}-1.{extension}.gz"
+        self._store.put(raw_path, gzip.compress(body))
         self.row(feed=feed, poll_time_utc=poll.isoformat(), call_index=call, raw_path=raw_path)
         return raw_path
 
@@ -112,6 +124,19 @@ def bus(vid: str, tmstmp: str, **fields: object) -> Row:
 
 def train(rn: str, prdt: str) -> Row:
     return {"rn": rn, "prdt": prdt}
+
+
+def vehicle_positions(poll: datetime, *vehicles: tuple[str, str, datetime]) -> bytes:
+    """A GTFS-Realtime response listing each vehicle ID on its trip as of its time."""
+    feed = gtfs_realtime_pb2.FeedMessage()
+    feed.header.gtfs_realtime_version = "2.0"
+    feed.header.timestamp = int(poll.timestamp())
+    for number, (vehicle_id, trip_id, time) in enumerate(vehicles):
+        entity = feed.entity.add(id=str(number))
+        entity.vehicle.vehicle.id = vehicle_id
+        entity.vehicle.trip.trip_id = trip_id
+        entity.vehicle.timestamp = int(time.timestamp())
+    return feed.SerializeToString()
 
 
 def compact(
@@ -453,4 +478,50 @@ def test_a_route_listed_by_several_polls_is_kept_once_as_first_listed(
         ("1", "Old Name", FIRST),
         ("X9", "Express", FIRST),
         ("2", "Added", SECOND),
+    ]
+
+
+def test_a_vehicle_position_seen_by_several_polls_is_kept_once_as_first_seen(
+    store: LocalStore,
+    work_dir: Path,
+    tmp_path: Path,
+    build: Day,
+    make_journal: Callable[..., bytes],
+) -> None:
+    earlier = FIRST - timedelta(seconds=40)
+    first = build.protobuf_response(
+        "gtfsrt_vehicle_positions", FIRST, vehicle_positions(FIRST, ("1001", "T1", earlier))
+    )
+    later = build.protobuf_response(
+        "gtfsrt_vehicle_positions",
+        SECOND,
+        vehicle_positions(SECOND, ("1001", "T1", earlier), ("1001", "T1", SECOND)),
+    )
+
+    assert compact(store, work_dir, build, make_journal, GTFSRT_VEHICLE_POSITION_TABLE)
+
+    file = read(store, VEHICLE_POSITION_KEY, tmp_path)
+    assert file.columns == [column.name for column in GTFSRT_VEHICLE_POSITION_TABLE.columns]
+    assert file.select("vehicle_id, timestamp_utc, header_timestamp, raw_path").fetchall() == [
+        ("1001", earlier, int(FIRST.timestamp()), first),
+        ("1001", SECOND, int(SECOND.timestamp()), later),
+    ]
+
+
+def test_a_vehicle_listed_under_two_trips_at_once_keeps_both(
+    store: LocalStore,
+    work_dir: Path,
+    tmp_path: Path,
+    build: Day,
+    make_journal: Callable[..., bytes],
+) -> None:
+    body = vehicle_positions(FIRST, ("501", "T1", FIRST), ("501", "T2", FIRST))
+    build.protobuf_response("gtfsrt_vehicle_positions", FIRST, body)
+
+    compact(store, work_dir, build, make_journal, GTFSRT_VEHICLE_POSITION_TABLE)
+
+    file = read(store, VEHICLE_POSITION_KEY, tmp_path)
+    assert file.select("vehicle_id, trip_trip_id, timestamp").fetchall() == [
+        ("501", "T1", int(FIRST.timestamp())),
+        ("501", "T2", int(FIRST.timestamp())),
     ]

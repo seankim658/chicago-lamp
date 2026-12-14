@@ -1,12 +1,14 @@
 """The columns of each feed's compacted file, one row per entry of a response, such as a ping.
 
 A row starts with where its entry came from, then any values it takes from the
-rest of its response, then one column per field CTA documents for the entry, named
-as CTA names it. Values stay as CTA sent them, and times stay Chicago local
-text, since a converted time would hide which hour was meant when the clocks
-go back. A ping also carries the instant of its time stamp in UTC, worked out
-once here so every later stage reads the same instant. Fields CTA adds later
-go in extra_fields, so the columns of every date's file stay the same.
+rest of its response, then one column per field CTA documents for the entry,
+named as CTA names it. A GTFS-Realtime field is named by its path within its
+message, with dots written as underscores, and an enum holds its value's name.
+Values stay as CTA sent them, and times stay Chicago local text, since a
+converted time would hide which hour was meant when the clocks go back. A ping
+also carries the instant of its time stamp in UTC, worked out once here so
+every later stage reads the same instant. Fields CTA adds later go in
+extra_fields, so the columns of every date's file stay the same.
 """
 
 from dataclasses import dataclass
@@ -117,4 +119,45 @@ BUS_ROUTE_TABLE = CompactedTable(
     feed=Feed.BUS_ROUTES,
     response_columns=(),
     fields=_text("rt", "rtnm", "rtclr", "rtdd"),
+)
+
+# A row is one entity of the response that holds a vehicle position. The
+# fields are every single-valued field the GTFS-Realtime specification gives a
+# vehicle position, in its order. Repeated fields, such as the details of each
+# carriage, go in extra_fields.
+GTFSRT_VEHICLE_POSITION_TABLE = CompactedTable(
+    feed=Feed.GTFSRT_VEHICLE_POSITIONS,
+    response_columns=(Column("header_timestamp", ColumnType.INTEGER),),
+    fields=(
+        *_text(
+            "id",
+            "trip_trip_id",
+            "trip_route_id",
+        ),
+        Column("trip_direction_id", ColumnType.INTEGER),
+        *_text(
+            "trip_start_time",
+            "trip_start_date",
+            "trip_schedule_relationship",
+            "trip_modified_trip_modifications_id",
+            "trip_modified_trip_affected_trip_id",
+            "trip_modified_trip_start_time",
+            "trip_modified_trip_start_date",
+            "vehicle_id",
+            "vehicle_label",
+            "vehicle_license_plate",
+            "vehicle_wheelchair_accessible",
+        ),
+        Column("position_latitude", ColumnType.DOUBLE),
+        Column("position_longitude", ColumnType.DOUBLE),
+        Column("position_bearing", ColumnType.DOUBLE),
+        Column("position_odometer", ColumnType.DOUBLE),
+        Column("position_speed", ColumnType.DOUBLE),
+        Column("current_stop_sequence", ColumnType.INTEGER),
+        *_text("stop_id", "current_status"),
+        Column("timestamp", ColumnType.INTEGER),
+        *_text("congestion_level", "occupancy_status"),
+        Column("occupancy_percentage", ColumnType.INTEGER),
+    ),
+    instant=Column("timestamp_utc", ColumnType.TIMESTAMP),
 )

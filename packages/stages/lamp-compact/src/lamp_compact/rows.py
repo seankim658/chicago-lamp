@@ -1,5 +1,7 @@
 """Read a good CTA response into one row per entry, such as a ping, holding every field CTA sent.
 
+GTFS-Realtime responses are protocol buffers, read by their own module.
+
 Each documented field keeps CTA's value under CTA's name, checked against its
 column's type, and a field missing from an entry is null. Fields CTA adds later
 are kept together in extra_fields, which is null when there are none. A value
@@ -23,6 +25,9 @@ from lamp_schemas import (
     Feed,
 )
 
+from .errors import InvalidRowError
+from .protobuf_rows import read_vehicle_positions
+
 Row = dict[str, object]
 
 _SHOWN_VALUE_LENGTH = 80
@@ -34,10 +39,6 @@ _POINT_LISTS = ("pt", "dtrpt")
 _PATTERN_FIELDS = tuple(
     column for column in BUS_PATTERN_TABLE.response_columns if column != POINT_LIST
 )
-
-
-class InvalidRowError(ValueError):
-    """A response, or an entry in it, doesn't have the shape or types CTA documents."""
 
 
 def read_rows(feed: Feed, body: bytes) -> list[Row]:
@@ -213,4 +214,5 @@ _READERS: dict[Feed, Callable[[bytes], list[Row]]] = {
     Feed.TRAIN_POSITIONS: _train_positions,
     Feed.BUS_PATTERNS: _bus_patterns,
     Feed.BUS_ROUTES: _bus_routes,
+    Feed.GTFSRT_VEHICLE_POSITIONS: read_vehicle_positions,
 }

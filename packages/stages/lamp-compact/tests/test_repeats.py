@@ -1,8 +1,13 @@
 from datetime import UTC, datetime
 
 import pytest
-from lamp_compact.repeats import BUS_VEHICLE_STAMP, TRAIN_POSITION_STAMP, stamped_instant
-from lamp_compact.rows import InvalidRowError
+from lamp_compact.errors import InvalidRowError
+from lamp_compact.repeats import (
+    BUS_VEHICLE_STAMP,
+    TRAIN_POSITION_STAMP,
+    PosixStamp,
+    stamped_instant,
+)
 
 
 def test_a_time_is_read_in_chicago() -> None:
@@ -49,3 +54,19 @@ def test_a_missing_or_unreadable_time_stops_the_response(value: object, message:
         stamped_instant(BUS_VEHICLE_STAMP, {"tmstmp": value}, poll)
 
     assert str(raised.value) == message
+
+
+def test_a_posix_time_is_its_one_instant_however_far_from_its_poll() -> None:
+    poll = datetime(2027, 11, 7, 9, tzinfo=UTC)
+
+    instant = stamped_instant(PosixStamp("timestamp"), {"timestamp": 1_800_000_000}, poll)
+
+    assert instant == datetime(2027, 1, 15, 8, 0, tzinfo=UTC)
+
+
+@pytest.mark.parametrize("value", [None, "1825831815", True], ids=["missing", "text", "boolean"])
+def test_a_posix_time_that_is_not_a_whole_number_stops_the_response(value: object) -> None:
+    poll = datetime(2026, 11, 28, 6, tzinfo=UTC)
+
+    with pytest.raises(InvalidRowError, match="timestamp is needed to tell repeated pings apart"):
+        stamped_instant(PosixStamp("timestamp"), {"timestamp": value}, poll)

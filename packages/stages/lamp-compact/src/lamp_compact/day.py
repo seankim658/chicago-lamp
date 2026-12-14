@@ -20,9 +20,9 @@ from lamp_schemas import JOURNAL_COLUMNS, Feed, Status
 from lamp_storage import StorageError, Store
 
 from .duck import DEFAULT_MEMORY_LIMIT_MB, read_ndjson
+from .errors import InvalidRowError
 from .fetch import InvalidRawFileError
 from .journal import InvalidJournalError, gather_journal
-from .rows import InvalidRowError
 
 logger = logging.getLogger(__name__)
 

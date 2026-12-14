@@ -1,7 +1,8 @@
 import json
 
 import pytest
-from lamp_compact.rows import InvalidRowError, read_rows
+from lamp_compact.errors import InvalidRowError
+from lamp_compact.rows import read_rows
 from lamp_schemas import (
     BUS_PATTERN_TABLE,
     BUS_VEHICLE_TABLE,

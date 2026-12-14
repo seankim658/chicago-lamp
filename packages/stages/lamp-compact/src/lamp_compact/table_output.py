@@ -19,9 +19,10 @@ from lamp_storage import Store
 
 from .day import GatheredDay, RawResponse, Written
 from .duck import read_ndjson
+from .errors import InvalidRowError
 from .fetch import fetch_bodies
 from .repeats import Keep, RepeatRule, stamped_instant
-from .rows import InvalidRowError, Row, read_rows
+from .rows import Row, read_rows
 
 # Columns only compaction uses, to order rows. They never reach the file.
 _RESPONSE = Column("_response", ColumnType.INTEGER)
