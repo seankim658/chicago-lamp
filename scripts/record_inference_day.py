@@ -5,7 +5,9 @@ writes a zip of them to stdout, each under infer/{date}/ and its usual key,
 with the cases file read from stdin beside them. The train files of the
 collection dates before, of and after the date keep every ping of the runs the
 cases file names, and every ping of the lines it names within their windows,
-so a kept run's trips are the same as in the full file. The GTFS tables keep
+so a kept run's trips are the same as in the full file. The GTFS-Realtime
+vehicle positions of the date and the next keep those of the same runs and
+windows, since they name each trip's GTFS trip. The GTFS tables keep
 every rail route with all its trips, stop times and stops, since rail
 inference reads every rail trip of the version. The data is CTA's, so the zip
 belongs in the fixture folder, never in the repository.
@@ -185,6 +187,7 @@ def record(store: Store, day: date, cases_text: str) -> list[Member]:
         version = recorder.static_version(day)
         members = [(SERVICE_DATES_KEY, recorder.get(SERVICE_DATES_KEY))]
         members += train_members(recorder, day)
+        members += position_members(recorder, day)
         members += gtfs_members(recorder, version)
     members.append((CASES_NAME, cases_text.encode()))
     return [(f"infer/{day.isoformat()}/{name}", data) for name, data in members]
@@ -196,6 +199,16 @@ def train_members(recorder: Recorder, day: date) -> list[Member]:
     for offset in (-1, 0, 1):
         key = compacted_key(Feed.TRAIN_POSITIONS, day + timedelta(days=offset))
         query = _KEPT_TRAINS.format(source=recorder.source(key))
+        members.append((key, recorder.copy(query)))
+    return members
+
+
+def position_members(recorder: Recorder, day: date) -> list[Member]:
+    """The vehicle position files rail inference reads, cut to the kept trains."""
+    members: list[Member] = []
+    for offset in (0, 1):
+        key = compacted_key(Feed.GTFSRT_VEHICLE_POSITIONS, day + timedelta(days=offset))
+        query = _KEPT_POSITIONS.format(source=recorder.source(key))
         members.append((key, recorder.copy(query)))
     return members
 
@@ -223,6 +236,21 @@ WHERE EXISTS (SELECT 1 FROM keep_runs k WHERE k.line = t.line AND k.rn = t.rn)
     OR EXISTS (
         SELECT 1 FROM keep_windows w
         WHERE w.line = t.line AND t.prdt_utc >= w.window_start AND t.prdt_utc < w.window_end
+    )
+"""
+
+# A train's position names its run as vehicle_id and its line as trip_route_id,
+# which GTFS-Realtime writes in another case than Train Tracker.
+_KEPT_POSITIONS = """
+SELECT p.* FROM read_parquet({source}) p
+WHERE EXISTS (
+        SELECT 1 FROM keep_runs k
+        WHERE lower(k.line) = lower(p.trip_route_id) AND k.rn = p.vehicle_id
+    )
+    OR EXISTS (
+        SELECT 1 FROM keep_windows w
+        WHERE lower(w.line) = lower(p.trip_route_id)
+            AND p.timestamp_utc >= w.window_start AND p.timestamp_utc < w.window_end
     )
 """
 

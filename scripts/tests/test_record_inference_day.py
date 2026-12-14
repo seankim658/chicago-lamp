@@ -12,6 +12,7 @@ from lamp_infer.day import DayInference, ModeWork, Workspace
 from lamp_infer.rail_day import RailGathering
 from lamp_infer.rail_events import RailEventOutput
 from lamp_schemas import (
+    GTFSRT_VEHICLE_POSITION_TABLE,
     SERVICE_DATE_COLUMNS,
     SERVICE_DATES_KEY,
     TRAIN_POSITION_TABLE,
@@ -47,6 +48,9 @@ Columns = Sequence[tuple[str, str]]
 Ping = dict[str, object]
 
 TRAIN_COLUMNS = [(column.name, column.type.duckdb_type) for column in TRAIN_POSITION_TABLE.columns]
+POSITION_COLUMNS = [
+    (column.name, column.type.duckdb_type) for column in GTFSRT_VEHICLE_POSITION_TABLE.columns
+]
 SERVICE_COLUMNS = [(column.name, column.type.duckdb_type) for column in SERVICE_DATE_COLUMNS]
 GTFS: dict[str, tuple[tuple[str, ...], list[tuple[str | None, ...]]]] = {
     "routes": (("route_id", "route_type"), [("Blue", "1"), ("Org", "1"), ("22", "3")]),
@@ -55,8 +59,13 @@ GTFS: dict[str, tuple[tuple[str, ...], list[tuple[str | None, ...]]]] = {
         [("Blue", "0", "b1", "s"), ("22", "0", "x1", "s")],
     ),
     "stop_times": (
-        ("trip_id", "stop_sequence", "stop_id"),
-        [("b1", "1", "30011"), ("b1", "2", "30021"), ("b1", "3", "30031"), ("x1", "1", "1500")],
+        ("trip_id", "stop_sequence", "stop_id", "arrival_time", "departure_time"),
+        [
+            ("b1", "1", "30011", "09:00:00", "09:00:00"),
+            ("b1", "2", "30021", "09:01:00", "09:01:00"),
+            ("b1", "3", "30031", "09:02:00", "09:02:00"),
+            ("x1", "1", "1500", "09:00:00", "09:00:00"),
+        ],
     ),
     "stops": (
         ("stop_id", "parent_station"),
@@ -96,6 +105,18 @@ def trip(line: str, rn: str, start: datetime) -> list[Ping]:
     ]
 
 
+def position(route_id: str, rn: str, instant: datetime, trip_id: str = "b1") -> Ping:
+    """A train's GTFS-Realtime position, naming its line as GTFS-Realtime writes it."""
+    return {
+        "vehicle_id": rn,
+        "trip_route_id": route_id,
+        "trip_trip_id": trip_id,
+        "trip_start_date": "20261128",
+        "trip_start_time": "09:00:00",
+        "timestamp_utc": instant,
+    }
+
+
 def parquet(folder: Path, columns: Columns, rows: Sequence[Sequence[object]]) -> bytes:
     path = folder / "staged.parquet"
     definition = ", ".join(f'"{name}" {kind}' for name, kind in columns)
@@ -116,6 +137,12 @@ def put_trains(store: LocalStore, folder: Path, day: date, pings: Sequence[Ping]
     store.put(compacted_key(Feed.TRAIN_POSITIONS, day), parquet(folder, TRAIN_COLUMNS, rows))
 
 
+def put_positions(store: LocalStore, folder: Path, day: date, positions: Sequence[Ping]) -> None:
+    rows = [[each.get(name) for name, _ in POSITION_COLUMNS] for each in positions]
+    key = compacted_key(Feed.GTFSRT_VEHICLE_POSITIONS, day)
+    store.put(key, parquet(folder, POSITION_COLUMNS, rows))
+
+
 @pytest.fixture
 def bucket(tmp_path: Path) -> LocalStore:
     """A store holding everything rail inference reads for DAY, and trains to leave out."""
@@ -131,6 +158,14 @@ def bucket(tmp_path: Path) -> LocalStore:
     put_trains(store, tmp_path, DAY, pings)
     tomorrow = MORNING + timedelta(days=1)
     put_trains(store, tmp_path, DAY + timedelta(days=1), [ping("blue", "207", tomorrow)])
+    positions = [
+        position("Blue", "207", MORNING + timedelta(seconds=30)),
+        position("Blue", "999", MORNING + timedelta(seconds=30)),
+        position("Org", "720", LATE),
+        position("Org", "720", MORNING),
+    ]
+    put_positions(store, tmp_path, DAY, positions)
+    put_positions(store, tmp_path, DAY + timedelta(days=1), [position("Blue", "207", tomorrow)])
     services = [(DAY, VERSION, ["s"])]
     store.put(SERVICE_DATES_KEY, parquet(tmp_path, SERVICE_COLUMNS, services))
     for table, (names, rows) in GTFS.items():
@@ -178,6 +213,21 @@ def test_a_window_keeps_only_its_lines_pings_inside_it(bucket: LocalStore, tmp_p
     assert found == [("org", LATE)]
 
 
+def test_the_position_files_keep_the_kept_runs_and_windows_on_both_dates(
+    bucket: LocalStore, tmp_path: Path
+) -> None:
+    members = members_of(bucket)
+
+    query = "SELECT trip_route_id, vehicle_id, timestamp_utc FROM t ORDER BY ALL"
+    today = FOLDER + compacted_key(Feed.GTFSRT_VEHICLE_POSITIONS, DAY)
+    assert rows(members[today], tmp_path, query) == [
+        ("Blue", "207", MORNING + timedelta(seconds=30)),
+        ("Org", "720", LATE),
+    ]
+    following = FOLDER + compacted_key(Feed.GTFSRT_VEHICLE_POSITIONS, DAY + timedelta(days=1))
+    assert rows(members[following], tmp_path, "SELECT vehicle_id FROM t") == [("207",)]
+
+
 def test_the_train_files_keep_every_column_with_its_type(
     bucket: LocalStore, tmp_path: Path
 ) -> None:
@@ -218,7 +268,7 @@ def test_the_service_date_map_and_cases_file_are_kept_unchanged(bucket: LocalSto
     assert all(name.startswith(FOLDER) for name in members)
 
 
-def test_the_recorded_files_infer_the_kept_runs_rail_events(
+def test_the_recorded_files_infer_the_kept_runs_rail_events_matched_to_their_trip(
     bucket: LocalStore, tmp_path: Path
 ) -> None:
     archive = zipfile.ZipFile(io.BytesIO(zip_bytes(record(bucket, DAY, cases_text()))))
@@ -234,9 +284,13 @@ def test_the_recorded_files_infer_the_kept_runs_rail_events(
     events = rows(
         fixture.get(event_key(Mode.RAIL, DAY)),
         tmp_path,
-        "SELECT vehicle_label, route_id, stop_id FROM t ORDER BY stop_sequence",
+        "SELECT vehicle_label, route_id, stop_id, trip_id FROM t ORDER BY stop_sequence",
     )
-    assert events == [("207", "Blue", "30011"), ("207", "Blue", "30021"), ("207", "Blue", "30031")]
+    assert events == [
+        ("207", "Blue", "30011", "b1"),
+        ("207", "Blue", "30021", "b1"),
+        ("207", "Blue", "30031", "b1"),
+    ]
 
 
 @pytest.mark.parametrize(
@@ -271,6 +325,14 @@ def test_a_date_the_service_date_map_gives_no_version_is_refused(bucket: LocalSt
 
 def test_a_missing_train_file_is_refused_by_its_key(bucket: LocalStore) -> None:
     key = compacted_key(Feed.TRAIN_POSITIONS, DAY + timedelta(days=1))
+    bucket.delete(key)
+
+    with pytest.raises(RecordError, match=f"{key} is not in storage"):
+        record(bucket, DAY, cases_text())
+
+
+def test_a_missing_position_file_is_refused_by_its_key(bucket: LocalStore) -> None:
+    key = compacted_key(Feed.GTFSRT_VEHICLE_POSITIONS, DAY + timedelta(days=1))
     bucket.delete(key)
 
     with pytest.raises(RecordError, match=f"{key} is not in storage"):
