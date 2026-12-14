@@ -61,14 +61,25 @@ def infer(
     put_patterns: PutRows,
     put_service_dates: PutServiceDates,
     put_gtfs: PutGtfs,
+    put_positions: PutRows,
 ) -> Callable[..., duckdb.DuckDBPyRelation]:
-    """Infer DAY from the stops and pings, and return the bus event file it wrote."""
+    """Infer DAY from the stops and pings, and return the bus event file it wrote.
+
+    Vehicle positions are stored only when given, as on a date collected with them.
+    """
 
     def run(
-        stops: list[Row], *pings: Row, version: str | None = VERSION, gtfs: Gtfs = GTFS
+        stops: list[Row],
+        *pings: Row,
+        version: str | None = VERSION,
+        gtfs: Gtfs = GTFS,
+        positions: Sequence[Row] | None = None,
     ) -> duckdb.DuckDBPyRelation:
         put_pings(DAY, *pings)
         put_pings(NEXT)
+        if positions is not None:
+            put_positions(DAY, *positions)
+            put_positions(NEXT)
         put_patterns(DAY, *stops)
         put_service_dates([] if version is None else [(DAY, version)])
         if version is not None:
@@ -351,3 +362,135 @@ def test_a_departure_carries_the_time_since_the_previous_bus_left_the_stop(
         ("8001", None),
         ("8002", 300),
     ]
+
+
+# A GTFS version like GTFS, with trips on route 22 that the test trip could be
+# matched to, a trip on another route, and their stop times. T1 is scheduled a
+# minute before the test trip's first stop, T3 runs the same stops just after
+# the next midnight, and T4 comes back to S1 at the end.
+MATCH_GTFS: Gtfs = {
+    "routes": [*GTFS["routes"], ("X9", "3")],
+    "stops": GTFS["stops"],
+    "trips": [
+        *GTFS["trips"],
+        ("22", "0", "North", "T1", "WK"),
+        ("22", "0", "North", "T2", "WK"),
+        ("22", "0", "North", "T3", "WK"),
+        ("22", "0", "North", "T4", "WK"),
+        ("X9", "0", "North", "TX", "WK"),
+    ],
+    "stop_times": [
+        ("T1", "1", "21:59:00", "21:59:00", "S1"),
+        ("T1", "2", "22:00:30", "22:00:30", "S2"),
+        ("T1", "3", "22:01:30", "22:01:30", "S3"),
+        ("T2", "1", "22:29:00", "22:29:00", "S1"),
+        ("T3", "1", "00:29:00", "00:29:00", "S1"),
+        ("T3", "2", "00:30:30", "00:30:30", "S2"),
+        ("T3", "3", "00:31:30", "00:31:30", "S3"),
+        ("T4", "1", "21:59:00", "21:59:00", "S1"),
+        ("T4", "2", "22:00:30", "22:00:30", "S2"),
+        ("T4", "3", "22:01:30", "22:01:30", "S3"),
+        ("T4", "4", "22:30:00", "22:30:00", "S1"),
+        ("TX", "1", "21:59:00", "21:59:00", "S1"),
+    ],
+}
+SCHEDULE_COLUMNS = "trip_id, scheduled_travel_time, arrival_delay_seconds"
+# The test trip against T1: a minute late at S1, then 29 and 30 seconds late.
+ON_T1 = [("T1", None, 60), ("T1", 90, 29), ("T1", 60, 30)]
+UNMATCHED = [(None, None, None)] * 3
+
+
+def position(seconds: int, trip_id: str, start_time: str = "21:59:00") -> Row:
+    """A GTFS-Realtime position of the test bus naming a trip that starts on DAY."""
+    return {
+        "vehicle_id": "8001",
+        "timestamp_utc": at(seconds),
+        "trip_trip_id": trip_id,
+        "trip_start_date": "20261127",
+        "trip_start_time": start_time,
+    }
+
+
+def test_a_journey_takes_the_trip_most_of_its_bus_positions_name(infer: Infer) -> None:
+    # The first position still names the trip before, as CTA's often does.
+    positions = [position(0, "T2"), position(60, "T1"), position(120, "T1")]
+
+    events = infer(STOPS, *TRIP, gtfs=MATCH_GTFS, positions=positions)
+
+    assert events.select(SCHEDULE_COLUMNS).fetchall() == ON_T1
+
+
+def test_positions_outside_the_journey_name_no_trip_for_it(infer: Infer) -> None:
+    before = [position(-300, "T2"), position(-240, "T2"), position(-180, "T2")]
+
+    events = infer(STOPS, *TRIP, gtfs=MATCH_GTFS, positions=[*before, position(60, "T1")])
+
+    assert events.select(SCHEDULE_COLUMNS).fetchall() == ON_T1
+
+
+@pytest.mark.parametrize(
+    "positions",
+    [
+        [position(0, "T1"), position(60, "T2")],
+        [position(60, "T9")],
+        [position(60, "TX")],
+        [],
+    ],
+    ids=["two trips named equally", "trip GTFS lacks", "trip of another route", "no position"],
+)
+def test_a_journey_without_a_clear_trip_of_its_route_is_unmatched(
+    infer: Infer, positions: list[Row]
+) -> None:
+    events = infer(STOPS, *TRIP, gtfs=MATCH_GTFS, positions=positions)
+
+    assert events.select(SCHEDULE_COLUMNS).fetchall() == UNMATCHED
+
+
+def test_a_bus_after_midnight_is_scheduled_on_the_next_date(infer: Infer) -> None:
+    # CTA starts this trip at 24:29 on DAY, while the schedule has it at 00:29 on NEXT.
+    later = 2 * 3600 + 30 * 60
+    pings = [
+        ping(later + p_seconds, pdist)
+        for p_seconds, pdist in ((0, 0), (30, 20), (90, 1000), (150, 2000))
+    ]
+    positions = [position(later + 60, "T3", start_time="24:29:00")]
+
+    events = infer(STOPS, *pings, gtfs=MATCH_GTFS, positions=positions)
+
+    assert events.select(SCHEDULE_COLUMNS).fetchall() == [
+        ("T3", None, 60),
+        ("T3", 90, 29),
+        ("T3", 60, 30),
+    ]
+
+
+def test_a_stop_a_trip_passes_twice_takes_the_stop_time_nearest_its_own(infer: Infer) -> None:
+    events = infer(STOPS, *TRIP, gtfs=MATCH_GTFS, positions=[position(60, "T4")])
+
+    assert events.select(SCHEDULE_COLUMNS).fetchall() == [
+        ("T4", None, 60),
+        ("T4", 90, 29),
+        ("T4", 60, 30),
+    ]
+
+
+def test_a_date_without_its_vehicle_positions_is_not_inferred_once_they_are_collected(
+    store: LocalStore,
+    work_dir: Path,
+    put_pings: PutRows,
+    put_patterns: PutRows,
+    put_service_dates: PutServiceDates,
+    put_gtfs: PutGtfs,
+    put_positions: PutRows,
+) -> None:
+    put_pings(DAY, *TRIP)
+    put_pings(NEXT)
+    put_patterns(DAY, *STOPS)
+    put_service_dates([(DAY, VERSION)])
+    put_gtfs(VERSION, **MATCH_GTFS)
+    put_positions(DAY, position(60, "T1"))
+
+    work = ModeWork(BusGathering(store), [BusEventOutput(store, "0.0.0")])
+
+    assert not DayInference(Workspace(work_dir), [work]).infer(DAY)
+    assert not store.exists(EVENTS_KEY)

@@ -12,6 +12,7 @@ from lamp_schemas import (
     BUS_PATTERN_TABLE,
     BUS_VEHICLE_TABLE,
     EVENT_COLUMNS,
+    GTFSRT_VEHICLE_POSITION_TABLE,
     SERVICE_DATE_COLUMNS,
     SERVICE_DATES_KEY,
     TRAIN_POSITION_TABLE,
@@ -86,6 +87,19 @@ def put_pings(store: LocalStore, tmp_path: Path) -> Callable[..., None]:
         columns = [column for column in BUS_VEHICLE_TABLE.columns if column.name not in drop]
         rows = ping_rows(columns, pings)
         store.put(compacted_key(Feed.BUS_VEHICLES, day), parquet(tmp_path, columns, rows))
+
+    return put
+
+
+@pytest.fixture
+def put_positions(store: LocalStore, tmp_path: Path) -> Callable[..., None]:
+    """Store a collection date's compacted GTFS-Realtime vehicle positions, unset fields null."""
+
+    def put(day: date, *positions: Ping) -> None:
+        columns = GTFSRT_VEHICLE_POSITION_TABLE.columns
+        rows = ping_rows(columns, positions)
+        key = compacted_key(Feed.GTFSRT_VEHICLE_POSITIONS, day)
+        store.put(key, parquet(tmp_path, columns, rows))
 
     return put
 

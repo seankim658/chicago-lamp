@@ -63,6 +63,8 @@ EVENT_COLUMNS = (
     Column("dwell_time_seconds", _INTEGER),
     # Seconds between the same two stops in the matched GTFS trip.
     Column("scheduled_travel_time", _INTEGER),
+    # Seconds from the scheduled arrival in the matched GTFS trip, positive when late.
+    Column("arrival_delay_seconds", _INTEGER),
     # Departure to departure at this stop, on the same route and direction.
     Column("headway_seconds", _INTEGER),
     # The bus's passenger load, null for rail.

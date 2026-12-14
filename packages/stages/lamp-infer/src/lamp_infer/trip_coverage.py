@@ -30,6 +30,7 @@ from lamp_storage import Store
 from .bus_day import GatheredBusDay
 from .day import Written
 from .gtfs_ids import BUS_ROUTE_TYPE
+from .gtfs_times import DAY_SECONDS, gtfs_day_start, gtfs_seconds
 from .inputs import InputFiles, InvalidInputError
 from .schedule import ScheduledDay, scheduled_day
 from .tables import (
@@ -42,7 +43,6 @@ from .tables import (
 logger = logging.getLogger(__name__)
 
 HOUR_SECONDS = 3600
-DAY_SECONDS = 24 * HOUR_SECONDS
 # Where Bus Tracker's service date begins and ends, in hours after midnight.
 DAY_START_HOUR = 3
 BLOCK_HOURS = 3
@@ -212,8 +212,7 @@ def _observed_query(day: date) -> str:
 
 def _day_origin(day: date) -> str:
     """The instant GTFS counts a date's times from, which is noon minus 12 hours in Chicago."""
-    noon = quote(f"{day.isoformat()} 12:00:00")
-    return f"(timezone('America/Chicago', TIMESTAMP {noon}) - INTERVAL 12 HOUR)"
+    return gtfs_day_start(f"DATE {quote(day.isoformat())}")
 
 
 def _coverage_query(gathered: GatheredBusDay, pipeline_version: str) -> str:
@@ -273,7 +272,6 @@ def _log_counts(day: date, counts: CoverageCounts) -> None:
 _SCHEDULED = "bus_scheduled_trips"
 _TRIP_STARTS = "gtfs_bus_trip_starts"
 _OBSERVED = "bus_observed_journeys"
-_TIME = r"^[0-9]+:[0-5][0-9]:[0-5][0-9]$"
 
 # Each bus trip of the services, with the time at its lowest stop_sequence in
 # seconds, null when that time can't be read.
@@ -295,10 +293,7 @@ _CREATE_TRIP_STARTS = (
     ") "
     "SELECT b.service_id, b.route_id, TRY_CAST(b.direction_id AS INTEGER) AS direction_id,"
     "    b.direction_id AS direction_text,"
-    f"   CASE WHEN regexp_matches(f.first_time, '{_TIME}') THEN"
-    "        CAST(split_part(f.first_time, ':', 1) AS INTEGER) * 3600"
-    "        + CAST(split_part(f.first_time, ':', 2) AS INTEGER) * 60"
-    "        + CAST(split_part(f.first_time, ':', 3) AS INTEGER) END AS start_seconds "
+    f"   {gtfs_seconds('f.first_time')} AS start_seconds "
     "FROM bus_trips b LEFT JOIN firsts f USING (trip_id)"
 )
 

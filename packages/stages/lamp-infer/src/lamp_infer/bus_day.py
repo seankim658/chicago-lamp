@@ -2,7 +2,8 @@
 
 The pings come from the date's own collection date and the next one, so a
 trip past midnight is whole. A date no GTFS version has service on is still
-inferred, since its observed times stand without a schedule.
+inferred, since its observed times stand without a schedule. Each journey is
+matched to its GTFS trip by the GTFS-Realtime positions of its bus.
 """
 
 import logging
@@ -23,6 +24,7 @@ from .journeys import JourneyCounts, build_segment_journeys
 from .patterns import PatternCounts, find_segment_patterns
 from .schedule import static_version
 from .tables import BUS_PINGS
+from .trip_matches import MatchCounts, build_journey_trips
 from .trips import TripPingCounts, build_trip_pings
 
 logger = logging.getLogger(__name__)
@@ -42,6 +44,7 @@ class GatheredBusDay:
     journeys: JourneyCounts
     crossings: CrossingCounts
     headways: HeadwayCounts
+    matches: MatchCounts
     connection: duckdb.DuckDBPyConnection
 
 
@@ -66,6 +69,7 @@ class BusGathering:
         journeys = build_segment_journeys(connection)
         crossings = build_stop_crossings(connection)
         headways = build_headways(connection, day)
+        matches = build_journey_trips(connection, files, version, bus.position_files)
         gathered = GatheredBusDay(
             day,
             area.folder,
@@ -77,6 +81,7 @@ class BusGathering:
             journeys,
             crossings,
             headways,
+            matches,
             connection,
         )
         _log_gathered(gathered)
@@ -144,6 +149,21 @@ def _log_gathered(gathered: GatheredBusDay) -> None:
         headways.first_at_stop,
         headways.unseen_bus_between,
         headways.other_service_date_between,
+    )
+    matches = gathered.matches
+    logger.info(
+        "service date %s: %d of %d bus journeys matched to a GTFS trip from %d vehicle "
+        "position files, %d with no position naming a trip, %d with two trips named "
+        "equally, %d naming a trip the GTFS version lacks and %d naming a trip of "
+        "another route",
+        day,
+        matches.matched,
+        matches.journeys,
+        len(gathered.bus.position_files),
+        matches.no_position,
+        matches.tie,
+        matches.not_in_schedule,
+        matches.other_route,
     )
 
 

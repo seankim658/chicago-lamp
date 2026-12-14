@@ -4,7 +4,10 @@ A service date's pings come from its own collection date and the next one, so a
 trip past midnight is whole. Rail also reads the collection date before, so a
 trip already under way at midnight is seen to have started earlier. Every file
 must exist and have every compacted column, since a date missing one would
-give trips that look complete when they are not.
+give trips that look complete when they are not. Bus also reads the GTFS-Realtime
+vehicle positions of the same collection dates, which name each bus's trip. A
+collection date before the first with a vehicle positions file was collected
+without them, so it has none to read.
 """
 
 from collections.abc import Sequence
@@ -17,6 +20,7 @@ from lamp_duck import quote
 from lamp_schemas import (
     BUS_VEHICLE_TABLE,
     COMPACTED_PREFIX,
+    GTFSRT_VEHICLE_POSITION_TABLE,
     SERVICE_DATES_KEY,
     TRAIN_POSITION_TABLE,
     CompactedTable,
@@ -44,11 +48,16 @@ class CompactedFile:
 
 @dataclass(frozen=True)
 class BusInputs:
-    """A service date's bus ping files, its own collection date first, and the date map."""
+    """A service date's bus ping files, its own collection date first, and the date map.
+
+    The vehicle position files are those of the same collection dates that
+    were collected with them, in date order, and may be none.
+    """
 
     day: date
     ping_files: tuple[CompactedFile, CompactedFile]
     service_dates: Path
+    position_files: tuple[CompactedFile, ...]
 
 
 @dataclass(frozen=True)
@@ -74,7 +83,8 @@ class InputFiles:
             self.compacted(BUS_VEHICLE_TABLE, day),
             self.compacted(BUS_VEHICLE_TABLE, following),
         )
-        return BusInputs(day, pings, self.download(SERVICE_DATES_KEY))
+        positions = self._collected_since_first(GTFSRT_VEHICLE_POSITION_TABLE, (day, following))
+        return BusInputs(day, pings, self.download(SERVICE_DATES_KEY), positions)
 
     def rail(self, day: date) -> RailInputs:
         pings = (
@@ -107,6 +117,15 @@ class InputFiles:
                 f"{key} lacks the columns {', '.join(missing)}, so its GTFS IDs can't be read"
             )
         return path
+
+    def _collected_since_first(
+        self, table: CompactedTable, dates: Sequence[date]
+    ) -> tuple[CompactedFile, ...]:
+        """The table's file of each date from the first date any file of it exists."""
+        collected = self.compacted_dates(table)
+        if not collected:
+            return ()
+        return tuple(self.compacted(table, day) for day in dates if day >= collected[0])
 
     def compacted_dates(self, table: CompactedTable) -> list[date]:
         """Every collection date with a compacted file of the table's feed, oldest first."""

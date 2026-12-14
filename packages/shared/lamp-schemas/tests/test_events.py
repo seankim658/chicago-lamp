@@ -27,6 +27,7 @@ def test_event_files_have_the_published_columns_in_order() -> None:
         "travel_time_seconds",
         "dwell_time_seconds",
         "scheduled_travel_time",
+        "arrival_delay_seconds",
         "headway_seconds",
         "passenger_load",
         "detoured",
@@ -40,7 +41,12 @@ def test_event_times_are_instants_and_counts_are_whole_seconds() -> None:
 
     assert types["service_date"] is ColumnType.DATE
     assert {types["arrival_dt"], types["departure_dt"]} == {ColumnType.TIMESTAMP}
-    seconds = ["travel_time_seconds", "dwell_time_seconds", "scheduled_travel_time"]
+    seconds = [
+        "travel_time_seconds",
+        "dwell_time_seconds",
+        "scheduled_travel_time",
+        "arrival_delay_seconds",
+    ]
     assert {types[name] for name in [*seconds, "headway_seconds", "stop_sequence"]} == {
         ColumnType.INTEGER
     }

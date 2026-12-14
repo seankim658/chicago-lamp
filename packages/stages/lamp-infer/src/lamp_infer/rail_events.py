@@ -131,6 +131,7 @@ _EVENT_VALUES = {
     "travel_time_seconds": "date_diff('second', c.previous_arrival, c.arrival_dt)",
     "dwell_time_seconds": "NULL",
     "scheduled_travel_time": "NULL",
+    "arrival_delay_seconds": "NULL",
     "headway_seconds": "c.headway_seconds",
     "passenger_load": "NULL",
     "detoured": "NULL",

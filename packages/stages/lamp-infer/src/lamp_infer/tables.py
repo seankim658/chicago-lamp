@@ -20,6 +20,12 @@ BUS_SEGMENT_JOURNEYS = "bus_segment_journeys"
 BUS_STOP_CROSSINGS = "bus_stop_crossings"
 # The headway of each stop crossing's departure, and why it has none when it doesn't.
 BUS_HEADWAYS = "bus_headways"
+# Each GTFS-Realtime vehicle position that names a trip, from both collection dates, once.
+GTFSRT_TRIP_POSITIONS = "gtfsrt_trip_positions"
+# Each journey's GTFS trip and the date the schedule runs it on, or why it has none.
+BUS_JOURNEY_TRIPS = "bus_journey_trips"
+# Each stop time of each matched trip on its GTFS date, as instants.
+BUS_TRIP_STOP_TIMES = "bus_trip_stop_times"
 # The rail routes of the date's GTFS version.
 GTFS_RAIL_ROUTES = "gtfs_rail_routes"
 # Each platform a rail trip of the version stops at, with its parent station.

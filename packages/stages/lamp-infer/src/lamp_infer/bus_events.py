@@ -11,9 +11,13 @@ Headway is the time since the bus before it on its route and direction left
 the stop, and null where the pings can't tell which bus that was. Route, stop
 and direction are the date's GTFS IDs, each null where the GTFS version has no
 match for Bus Tracker's or the date has no version, and the events left
-without one are counted. The columns that need the trip's GTFS
-match are left null. A file that breaks an event rule is not stored, so the
-date's earlier file stays.
+without one are counted. The trip ID is the GTFS trip the journey was matched
+to, null when it has none. A stop's scheduled times are the matched trip's at
+the same stop, the one nearest the stop's own time when the trip stops there
+more than once. Scheduled travel time runs from the previous stop's scheduled
+departure to this stop's scheduled arrival, and arrival delay from the
+scheduled arrival to the observed one, positive when late. A file that breaks
+an event rule is not stored, so the date's earlier file stays.
 """
 
 import logging
@@ -30,9 +34,11 @@ from .day import Written
 from .invariants import check_events
 from .tables import (
     BUS_HEADWAYS,
+    BUS_JOURNEY_TRIPS,
     BUS_SEGMENT_JOURNEYS,
     BUS_STOP_CROSSINGS,
     BUS_TRIP_PINGS,
+    BUS_TRIP_STOP_TIMES,
     GTFS_BUS_DIRECTIONS,
     GTFS_BUS_ROUTES,
     GTFS_STOPS,
@@ -117,7 +123,7 @@ def bus_event_query(day: date, static_version: str | None, pipeline_version: str
     )
     order = f"{identifier('trip_key')}, {identifier('stop_sequence')}"
     # Names are constants and values quoted literals, so nothing is injected.
-    return f"{_MATCHED}\nSELECT\n    {columns}\nFROM matched c\n{_LOAD_JOIN}\nORDER BY {order}"
+    return f"{_MATCHED}\nSELECT\n    {columns}\nFROM scheduled c\n{_LOAD_JOIN}\nORDER BY {order}"
 
 
 # What each event column holds, other than those set by the date and version.
@@ -125,7 +131,7 @@ _EVENT_VALUES = {
     "mode": quote(Mode.BUS.value),
     "route_id": "c.gtfs_route_id",
     "direction_id": "c.gtfs_direction_id",
-    "trip_id": "NULL",
+    "trip_id": "c.gtfs_trip_id",
     "vehicle_label": "c.vid",
     "pattern_id": "CAST(c.pid AS VARCHAR)",
     "stop_id": "c.gtfs_stop_id",
@@ -137,15 +143,19 @@ _EVENT_VALUES = {
     "departure_method": "c.departure_method",
     "travel_time_seconds": "date_diff('second', c.previous_departure, c.arrival_dt)",
     "dwell_time_seconds": "c.dwell_time_seconds",
-    "scheduled_travel_time": "NULL",
+    "scheduled_travel_time": (
+        "date_diff('second', c.previous_scheduled_departure, c.scheduled_arrival)"
+    ),
+    "arrival_delay_seconds": "date_diff('second', c.scheduled_arrival, c.arrival_dt)",
     "headway_seconds": "c.headway_seconds",
     "passenger_load": "load.psgld",
     "detoured": "c.detoured",
 }
 
 # Each crossing with its segment's journey, its place in the journey, the
-# previous stop's departure, its headway, and the GTFS IDs of its route, stop
-# and direction.
+# previous stop's departure, its headway, the GTFS IDs of its route, stop and
+# direction, its journey's GTFS trip, and that trip's scheduled times here and
+# at the previous stop.
 _MATCHED = f"""
 WITH numbered AS (
     SELECT x.*, u.journey_start,
@@ -159,12 +169,42 @@ WITH numbered AS (
 ),
 matched AS (
     SELECT n.*, h.headway_seconds, gr.route_id AS gtfs_route_id, gs.stop_id AS gtfs_stop_id,
-        gd.direction_id AS gtfs_direction_id
+        gd.direction_id AS gtfs_direction_id, jt.trip_id AS gtfs_trip_id, jt.gtfs_date
     FROM numbered n
     LEFT JOIN {BUS_HEADWAYS} h USING (tatripid, vid, segment, stop_seq)
     LEFT JOIN {GTFS_BUS_ROUTES} gr ON gr.route_id = n.rt
     LEFT JOIN {GTFS_STOPS} gs ON gs.stop_id = n.stpid
     LEFT JOIN {GTFS_BUS_DIRECTIONS} gd ON gd.route_id = n.rt AND gd.rtdir = n.rtdir
+    LEFT JOIN {BUS_JOURNEY_TRIPS} jt USING (tatripid, vid, journey_start)
+),
+stop_time_options AS (
+    SELECT m.tatripid, m.vid, m.segment, m.stop_seq,
+        coalesce(m.arrival_dt, m.departure_dt) AS event_time,
+        {{'arrival': st.scheduled_arrival, 'departure': st.scheduled_departure}} AS stop_time,
+        coalesce(st.scheduled_arrival, st.scheduled_departure) AS stop_time_instant
+    FROM matched m
+    JOIN {BUS_TRIP_STOP_TIMES} st
+        ON st.trip_id = m.gtfs_trip_id AND st.gtfs_date = m.gtfs_date
+        AND st.stop_id = m.gtfs_stop_id
+),
+stop_times AS (
+    SELECT tatripid, vid, segment, stop_seq,
+        CASE
+            WHEN count(*) = 1 THEN any_value(stop_time)
+            WHEN any_value(event_time) IS NOT NULL THEN
+                arg_min(stop_time, abs(epoch(stop_time_instant) - epoch(event_time)))
+        END AS stop_time
+    FROM stop_time_options
+    GROUP BY tatripid, vid, segment, stop_seq
+),
+scheduled AS (
+    SELECT m.*, s.stop_time.arrival AS scheduled_arrival,
+        lag(s.stop_time.departure) OVER journey_order AS previous_scheduled_departure
+    FROM matched m
+    LEFT JOIN stop_times s USING (tatripid, vid, segment, stop_seq)
+    WINDOW journey_order AS (
+        PARTITION BY m.tatripid, m.vid, m.journey_start ORDER BY m.stop_sequence
+    )
 )"""  # noqa: S608
 
 _NO_ROUTE = "gtfs_route_id IS NULL"
