@@ -366,8 +366,9 @@ def test_a_departure_carries_the_time_since_the_previous_bus_left_the_stop(
 
 # A GTFS version like GTFS, with trips on route 22 that the test trip could be
 # matched to, a trip on another route, and their stop times. T1 is scheduled a
-# minute before the test trip's first stop, T3 runs the same stops just after
-# the next midnight, and T4 comes back to S1 at the end.
+# minute before the test trip's first stop, T2 stops only at S1, T3 runs the
+# same stops just after the next midnight, T4 comes back to S1 at the end, and
+# T5 is scheduled at S3 before S2.
 MATCH_GTFS: Gtfs = {
     "routes": [*GTFS["routes"], ("X9", "3")],
     "stops": GTFS["stops"],
@@ -377,6 +378,7 @@ MATCH_GTFS: Gtfs = {
         ("22", "0", "North", "T2", "WK"),
         ("22", "0", "North", "T3", "WK"),
         ("22", "0", "North", "T4", "WK"),
+        ("22", "0", "North", "T5", "WK"),
         ("X9", "0", "North", "TX", "WK"),
     ],
     "stop_times": [
@@ -391,6 +393,9 @@ MATCH_GTFS: Gtfs = {
         ("T4", "2", "22:00:30", "22:00:30", "S2"),
         ("T4", "3", "22:01:30", "22:01:30", "S3"),
         ("T4", "4", "22:30:00", "22:30:00", "S1"),
+        ("T5", "1", "21:59:00", "21:59:00", "S1"),
+        ("T5", "2", "22:01:30", "22:01:30", "S2"),
+        ("T5", "3", "22:00:30", "22:00:30", "S3"),
         ("TX", "1", "21:59:00", "21:59:00", "S1"),
     ],
 }
@@ -434,9 +439,16 @@ def test_positions_outside_the_journey_name_no_trip_for_it(infer: Infer) -> None
         [position(0, "T1"), position(60, "T2")],
         [position(60, "T9")],
         [position(60, "TX")],
+        [position(60, "T2")],
         [],
     ],
-    ids=["two trips named equally", "trip GTFS lacks", "trip of another route", "no position"],
+    ids=[
+        "two trips named equally",
+        "trip GTFS lacks",
+        "trip of another route",
+        "trip stopping at few of its stops",
+        "no position",
+    ],
 )
 def test_a_journey_without_a_clear_trip_of_its_route_is_unmatched(
     infer: Infer, positions: list[Row]
@@ -494,3 +506,15 @@ def test_a_date_without_its_vehicle_positions_is_not_inferred_once_they_are_coll
 
     assert not DayInference(Workspace(work_dir), [work]).infer(DAY)
     assert not store.exists(EVENTS_KEY)
+
+
+def test_stops_the_schedule_has_the_other_way_round_have_no_scheduled_travel_time(
+    infer: Infer,
+) -> None:
+    events = infer(STOPS, *TRIP, gtfs=MATCH_GTFS, positions=[position(60, "T5")])
+
+    assert events.select(SCHEDULE_COLUMNS).fetchall() == [
+        ("T5", None, 60),
+        ("T5", 150, -31),
+        ("T5", None, 90),
+    ]

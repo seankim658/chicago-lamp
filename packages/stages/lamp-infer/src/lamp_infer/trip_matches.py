@@ -4,9 +4,12 @@ A trip takes the GTFS trip that most of its vehicle's positions name between
 its first and last timed stops. A GTFS trip is its ID and start date together,
 since a trip ID runs on every date of its service. A trip has no match when no
 position falls within it, when two GTFS trips are named equally often, when the
-date's GTFS version has no trip with the ID, or when that trip runs another
-route. The first positions of a trip often still name the trip before, so a
-majority, not the first position, decides.
+date's GTFS version has no trip with the ID, when that trip runs another route,
+or when fewer than half of the trip's timed stops are stops of that trip. A
+trip matched to one whose stops it mostly didn't use has a wrong ID, such as
+the same run's trip in the other direction. The first positions of a trip
+often still name the trip before, so a majority, not the first position,
+decides.
 
 A bus's positions are those of its bus number. A train's are those of its run
 number on its line, since run numbers repeat across lines.
@@ -43,6 +46,7 @@ NO_POSITION = "no position"
 TIE = "tie"
 NOT_IN_SCHEDULE = "not in schedule"
 OTHER_ROUTE = "other route"
+FEW_SHARED_STOPS = "few shared stops"
 
 
 @dataclass(frozen=True)
@@ -55,6 +59,7 @@ class MatchCounts:
     tie: int
     not_in_schedule: int
     other_route: int
+    few_shared_stops: int
 
 
 @dataclass(frozen=True)
@@ -63,11 +68,13 @@ class MatchSource:
 
     The spans query gives each trip's key columns, its vehicle, its line or
     null, its GTFS route or null, and the instants of its first and last timed
-    stops. The position condition says which positions are the trip's vehicle,
-    with the span as s and the position as p.
+    stops. The timed stops query gives each trip's key columns and the GTFS
+    stop of each of its timed events. The position condition says which
+    positions are the trip's vehicle, with the span as s and the position as p.
     """
 
     spans: str
+    timed_stops: str
     keys: tuple[str, ...]
     same_vehicle: str
     matches_table: str
@@ -85,6 +92,12 @@ FROM {BUS_STOP_CROSSINGS} x
 JOIN {BUS_SEGMENT_JOURNEYS} u USING (tatripid, vid, segment)
 LEFT JOIN {GTFS_BUS_ROUTES} r ON r.route_id = x.rt
 GROUP BY x.tatripid, x.vid, u.journey_start
+""",  # noqa: S608
+    timed_stops=f"""
+SELECT x.tatripid, x.vid, u.journey_start, x.stpid AS stop_id
+FROM {BUS_STOP_CROSSINGS} x
+JOIN {BUS_SEGMENT_JOURNEYS} u USING (tatripid, vid, segment)
+WHERE coalesce(x.arrival_dt, x.departure_dt) IS NOT NULL
 """,  # noqa: S608
     keys=("tatripid", "vid", "journey_start"),
     same_vehicle="p.vehicle_id = s.vehicle",
@@ -104,8 +117,13 @@ FROM {RAIL_STATION_ARRIVALS}
 WHERE service_date = DATE {quote(day.isoformat())}
 GROUP BY trip_key
 """  # noqa: S608
+    timed_stops = f"""
+SELECT trip_key, stop_id FROM {RAIL_STATION_ARRIVALS}
+WHERE service_date = DATE {quote(day.isoformat())} AND arrival_dt IS NOT NULL
+"""  # noqa: S608
     return MatchSource(
         spans=spans,
+        timed_stops=timed_stops,
         keys=("trip_key",),
         same_vehicle="p.vehicle_id = s.vehicle AND lower(p.trip_route_id) = lower(s.line)",
         matches_table=RAIL_TRIP_MATCHES,
@@ -123,13 +141,14 @@ def build_trip_matches(
     """Create the source's match and stop time tables from its spans and the positions."""
     _create_positions(connection, positions)
     connection.execute(f"CREATE TABLE {_SPANS} AS {source.spans}")
+    connection.execute(f"CREATE TABLE {_TIMED_STOPS} AS {source.timed_stops}")
     connection.execute(_votes(source))
     # A date collected without positions has nothing to look up in the schedule.
     _create_schedule(connection, files, version if positions else None)
     connection.execute(_matches(source))
     connection.execute(_stop_times(source))
     counts = _counts(connection, source)
-    for table in (_SPANS, _VOTES, _TRIPS, _STOP_ROWS, GTFSRT_TRIP_POSITIONS):
+    for table in (_SPANS, _TIMED_STOPS, _VOTES, _TRIPS, _STOP_ROWS, GTFSRT_TRIP_POSITIONS):
         connection.execute(f"DROP TABLE {table}")
     return counts
 
@@ -192,6 +211,7 @@ _POSITION_COLUMNS = (
     "vehicle_id, timestamp_utc, trip_trip_id, trip_route_id, trip_start_date, trip_start_time"
 )
 _SPANS = "trip_spans"
+_TIMED_STOPS = "trip_timed_stops"
 _VOTES = "trip_votes"
 _TRIPS = "gtfs_named_trips"
 _STOP_ROWS = "gtfs_named_stop_times"
@@ -246,9 +266,19 @@ def _matches(source: MatchSource) -> str:
     """Each trip's GTFS trip, the date its schedule runs it, and why it has none."""
     keys = ", ".join(source.keys)
     span_keys = ", ".join(f"s.{key}" for key in source.keys)
+    stop_keys = ", ".join(f"ts.{key}" for key in source.keys)
     return f"""
 CREATE TABLE {source.matches_table} AS
-WITH firsts AS (
+WITH shared AS (
+    SELECT {stop_keys}, count(*) AS timed_stops,
+        count(*) FILTER (WHERE r.stop_id IS NOT NULL) AS shared_stops
+    FROM {_TIMED_STOPS} ts
+    JOIN {_VOTES} v USING ({keys})
+    LEFT JOIN (SELECT DISTINCT trip_id, stop_id FROM {_STOP_ROWS}) r
+        ON r.trip_id = v.trip_id AND r.stop_id = ts.stop_id
+    GROUP BY ALL
+),
+firsts AS (
     SELECT trip_id,
         arg_min(coalesce(departure_seconds, arrival_seconds), stop_sequence) AS first_seconds
     FROM {_STOP_ROWS}
@@ -262,9 +292,12 @@ checked AS (
             WHEN v.positions = v.runner_up THEN '{TIE}'
             WHEN t.trip_id IS NULL THEN '{NOT_IN_SCHEDULE}'
             WHEN t.route_id IS DISTINCT FROM s.route_id THEN '{OTHER_ROUTE}'
+            WHEN 2 * coalesce(h.shared_stops, 0) < coalesce(h.timed_stops, 0)
+                THEN '{FEW_SHARED_STOPS}'
         END AS unmatched_reason
     FROM {_SPANS} s
     LEFT JOIN {_VOTES} v USING ({keys})
+    LEFT JOIN shared h USING ({keys})
     LEFT JOIN {_TRIPS} t ON t.trip_id = v.trip_id
     LEFT JOIN firsts f ON f.trip_id = v.trip_id
 )
@@ -301,6 +334,7 @@ SELECT count(*), count(*) FILTER (WHERE unmatched_reason IS NULL),
     count(*) FILTER (WHERE unmatched_reason = '{NO_POSITION}'),
     count(*) FILTER (WHERE unmatched_reason = '{TIE}'),
     count(*) FILTER (WHERE unmatched_reason = '{NOT_IN_SCHEDULE}'),
-    count(*) FILTER (WHERE unmatched_reason = '{OTHER_ROUTE}')
+    count(*) FILTER (WHERE unmatched_reason = '{OTHER_ROUTE}'),
+    count(*) FILTER (WHERE unmatched_reason = '{FEW_SHARED_STOPS}')
 FROM {source.matches_table}
 """  # noqa: S608

@@ -359,3 +359,14 @@ def test_an_arrival_without_a_time_has_no_delay_but_keeps_its_scheduled_time(
         ("S1", 30, None),
         ("S1", 30, 185),
     ]
+
+
+def test_a_trip_named_for_a_run_that_stops_at_few_of_its_platforms_names_no_trip(
+    infer: Infer,
+) -> None:
+    # The northbound trip shares only C's south platform with the southbound run.
+    positions = [position(40, "north"), position(80, "north")]
+
+    events = infer(*TRIP, gtfs=MATCH_GTFS, positions=positions)
+
+    assert events.select(SCHEDULE_COLUMNS).fetchall() == [(None, None, None)] * 3

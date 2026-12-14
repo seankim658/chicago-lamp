@@ -9,7 +9,9 @@ The trip ID is the GTFS trip the trip was matched to, null when it has none. A
 station's scheduled time is the matched trip's arrival at the same platform,
 the one nearest the observed arrival when the trip stops there more than once.
 Scheduled travel time runs from the previous station's scheduled arrival to
-this one's, as travel time does, and arrival delay from the scheduled arrival
+this one's, as travel time does, and is null when the schedule has the two
+stations the other way round, as when Train Tracker briefly names a station
+out of order. Arrival delay runs from the scheduled arrival
 to the observed one, positive when late.
 
 Route, platform and parent station are the date's GTFS IDs, each null where
@@ -144,7 +146,8 @@ _EVENT_VALUES = {
     "travel_time_seconds": "date_diff('second', c.previous_arrival, c.arrival_dt)",
     "dwell_time_seconds": "NULL",
     "scheduled_travel_time": (
-        "date_diff('second', c.previous_scheduled_arrival, c.scheduled_arrival)"
+        "CASE WHEN c.previous_scheduled_arrival <= c.scheduled_arrival THEN "
+        "date_diff('second', c.previous_scheduled_arrival, c.scheduled_arrival) END"
     ),
     "arrival_delay_seconds": "date_diff('second', c.scheduled_arrival, c.arrival_dt)",
     "headway_seconds": "c.headway_seconds",

@@ -186,8 +186,8 @@ def _log_matches(gathered: GatheredRailDay) -> None:
     logger.info(
         "service date %s: %d of %d rail trips matched to a GTFS trip from %d vehicle "
         "position files, %d with no position naming a trip, %d with two trips named "
-        "equally, %d naming a trip the GTFS version lacks and %d naming a trip of "
-        "another route",
+        "equally, %d naming a trip the GTFS version lacks, %d naming a trip of "
+        "another route and %d naming a trip that has fewer than half of their timed stops",
         gathered.day,
         matches.matched,
         matches.trips,
@@ -196,4 +196,5 @@ def _log_matches(gathered: GatheredRailDay) -> None:
         matches.tie,
         matches.not_in_schedule,
         matches.other_route,
+        matches.few_shared_stops,
     )

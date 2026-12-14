@@ -15,7 +15,8 @@ without one are counted. The trip ID is the GTFS trip the journey was matched
 to, null when it has none. A stop's scheduled times are the matched trip's at
 the same stop, the one nearest the stop's own time when the trip stops there
 more than once. Scheduled travel time runs from the previous stop's scheduled
-departure to this stop's scheduled arrival, and arrival delay from the
+departure to this stop's scheduled arrival, and is null when the schedule
+has the two stops the other way round. Arrival delay runs from the
 scheduled arrival to the observed one, positive when late. A file that breaks
 an event rule is not stored, so the date's earlier file stays.
 """
@@ -144,7 +145,8 @@ _EVENT_VALUES = {
     "travel_time_seconds": "date_diff('second', c.previous_departure, c.arrival_dt)",
     "dwell_time_seconds": "c.dwell_time_seconds",
     "scheduled_travel_time": (
-        "date_diff('second', c.previous_scheduled_departure, c.scheduled_arrival)"
+        "CASE WHEN c.previous_scheduled_departure <= c.scheduled_arrival THEN "
+        "date_diff('second', c.previous_scheduled_departure, c.scheduled_arrival) END"
     ),
     "arrival_delay_seconds": "date_diff('second', c.scheduled_arrival, c.arrival_dt)",
     "headway_seconds": "c.headway_seconds",
