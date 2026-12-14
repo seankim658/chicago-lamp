@@ -24,7 +24,7 @@ from .journeys import JourneyCounts, build_segment_journeys
 from .patterns import PatternCounts, find_segment_patterns
 from .schedule import static_version
 from .tables import BUS_PINGS
-from .trip_matches import MatchCounts, build_journey_trips
+from .trip_matches import BUS_MATCHING, MatchCounts, build_trip_matches
 from .trips import TripPingCounts, build_trip_pings
 
 logger = logging.getLogger(__name__)
@@ -69,7 +69,7 @@ class BusGathering:
         journeys = build_segment_journeys(connection)
         crossings = build_stop_crossings(connection)
         headways = build_headways(connection, day)
-        matches = build_journey_trips(connection, files, version, bus.position_files)
+        matches = build_trip_matches(connection, files, version, bus.position_files, BUS_MATCHING)
         gathered = GatheredBusDay(
             day,
             area.folder,
@@ -158,7 +158,7 @@ def _log_gathered(gathered: GatheredBusDay) -> None:
         "another route",
         day,
         matches.matched,
-        matches.journeys,
+        matches.trips,
         len(gathered.bus.position_files),
         matches.no_position,
         matches.tie,

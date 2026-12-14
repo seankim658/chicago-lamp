@@ -62,11 +62,18 @@ class BusInputs:
 
 @dataclass(frozen=True)
 class RailInputs:
-    """A service date's train ping files, in date order from the day before, and the date map."""
+    """A service date's train ping files, in date order from the day before, and the date map.
+
+    The vehicle position files are those of the service date's own collection
+    date and the next that were collected with them, in date order, and may be
+    none. A trip of the date starts on it, so the day before has none of its
+    positions.
+    """
 
     day: date
     ping_files: tuple[CompactedFile, CompactedFile, CompactedFile]
     service_dates: Path
+    position_files: tuple[CompactedFile, ...]
 
 
 class InputFiles:
@@ -92,7 +99,9 @@ class InputFiles:
             self.compacted(TRAIN_POSITION_TABLE, day),
             self.compacted(TRAIN_POSITION_TABLE, day + timedelta(days=1)),
         )
-        return RailInputs(day, pings, self.download(SERVICE_DATES_KEY))
+        following = (day, day + timedelta(days=1))
+        positions = self._collected_since_first(GTFSRT_VEHICLE_POSITION_TABLE, following)
+        return RailInputs(day, pings, self.download(SERVICE_DATES_KEY), positions)
 
     def compacted(self, table: CompactedTable, collection_date: date) -> CompactedFile:
         """The date's compacted file of the table's feed, which must have every column."""

@@ -2,7 +2,7 @@
 
 Where the feeds can't support a value, it is null. A null means "not known", never "zero" or "didn't happen". Each rule below is explained where it happens, and this list gathers them in one place.
 
-- **Which scheduled trip a vehicle ran.** A trip comes only from the trip CTA's GTFS-Realtime feed names, never from matching by timetable, which would pin a late vehicle to the next trip. A bus journey with no clear trip keeps none, and trains have none for now. See [buses](buses.md#7-match-to-ctas-schedule) and [trains](trains.md#5-match-to-ctas-schedule).
+- **Which scheduled trip a vehicle ran.** A trip comes only from the trip CTA's GTFS-Realtime feed names, never from matching by timetable, which would pin a late vehicle to the next trip. A trip with no clear match keeps none. See [buses](buses.md#7-match-to-ctas-schedule) and [trains](trains.md#5-match-to-ctas-schedule).
 - **When a train left a station.** Train Tracker doesn't show it, so trains have no departure or dwell times. See [trains](trains.md#4-work-out-travel-times-and-headways).
 - **How long a bus waited at a stop it wasn't seen at.** A bus can arrive, load and leave between pings, so dwell is only given when two pings saw the bus at the stop. See [buses](buses.md#5-time-each-stop).
 - **A time across a long gap or a jump.** A stop between two pings or reports more than 2 minutes apart, or between two bus pings further apart than a bus could go, has no time. See [buses](buses.md#5-time-each-stop) and [trains](trains.md#3-find-each-arrival).

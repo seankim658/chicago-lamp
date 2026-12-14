@@ -2,8 +2,15 @@
 
 Stations are numbered in the order the trip arrived at them. Travel time runs
 from the trip's arrival at its previous station to its arrival at this one,
-since departures can't be seen, and is null when either is unknown. Departure,
-dwell and the columns that need the trip's GTFS match are left null.
+since departures can't be seen, and is null when either is unknown. Departure
+and dwell are left null.
+
+The trip ID is the GTFS trip the trip was matched to, null when it has none. A
+station's scheduled time is the matched trip's arrival at the same platform,
+the one nearest the observed arrival when the trip stops there more than once.
+Scheduled travel time runs from the previous station's scheduled arrival to
+this one's, as travel time does, and arrival delay from the scheduled arrival
+to the observed one, positive when late.
 
 Route, platform and parent station are the date's GTFS IDs, each null where
 the GTFS version has no match. A trip's direction is the one most of its
@@ -27,7 +34,13 @@ from lamp_storage import Store
 from .day import Written
 from .invariants import check_events
 from .rail_day import GatheredRailDay
-from .tables import GTFS_RAIL_PLATFORM_DIRECTIONS, RAIL_HEADWAYS, RAIL_STATION_ARRIVALS
+from .tables import (
+    GTFS_RAIL_PLATFORM_DIRECTIONS,
+    RAIL_HEADWAYS,
+    RAIL_STATION_ARRIVALS,
+    RAIL_TRIP_MATCHES,
+    RAIL_TRIP_STOP_TIMES,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -109,7 +122,7 @@ def rail_event_query(day: date, static_version: str | None, pipeline_version: st
     )
     order = f"{identifier('trip_key')}, {identifier('stop_sequence')}"
     # Names are constants and values quoted literals, so nothing is injected.
-    return f"{_matched(day)}\nSELECT\n    {columns}\nFROM matched c\nORDER BY {order}"
+    return f"{_matched(day)}\nSELECT\n    {columns}\nFROM scheduled c\nORDER BY {order}"
 
 
 # What each event column holds, other than those set by the date and version.
@@ -118,7 +131,7 @@ _EVENT_VALUES = {
     "route_id": "c.route_id",
     "direction_id": "c.direction_id",
     "trip_key": "c.trip_key",
-    "trip_id": "NULL",
+    "trip_id": "c.gtfs_trip_id",
     "vehicle_label": "c.rn",
     "pattern_id": "NULL",
     "stop_id": "c.stop_id",
@@ -130,8 +143,10 @@ _EVENT_VALUES = {
     "departure_method": "NULL",
     "travel_time_seconds": "date_diff('second', c.previous_arrival, c.arrival_dt)",
     "dwell_time_seconds": "NULL",
-    "scheduled_travel_time": "NULL",
-    "arrival_delay_seconds": "NULL",
+    "scheduled_travel_time": (
+        "date_diff('second', c.previous_scheduled_arrival, c.scheduled_arrival)"
+    ),
+    "arrival_delay_seconds": "date_diff('second', c.scheduled_arrival, c.arrival_dt)",
     "headway_seconds": "c.headway_seconds",
     "passenger_load": "NULL",
     "detoured": "NULL",
@@ -142,8 +157,10 @@ def _matched(day: date) -> str:
     """Name the date's arrivals as matched, each with its trip's direction and its headway.
 
     Each also carries how many directions its trip's events at one-way
-    platforms name and the time of its trip's previous arrival. Arrivals of other dates' trips are
-    left out, since they belong to those dates' files.
+    platforms name, the time of its trip's previous arrival, its trip's GTFS
+    match, and the scheduled arrival here and at the previous station, under
+    the name scheduled. Arrivals of other dates' trips are left out, since they
+    belong to those dates' files.
     """
     # Table names are constants and the date a quoted literal, so nothing is injected.
     return f"""
@@ -173,10 +190,37 @@ trip_directions AS (
 matched AS (
     SELECT a.*, h.headway_seconds, coalesce(t.directions, 0) AS directions, t.direction_id,
         lag(a.arrival_dt) OVER (PARTITION BY a.trip_key ORDER BY a.arrival_seq)
-            AS previous_arrival
+            AS previous_arrival,
+        m.trip_id AS gtfs_trip_id, m.gtfs_date
     FROM date_arrivals a
     LEFT JOIN trip_directions t USING (trip_key)
     LEFT JOIN {RAIL_HEADWAYS} h USING (trip_key, arrival_seq)
+    LEFT JOIN {RAIL_TRIP_MATCHES} m USING (trip_key)
+),
+stop_time_options AS (
+    SELECT m.trip_key, m.arrival_seq, m.arrival_dt AS event_time,
+        st.scheduled_arrival AS option_arrival
+    FROM matched m
+    JOIN {RAIL_TRIP_STOP_TIMES} st
+        ON st.trip_id = m.gtfs_trip_id AND st.gtfs_date = m.gtfs_date
+        AND st.stop_id = m.stop_id
+),
+stop_times AS (
+    SELECT trip_key, arrival_seq,
+        CASE
+            WHEN count(*) = 1 THEN any_value(option_arrival)
+            WHEN any_value(event_time) IS NOT NULL THEN
+                arg_min(option_arrival, abs(epoch(option_arrival) - epoch(event_time)))
+        END AS scheduled_arrival
+    FROM stop_time_options
+    GROUP BY trip_key, arrival_seq
+),
+scheduled AS (
+    SELECT m.*, s.scheduled_arrival,
+        lag(s.scheduled_arrival) OVER (PARTITION BY m.trip_key ORDER BY m.arrival_seq)
+            AS previous_scheduled_arrival
+    FROM matched m
+    LEFT JOIN stop_times s USING (trip_key, arrival_seq)
 )"""  # noqa: S608
 
 

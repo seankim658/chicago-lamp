@@ -33,7 +33,7 @@ NORTH = {"A": "30012", "B": "30022", "C": "30032", "D": "30042"}
 # A Red Line whose southbound trips are direction 1 and northbound trips
 # direction 0. Northbound trips start from C's south platform, so trips of both
 # directions stop there.
-GTFS = {
+GTFS: dict[str, list[tuple[str | None, ...]]] = {
     "routes": [("Red", "1")],
     "stops": [
         *[(station, None) for station in STATIONS.values()],
@@ -88,16 +88,28 @@ def infer(
     put_trains: PutRows,
     put_service_dates: PutServiceDates,
     put_gtfs: PutRows,
+    put_positions: PutRows,
 ) -> Infer:
-    """Infer DAY from the pings, and return the rail event file it wrote."""
+    """Infer DAY from the pings, and return the rail event file it wrote.
 
-    def run(*pings: Ping, version: str | None = VERSION) -> duckdb.DuckDBPyRelation:
+    Vehicle positions are stored only when given, as on a date collected with them.
+    """
+
+    def run(
+        *pings: Ping,
+        version: str | None = VERSION,
+        gtfs: dict[str, list[tuple[str | None, ...]]] = GTFS,
+        positions: Sequence[Ping] | None = None,
+    ) -> duckdb.DuckDBPyRelation:
         put_trains(BEFORE)
         put_trains(DAY, *pings)
         put_trains(NEXT)
         put_service_dates([] if version is None else [(DAY, version)])
         if version is not None:
-            put_gtfs(version, **GTFS)
+            put_gtfs(version, **gtfs)
+        if positions is not None:
+            put_positions(DAY, *positions)
+            put_positions(NEXT)
         assert rail_inference(store, work_dir).infer(DAY)
         path = tmp_path / "events.parquet"
         path.write_bytes(store.get(EVENTS_KEY))
@@ -285,3 +297,65 @@ def test_inferring_a_date_again_writes_the_same_file(
     rail_inference(store, work_dir).infer(DAY)
 
     assert store.get(EVENTS_KEY) == first
+
+
+# GTFS with a timed southbound trip, S1, due at A, B and C a quarter minute
+# before the test trip arrives at A and then 30 seconds apart.
+MATCH_GTFS = {
+    **GTFS,
+    "trips": [*GTFS["trips"], ("Red", "1", "South", "S1")],
+    "stop_times": [
+        *GTFS["stop_times"],
+        ("S1", "1", "06:00:00", "06:00:00", SOUTH["A"]),
+        ("S1", "2", "06:00:30", "06:00:30", SOUTH["B"]),
+        ("S1", "3", "06:01:00", "06:01:00", SOUTH["C"]),
+    ],
+}
+SCHEDULE_COLUMNS = "trip_id, scheduled_travel_time, arrival_delay_seconds"
+
+
+def position(seconds: int, trip_id: str = "S1", route_id: str = "Red") -> Ping:
+    """A GTFS-Realtime position of run 801 naming a trip that starts on DAY."""
+    return {
+        "vehicle_id": "801",
+        "timestamp_utc": at(seconds),
+        "trip_trip_id": trip_id,
+        "trip_route_id": route_id,
+        "trip_start_date": "20261127",
+        "trip_start_time": "06:00:00",
+    }
+
+
+def test_a_trip_takes_the_trip_most_of_its_run_positions_name(infer: Infer) -> None:
+    positions = [position(20, "north"), position(40), position(80)]
+
+    events = infer(*TRIP, gtfs=MATCH_GTFS, positions=positions)
+
+    # Arrival to arrival, and 15, 20 and 25 seconds late.
+    assert events.select(SCHEDULE_COLUMNS).fetchall() == [
+        ("S1", None, 15),
+        ("S1", 30, 20),
+        ("S1", 30, 25),
+    ]
+
+
+def test_the_same_run_number_on_another_line_names_no_trip(infer: Infer) -> None:
+    positions = [position(40, route_id="Blue"), position(80, route_id="Blue")]
+
+    events = infer(*TRIP, gtfs=MATCH_GTFS, positions=positions)
+
+    assert events.select(SCHEDULE_COLUMNS).fetchall() == [(None, None, None)] * 3
+
+
+def test_an_arrival_without_a_time_has_no_delay_but_keeps_its_scheduled_time(
+    infer: Infer,
+) -> None:
+    pings = (ping(0, "A"), ping(30, "B"), ping(230, "C"), ping(260, "D"))
+
+    events = infer(*pings, gtfs=MATCH_GTFS, positions=[position(100)])
+
+    assert events.select(SCHEDULE_COLUMNS).fetchall() == [
+        ("S1", None, 15),
+        ("S1", 30, None),
+        ("S1", 30, 185),
+    ]
