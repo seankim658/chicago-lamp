@@ -35,7 +35,7 @@ INTERVALS: Mapping[Feed, timedelta] = {
     Feed.BUS_VEHICLES: timedelta(seconds=30),
     Feed.TRAIN_POSITIONS: timedelta(seconds=30),
     Feed.GTFSRT_VEHICLE_POSITIONS: timedelta(seconds=60),
-    Feed.GTFSRT_TRIP_UPDATES: timedelta(seconds=60),
+    Feed.GTFSRT_TRIP_UPDATES: timedelta(minutes=15),
     Feed.GTFSRT_SERVICE_ALERTS: timedelta(minutes=5),
     Feed.BUS_ROUTES: timedelta(hours=6),
     Feed.BUS_PATTERNS: timedelta(seconds=30),
@@ -43,6 +43,8 @@ INTERVALS: Mapping[Feed, timedelta] = {
 GTFS_REALTIME_FEEDS = tuple(feed for feed in Feed if key_kind(feed) is KeyKind.GTFSRT)
 # Feeds polled only now and then, which a 10 minute window often misses.
 _OCCASIONAL_FEEDS = frozenset({Feed.BUS_ROUTES, Feed.BUS_PATTERNS})
+# A feed polled less often than this isn't watched for gaps or lost calls.
+STEADY_MAX_INTERVAL = timedelta(minutes=5)
 # How often the main thread looks up from waiting, so it can handle signals.
 _WAKE_SECONDS = 1.0
 
@@ -53,11 +55,16 @@ def polled_feeds(keys: ApiKeys) -> tuple[Feed, ...]:
 
 
 def steady_feeds(keys: ApiKeys) -> frozenset[Feed]:
-    """The polled feeds that poll every few minutes or faster.
+    """The polled feeds that poll every 5 minutes or faster.
 
-    Any quiet spell in one of these is a gap. The rest poll only now and then.
+    Any quiet spell in one of these is a gap. The rest poll only now and then,
+    either on demand or on a long interval.
     """
-    return frozenset(polled_feeds(keys)) - _OCCASIONAL_FEEDS
+    return frozenset(
+        feed
+        for feed in polled_feeds(keys)
+        if feed not in _OCCASIONAL_FEEDS and INTERVALS[feed] <= STEADY_MAX_INTERVAL
+    )
 
 
 @dataclass(frozen=True)

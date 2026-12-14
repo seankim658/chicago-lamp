@@ -17,7 +17,7 @@ A collector on one server asks CTA's feeds for the position of every vehicle, ar
 | Bus Tracker patterns            | The stops of one version of a route, and how far along it each stop is                                                                          | The first time a bus is seen on that version each day |
 | Bus Tracker routes              | The list of bus routes                                                                                                                          | Every 6 hours                                         |
 | GTFS-Realtime vehicle positions | Every bus and train in service, with the scheduled trip CTA says it is running. Bus positions here arrive later than Bus Tracker's              | Every minute                                          |
-| GTFS-Realtime trip updates      | Predicted arrival times for each trip, and the trips CTA has cancelled or added                                                                 | Every minute                                          |
+| GTFS-Realtime trip updates      | Predicted arrival times for each trip, and the trips CTA has cancelled or added                                                                 | Every 15 minutes                                      |
 | GTFS-Realtime service alerts    | The service alerts CTA posts for riders                                                                                                         | Every 5 minutes                                       |
 
 A pattern is one version of a bus route, such as the short turn of a route or a detour. Buses report how far along their pattern they are, so the patterns are what turn those distances into stops.
