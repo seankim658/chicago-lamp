@@ -22,8 +22,22 @@ def connect(spill_dir: Path, memory_limit_mb: int) -> duckdb.DuckDBPyConnection:
     return connection
 
 
-def write_parquet(connection: duckdb.DuckDBPyConnection, query: str, path: Path) -> None:
-    connection.execute(f"COPY ({query}) TO {quote(str(path))} (FORMAT parquet, COMPRESSION zstd)")
+def write_parquet(
+    connection: duckdb.DuckDBPyConnection,
+    query: str,
+    path: Path,
+    row_group_rows: int | None = None,
+) -> None:
+    """Write a query's rows to a Parquet file, in row groups of row_group_rows when it is given.
+
+    The writer holds a whole row group in memory, so wide rows need small groups to fit.
+    """
+    options = "FORMAT parquet, COMPRESSION zstd"
+    if row_group_rows is not None:
+        if row_group_rows < 1:
+            raise ValueError(f"a row group must hold at least 1 row, got {row_group_rows}")
+        options += f", ROW_GROUP_SIZE {row_group_rows}"
+    connection.execute(f"COPY ({query}) TO {quote(str(path))} ({options})")
 
 
 def parquet_rows(connection: duckdb.DuckDBPyConnection, path: Path) -> int:

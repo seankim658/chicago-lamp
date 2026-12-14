@@ -126,6 +126,7 @@ def test_run_writes_every_feed_file_beside_the_coverage_file(
         "compacted/bus_patterns/2026-11-27.parquet",
         "compacted/bus_routes/2026-11-27.parquet",
         "compacted/bus_vehicles/2026-11-27.parquet",
+        "compacted/gtfsrt_trip_updates/2026-11-27.parquet",
         "compacted/gtfsrt_vehicle_positions/2026-11-27.parquet",
         "compacted/train_positions/2026-11-27.parquet",
         "coverage/2026-11-27.parquet",

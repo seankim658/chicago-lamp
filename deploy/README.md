@@ -296,7 +296,7 @@ Every 6 hours, the GTFS fetch asks CTA for its schedule zip. A new version is st
 
 ## 13. Compact the archive nightly
 
-Every night at 03:07 Chicago time, compaction turns each of the 3 most recent finished dates into Parquet files in the private bucket. Each date gets its coverage journal under `coverage/`, and one file for each Bus Tracker and Train Tracker feed, and for GTFS-Realtime vehicle positions, under `compacted/`. Redoing 3 dates picks up any file uploaded late, and a date with nothing new gets the same files again. A run succeeds only when it writes every file of every date, and once step 6 is done the health check alerts when no run has succeeded for 26 hours.
+Every night at 03:07 Chicago time, compaction turns each of the 3 most recent finished dates into Parquet files in the private bucket. Each date gets its coverage journal under `coverage/`, and one file for each Bus Tracker and Train Tracker feed, and for GTFS-Realtime vehicle positions and trip updates, under `compacted/`. Redoing 3 dates picks up any file uploaded late, and a date with nothing new gets the same files again. A run succeeds only when it writes every file of every date, and once step 6 is done the health check alerts when no run has succeeded for 26 hours.
 
 1. In the Cloudflare dashboard, create an R2 API token for compaction, as in step 11.1. If you made one earlier to try compaction by hand, use that one.
 2. Add the settings. If `/etc/chicago-lamp/compact.env` doesn't exist yet, make it from the example.
@@ -336,7 +336,7 @@ Every night at 03:07 Chicago time, compaction turns each of the 3 most recent fi
    sudo journalctl -u chicago-lamp-compact -f
    ```
 
-   Three dates take about half an hour. Each date logs one `compacted …` line for each of its six files, `coverage`, `bus_vehicles`, `train_positions`, `bus_routes`, `bus_patterns` and `gtfsrt_vehicle_positions`. When the run ends, check how it ended and what it recorded.
+   Three dates take about half an hour. Each date logs one `compacted …` line for each of its seven files, `coverage`, `bus_vehicles`, `train_positions`, `bus_routes`, `bus_patterns`, `gtfsrt_vehicle_positions` and `gtfsrt_trip_updates`. When the run ends, check how it ended and what it recorded.
 
    ```bash
    systemctl status chicago-lamp-compact --no-pager
@@ -491,7 +491,7 @@ sudo systemd-run --quiet --wait --pipe --uid=chicago-lamp --gid=chicago-lamp \
     /opt/chicago-lamp/.venv/bin/lamp-compact run --date YYYY-MM-DD
 ```
 
-It prints one `compacted …` line for each of the date's six files, then its `held at most` line. Each date takes a few minutes.
+It prints one `compacted …` line for each of the date's seven files, then its `held at most` line. Each date takes a few minutes.
 
 ```bash
 sudo systemd-run --quiet --wait --pipe --uid=chicago-lamp --gid=chicago-lamp \

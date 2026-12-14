@@ -29,9 +29,14 @@ class Stamp:
 
 @dataclass(frozen=True)
 class PosixStamp:
-    """A field holding a whole number of seconds since the Unix epoch."""
+    """A field holding a whole number of seconds since the Unix epoch.
+
+    An optional stamp gives no instant for a row without one, where a needed
+    stamp stops the response.
+    """
 
     field: str
+    optional: bool = False
 
 
 class Keep(Enum):
@@ -42,6 +47,8 @@ class Keep(Enum):
     # Every row of the first response with the key, for a key that names a
     # group of rows, so the rows of two responses are never mixed.
     FIRST_RESPONSE = "first response"
+    # Every row of every response, for a feed whose each response is new.
+    EVERY_ROW = "every row"
 
 
 @dataclass(frozen=True)
@@ -61,12 +68,19 @@ BUS_ROUTE_REPEATS = RepeatRule(("rt",))
 GTFSRT_VEHICLE_POSITION_REPEATS = RepeatRule(
     ("vehicle_id", "trip_trip_id"), stamp=PosixStamp("timestamp")
 )
+# Only trip updates carry a time stamp, not the other entities beside them.
+GTFSRT_TRIP_UPDATE_REPEATS = RepeatRule(
+    (), Keep.EVERY_ROW, stamp=PosixStamp("timestamp", optional=True)
+)
 
 
 def stamped_instant(
     stamp: Stamp | PosixStamp, row: Mapping[str, object], poll_time: datetime
-) -> datetime:
-    """The instant of the row's stamp in UTC, as near the poll as Chicago's offsets allow."""
+) -> datetime | None:
+    """The instant of the row's stamp in UTC, as near the poll as Chicago's offsets allow.
+
+    It is None only for a row without an optional stamp.
+    """
     if isinstance(stamp, PosixStamp):
         return _posix_instant(stamp, row.get(stamp.field))
     local = _local_time(stamp, row.get(stamp.field))
@@ -88,7 +102,9 @@ def _local_time(stamp: Stamp, value: object) -> datetime:
         ) from None
 
 
-def _posix_instant(stamp: PosixStamp, value: object) -> datetime:
+def _posix_instant(stamp: PosixStamp, value: object) -> datetime | None:
+    if value is None and stamp.optional:
+        return None
     if not isinstance(value, int) or isinstance(value, bool):
         raise InvalidRowError(
             f"{stamp.field} is needed to tell repeated pings apart, got {value!r}"

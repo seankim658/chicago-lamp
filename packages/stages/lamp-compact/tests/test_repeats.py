@@ -70,3 +70,11 @@ def test_a_posix_time_that_is_not_a_whole_number_stops_the_response(value: objec
 
     with pytest.raises(InvalidRowError, match="timestamp is needed to tell repeated pings apart"):
         stamped_instant(PosixStamp("timestamp"), {"timestamp": value}, poll)
+
+
+def test_a_row_without_an_optional_posix_time_has_no_instant() -> None:
+    poll = datetime(2026, 11, 28, 6, tzinfo=UTC)
+
+    stamp = PosixStamp("timestamp", optional=True)
+
+    assert stamped_instant(stamp, {"timestamp": None}, poll) is None

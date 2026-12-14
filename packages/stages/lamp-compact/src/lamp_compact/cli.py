@@ -12,6 +12,7 @@ from lamp_schemas import (
     BUS_PATTERN_TABLE,
     BUS_ROUTE_TABLE,
     BUS_VEHICLE_TABLE,
+    GTFSRT_TRIP_UPDATE_TABLE,
     GTFSRT_VEHICLE_POSITION_TABLE,
     TRAIN_POSITION_TABLE,
 )
@@ -25,11 +26,12 @@ from .repeats import (
     BUS_PATTERN_REPEATS,
     BUS_ROUTE_REPEATS,
     BUS_VEHICLE_REPEATS,
+    GTFSRT_TRIP_UPDATE_REPEATS,
     GTFSRT_VEHICLE_POSITION_REPEATS,
     TRAIN_POSITION_REPEATS,
 )
 from .settings import CompactSettings
-from .table_output import TableOutput
+from .table_output import TRIP_UPDATE_POLL_STEP, WIDE_ROW_GROUP_ROWS, TableOutput
 
 logger = logging.getLogger(__name__)
 
@@ -107,6 +109,13 @@ def outputs(store: Store) -> list[Output]:
         TableOutput(store, BUS_ROUTE_TABLE, BUS_ROUTE_REPEATS),
         TableOutput(store, BUS_PATTERN_TABLE, BUS_PATTERN_REPEATS),
         TableOutput(store, GTFSRT_VEHICLE_POSITION_TABLE, GTFSRT_VEHICLE_POSITION_REPEATS),
+        TableOutput(
+            store,
+            GTFSRT_TRIP_UPDATE_TABLE,
+            GTFSRT_TRIP_UPDATE_REPEATS,
+            row_group_rows=WIDE_ROW_GROUP_ROWS,
+            poll_step=TRIP_UPDATE_POLL_STEP,
+        ),
     ]
 
 

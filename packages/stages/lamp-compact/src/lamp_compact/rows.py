@@ -26,7 +26,7 @@ from lamp_schemas import (
 )
 
 from .errors import InvalidRowError
-from .protobuf_rows import read_vehicle_positions
+from .protobuf_rows import read_trip_updates, read_vehicle_positions
 
 Row = dict[str, object]
 
@@ -215,4 +215,5 @@ _READERS: dict[Feed, Callable[[bytes], list[Row]]] = {
     Feed.BUS_PATTERNS: _bus_patterns,
     Feed.BUS_ROUTES: _bus_routes,
     Feed.GTFSRT_VEHICLE_POSITIONS: read_vehicle_positions,
+    Feed.GTFSRT_TRIP_UPDATES: read_trip_updates,
 }

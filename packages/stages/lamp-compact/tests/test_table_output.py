@@ -12,6 +12,7 @@ from lamp_compact.repeats import (
     BUS_PATTERN_REPEATS,
     BUS_ROUTE_REPEATS,
     BUS_VEHICLE_REPEATS,
+    GTFSRT_TRIP_UPDATE_REPEATS,
     GTFSRT_VEHICLE_POSITION_REPEATS,
     TRAIN_POSITION_REPEATS,
     RepeatRule,
@@ -22,6 +23,7 @@ from lamp_schemas import (
     BUS_ROUTE_TABLE,
     BUS_VEHICLE_TABLE,
     CHICAGO,
+    GTFSRT_TRIP_UPDATE_TABLE,
     GTFSRT_VEHICLE_POSITION_TABLE,
     TRAIN_POSITION_TABLE,
     CompactedTable,
@@ -38,12 +40,14 @@ TRAIN_KEY = "compacted/train_positions/2026-11-24.parquet"
 PATTERN_KEY = "compacted/bus_patterns/2026-11-24.parquet"
 ROUTE_KEY = "compacted/bus_routes/2026-11-24.parquet"
 VEHICLE_POSITION_KEY = "compacted/gtfsrt_vehicle_positions/2026-11-24.parquet"
+TRIP_UPDATE_KEY = "compacted/gtfsrt_trip_updates/2026-11-24.parquet"
 REPEATS: dict[Feed, RepeatRule] = {
     Feed.BUS_VEHICLES: BUS_VEHICLE_REPEATS,
     Feed.TRAIN_POSITIONS: TRAIN_POSITION_REPEATS,
     Feed.BUS_PATTERNS: BUS_PATTERN_REPEATS,
     Feed.BUS_ROUTES: BUS_ROUTE_REPEATS,
     Feed.GTFSRT_VEHICLE_POSITIONS: GTFSRT_VEHICLE_POSITION_REPEATS,
+    Feed.GTFSRT_TRIP_UPDATES: GTFSRT_TRIP_UPDATE_REPEATS,
 }
 # 10:30 pm on 24 November in Chicago, and the next bus poll.
 FIRST = datetime(2026, 11, 25, 4, 30, tzinfo=UTC)
@@ -145,9 +149,10 @@ def compact(
     build: Day,
     make_journal: Callable[..., bytes],
     table: CompactedTable = BUS_VEHICLE_TABLE,
+    poll_step: timedelta | None = None,
 ) -> bool:
     build.write_journal(make_journal)
-    output = TableOutput(store, table, REPEATS[table.feed])
+    output = TableOutput(store, table, REPEATS[table.feed], poll_step=poll_step)
     return DayCompactor(store, Workspace(work_dir), [output]).compact(DAY)
 
 
@@ -525,3 +530,66 @@ def test_a_vehicle_listed_under_two_trips_at_once_keeps_both(
         ("501", "T1", int(FIRST.timestamp())),
         ("501", "T2", int(FIRST.timestamp())),
     ]
+
+
+def trip_updates(poll: datetime, trip_id: str) -> bytes:
+    """A GTFS-Realtime response with one trip update and a detour's shape beside it."""
+    feed = gtfs_realtime_pb2.FeedMessage()
+    feed.header.gtfs_realtime_version = "2.0"
+    feed.header.timestamp = int(poll.timestamp())
+    update = feed.entity.add(id="1").trip_update
+    update.trip.trip_id = trip_id
+    update.timestamp = int(poll.timestamp())
+    feed.entity.add(id="2").shape.shape_id = "detour-1"
+    return feed.SerializeToString()
+
+
+def test_every_trip_update_row_of_every_poll_is_kept(
+    store: LocalStore,
+    work_dir: Path,
+    tmp_path: Path,
+    build: Day,
+    make_journal: Callable[..., bytes],
+) -> None:
+    build.protobuf_response("gtfsrt_trip_updates", FIRST, trip_updates(FIRST, "T1"))
+    build.protobuf_response("gtfsrt_trip_updates", SECOND, trip_updates(FIRST, "T1"))
+
+    assert compact(store, work_dir, build, make_journal, GTFSRT_TRIP_UPDATE_TABLE)
+
+    file = read(store, TRIP_UPDATE_KEY, tmp_path)
+    assert file.columns == [column.name for column in GTFSRT_TRIP_UPDATE_TABLE.columns]
+    assert file.select("poll_time_utc, id, trip_trip_id, timestamp_utc").fetchall() == [
+        (FIRST, "1", "T1", FIRST),
+        (FIRST, "2", None, None),
+        (SECOND, "1", "T1", FIRST),
+        (SECOND, "2", None, None),
+    ]
+
+
+def test_a_feed_compacted_on_a_poll_step_keeps_only_the_polls_on_that_step(
+    store: LocalStore,
+    work_dir: Path,
+    tmp_path: Path,
+    build: Day,
+    make_journal: Callable[..., bytes],
+) -> None:
+    off_step = FIRST + timedelta(minutes=1)
+    next_step = FIRST + timedelta(minutes=15)
+    for poll, trip_id in ((FIRST, "T1"), (off_step, "T2"), (next_step, "T3")):
+        build.protobuf_response("gtfsrt_trip_updates", poll, trip_updates(poll, trip_id))
+
+    step = timedelta(minutes=15)
+    assert compact(store, work_dir, build, make_journal, GTFSRT_TRIP_UPDATE_TABLE, step)
+
+    file = read(store, TRIP_UPDATE_KEY, tmp_path)
+    assert file.filter("id = '1'").select("poll_time_utc, trip_trip_id").fetchall() == [
+        (FIRST, "T1"),
+        (next_step, "T3"),
+    ]
+
+
+def test_a_poll_step_of_no_time_is_refused(store: LocalStore) -> None:
+    repeats = REPEATS[Feed.GTFSRT_TRIP_UPDATES]
+
+    with pytest.raises(ValueError, match="poll step must be longer than nothing"):
+        TableOutput(store, GTFSRT_TRIP_UPDATE_TABLE, repeats, poll_step=timedelta(0))

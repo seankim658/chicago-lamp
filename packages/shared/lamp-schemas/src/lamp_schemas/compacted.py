@@ -161,3 +161,32 @@ GTFSRT_VEHICLE_POSITION_TABLE = CompactedTable(
     ),
     instant=Column("timestamp_utc", ColumnType.TIMESTAMP),
 )
+
+# A row is one entity of the response, of any kind, such as a trip update or a
+# detour's shape. The fields are the single-valued fields of a trip update's
+# trip and vehicle, and its time stamp and delay. Stop time updates, and every
+# entity that is not a trip update, go in extra_fields.
+GTFSRT_TRIP_UPDATE_TABLE = CompactedTable(
+    feed=Feed.GTFSRT_TRIP_UPDATES,
+    response_columns=(Column("header_timestamp", ColumnType.INTEGER),),
+    fields=(
+        *_text("id", "trip_trip_id", "trip_route_id"),
+        Column("trip_direction_id", ColumnType.INTEGER),
+        *_text(
+            "trip_start_time",
+            "trip_start_date",
+            "trip_schedule_relationship",
+            "trip_modified_trip_modifications_id",
+            "trip_modified_trip_affected_trip_id",
+            "trip_modified_trip_start_time",
+            "trip_modified_trip_start_date",
+            "vehicle_id",
+            "vehicle_label",
+            "vehicle_license_plate",
+            "vehicle_wheelchair_accessible",
+        ),
+        Column("timestamp", ColumnType.INTEGER),
+        Column("delay", ColumnType.INTEGER),
+    ),
+    instant=Column("timestamp_utc", ColumnType.TIMESTAMP),
+)
