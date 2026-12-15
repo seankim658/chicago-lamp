@@ -1,25 +1,37 @@
-"""Record a service date's rail inference inputs, cut down to chosen trains, as a test fixture.
+"""Record a service date's inference inputs, cut down to chosen vehicles, as a test fixture.
 
-Reads the files rail inference reads for the date from the private bucket, and
-writes a zip of them to stdout, each under infer/{date}/ and its usual key,
-with the cases file read from stdin beside them. The train files of the
-collection dates before, of and after the date keep every ping of the runs the
-cases file names, and every ping of the lines it names within their windows,
-so a kept run's trips are the same as in the full file. The GTFS-Realtime
-vehicle positions of the date and the next keep those of the same runs and
-windows, since they name each trip's GTFS trip. The GTFS tables keep
-every rail route with all its trips, stop times and stops, since rail
-inference reads every rail trip of the version. The data is CTA's, so the zip
-belongs in the fixture folder, never in the repository.
+Reads the files inference of the mode reads for the date from the private
+bucket, and writes a zip of them to stdout, each under infer/{mode}/{date}/
+and its usual key, with the cases file read from stdin beside them. The data is
+CTA's, so the zip belongs in the fixture folder, never in the repository.
 
-The cases file names what to keep under "keep", as in this example. A window's
-times must give their offset, such as -06:00 for Chicago in winter, and it
-keeps pings from its start up to but not including its end. Everything else in
-the file is for the tests.
+Rail keeps every ping of the runs the cases file names, and every ping of the
+lines it names within their windows, in the train files of the collection dates
+before, of and after the date, so a kept run's trips are the same as in the
+full file. The GTFS-Realtime vehicle positions of the date and the next keep
+those of the same runs and windows, since they name each trip's GTFS trip. The
+GTFS tables keep every rail route with all its trips, stop times and stops,
+since rail inference reads every rail trip of the version.
+
+Bus keeps every ping of the buses the cases file names in the bus files of the
+date and the next, so a kept bus's journeys are the same as in the full file.
+The pattern files of both dates keep the patterns those buses ran, the vehicle
+positions keep those buses' positions, and the trip updates keep the updates
+of the routes they ran. The GTFS tables of the date's version, and of the next
+date's when it has one, keep those routes with all their trips, stop times and
+stops, since trip coverage counts every trip of a route. Every stop of a kept
+pattern is kept too.
+
+The cases file names what to keep under "keep", as in these examples. A
+window's times must give their offset, such as -06:00 for Chicago in winter,
+and it keeps pings from its start up to but not including its end. Everything
+else in the file is for the tests.
 
     {"keep": {"runs": [{"line": "blue", "rn": "207"}],
               "windows": [{"line": "org", "start": "2026-11-27T23:00:00-06:00",
                            "end": "2026-11-28T01:00:00-06:00"}]}}
+
+    {"keep": {"buses": ["8001", "1250"]}}
 """
 
 import argparse
@@ -27,21 +39,22 @@ import io
 import json
 import sys
 import zipfile
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
+from functools import partial
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
 import duckdb
 from lamp_duck import quote
 from lamp_infer.rail_gtfs import RAIL_ROUTE_TYPE
-from lamp_schemas import SERVICE_DATES_KEY, Feed, compacted_key, gtfs_table_key
+from lamp_schemas import SERVICE_DATES_KEY, Feed, Mode, compacted_key, gtfs_table_key
 from lamp_storage import S3Settings, Store
 
 # The docstring's first line, kept apart since python -OO drops docstrings.
 DESCRIPTION = (
-    "Record a service date's rail inference inputs, cut down to chosen trains, as a test fixture."
+    "Record a service date's inference inputs, cut down to chosen vehicles, as a test fixture."
 )
 CASES_NAME = "cases.json"
 GTFS_TABLES = ("routes", "trips", "stop_times", "stops")
@@ -68,13 +81,33 @@ class Window:
 
 
 @dataclass(frozen=True)
-class Keep:
+class RailKeep:
     runs: list[Run]
     windows: list[Window]
 
 
-def read_keep(cases_text: str) -> Keep:
+def read_rail_keep(cases_text: str) -> RailKeep:
     """Read which runs and line windows to keep from the cases file."""
+    keep = _keep_object(cases_text)
+    runs = [Run(_text(entry, "line"), _text(entry, "rn")) for entry in _entries(keep, "runs")]
+    windows = [_window(entry) for entry in _entries(keep, "windows")]
+    if not runs and not windows:
+        raise RecordError('"keep" names no runs or windows, so no train would be kept')
+    return RailKeep(runs, windows)
+
+
+def read_bus_keep(cases_text: str) -> list[str]:
+    """Read which bus numbers to keep from the cases file."""
+    buses = _keep_object(cases_text).get("buses")
+    if not isinstance(buses, list) or not buses:
+        raise RecordError(f'"keep.buses" must be a list of bus numbers, not {buses!r}')
+    for bus in buses:
+        if not isinstance(bus, str) or not bus:
+            raise RecordError(f"a bus number must be text that is not empty, not {bus!r}")
+    return buses
+
+
+def _keep_object(cases_text: str) -> dict[str, object]:
     try:
         document: object = json.loads(cases_text)
     except json.JSONDecodeError as error:
@@ -82,11 +115,7 @@ def read_keep(cases_text: str) -> Keep:
     keep = document.get("keep") if isinstance(document, dict) else None
     if not isinstance(keep, dict):
         raise RecordError('the cases file must have a "keep" object')
-    runs = [Run(_text(entry, "line"), _text(entry, "rn")) for entry in _entries(keep, "runs")]
-    windows = [_window(entry) for entry in _entries(keep, "windows")]
-    if not runs and not windows:
-        raise RecordError('"keep" names no runs or windows, so no train would be kept')
-    return Keep(runs, windows)
+    return keep
 
 
 def _entries(keep: dict[str, object], name: str) -> list[dict[str, object]]:
@@ -140,32 +169,36 @@ class Recorder:
         path.write_bytes(self.get(key))
         return quote(str(path))
 
-    def load_keep(self, keep: Keep) -> None:
-        """Hold the kept runs and windows as tables the train cut reads."""
-        self._connection.execute("CREATE TEMP TABLE keep_runs (line VARCHAR, rn VARCHAR)")
-        self._connection.executemany(
-            "INSERT INTO keep_runs VALUES (?, ?)", [[run.line, run.rn] for run in keep.runs]
-        )
-        self._connection.execute(
-            "CREATE TEMP TABLE keep_windows "
-            "(line VARCHAR, window_start TIMESTAMPTZ, window_end TIMESTAMPTZ)"
-        )
-        self._connection.executemany(
-            "INSERT INTO keep_windows VALUES (?, ?, ?)",
-            [[window.line, window.start, window.end] for window in keep.windows],
-        )
+    def hold(self, table: str, columns: str, rows: Sequence[Sequence[object]]) -> None:
+        """A temporary table of the rows, for the cut queries to read."""
+        self._connection.execute(f"CREATE TEMP TABLE {table} ({columns})")
+        if rows:
+            marks = ", ".join("?" for _ in rows[0])
+            # The table name is a constant, and values are parameters.
+            self._connection.executemany(f"INSERT INTO {table} VALUES ({marks})", rows)  # noqa: S608
 
-    def static_version(self, day: date) -> str:
-        """The GTFS version the service date map gives the date."""
+    def execute(self, statement: str) -> None:
+        self._connection.execute(statement)
+
+    def column(self, query: str) -> list[object]:
+        """The first column of the query's rows."""
+        return [row[0] for row in self._connection.execute(query).fetchall()]
+
+    def mapped_version(self, day: date) -> str | None:
+        """The GTFS version the service date map gives the date, if it gives one."""
         source = self.source(SERVICE_DATES_KEY)
         # The source is a quoted literal, and the date a parameter, so nothing is injected.
         row = self._connection.execute(
             f"SELECT static_version FROM read_parquet({source}) WHERE service_date = ?",  # noqa: S608
             [day],
         ).fetchone()
-        if row is None:
+        return None if row is None else str(row[0])
+
+    def static_version(self, day: date) -> str:
+        """The GTFS version the service date map gives the date, which it must give."""
+        version = self.mapped_version(day)
+        if version is None:
             raise RecordError(f"{SERVICE_DATES_KEY} maps no GTFS version to {day}")
-        version: str = row[0]
         return version
 
     def copy(self, query: str) -> bytes:
@@ -177,53 +210,124 @@ class Recorder:
         return data
 
 
-def record(store: Store, day: date, cases_text: str) -> list[Member]:
+Recording = Callable[[Recorder, date], list[Member]]
+
+
+def record(store: Store, mode: Mode, day: date, cases_text: str) -> list[Member]:
     """Every file of the fixture, named as it goes in the zip."""
-    keep = read_keep(cases_text)
+    recording = _recording(mode, cases_text)
     with TemporaryDirectory() as work, duckdb.connect() as connection:
         connection.execute("SET TimeZone = 'UTC'")
         recorder = Recorder(store, connection, Path(work))
-        recorder.load_keep(keep)
-        version = recorder.static_version(day)
         members = [(SERVICE_DATES_KEY, recorder.get(SERVICE_DATES_KEY))]
-        members += train_members(recorder, day)
-        members += position_members(recorder, day)
-        members += gtfs_members(recorder, version)
+        members += recording(recorder, day)
     members.append((CASES_NAME, cases_text.encode()))
-    return [(f"infer/{day.isoformat()}/{name}", data) for name, data in members]
+    return [(f"infer/{mode.value}/{day.isoformat()}/{name}", data) for name, data in members]
 
 
-def train_members(recorder: Recorder, day: date) -> list[Member]:
-    """The train files of the collection dates rail inference reads, cut to the kept trains."""
+def _recording(mode: Mode, cases_text: str) -> Recording:
+    """The mode's recording, with what to keep read before anything is downloaded."""
+    if mode is Mode.BUS:
+        return partial(record_bus, buses=read_bus_keep(cases_text))
+    return partial(record_rail, keep=read_rail_keep(cases_text))
+
+
+def cut_files(recorder: Recorder, feed: Feed, dates: Sequence[date], query: str) -> list[Member]:
+    """Each date's compacted file of the feed, cut by the query over its source."""
     members: list[Member] = []
-    for offset in (-1, 0, 1):
-        key = compacted_key(Feed.TRAIN_POSITIONS, day + timedelta(days=offset))
-        query = _KEPT_TRAINS.format(source=recorder.source(key))
-        members.append((key, recorder.copy(query)))
+    for collection_date in dates:
+        key = compacted_key(feed, collection_date)
+        members.append((key, recorder.copy(query.format(source=recorder.source(key)))))
     return members
 
 
-def position_members(recorder: Recorder, day: date) -> list[Member]:
-    """The vehicle position files rail inference reads, cut to the kept trains."""
-    members: list[Member] = []
-    for offset in (0, 1):
-        key = compacted_key(Feed.GTFSRT_VEHICLE_POSITIONS, day + timedelta(days=offset))
-        query = _KEPT_POSITIONS.format(source=recorder.source(key))
-        members.append((key, recorder.copy(query)))
+def _following(day: date) -> tuple[date, date]:
+    return day, day + timedelta(days=1)
+
+
+def record_rail(recorder: Recorder, day: date, keep: RailKeep) -> list[Member]:
+    """The rail files of the fixture, cut to the kept runs and windows."""
+    runs = [[run.line, run.rn] for run in keep.runs]
+    recorder.hold("keep_runs", "line VARCHAR, rn VARCHAR", runs)
+    windows = [[window.line, window.start, window.end] for window in keep.windows]
+    recorder.hold(
+        "keep_windows", "line VARCHAR, window_start TIMESTAMPTZ, window_end TIMESTAMPTZ", windows
+    )
+    version = recorder.static_version(day)
+    train_dates = (day - timedelta(days=1), *_following(day))
+    members = cut_files(recorder, Feed.TRAIN_POSITIONS, train_dates, _KEPT_TRAINS)
+    members += cut_files(
+        recorder, Feed.GTFSRT_VEHICLE_POSITIONS, _following(day), _KEPT_TRAIN_POSITIONS
+    )
+    members += gtfs_members(recorder, version, _RAIL_TABLES)
     return members
 
 
-def gtfs_members(recorder: Recorder, version: str) -> list[Member]:
-    """The GTFS tables rail inference reads, cut to rail routes and what they use."""
+def record_bus(recorder: Recorder, day: date, buses: list[str]) -> list[Member]:
+    """The bus files of the fixture, cut to the kept buses and the routes they ran."""
+    recorder.hold("keep_buses", "vid VARCHAR", [[bus] for bus in buses])
+    versions = [recorder.static_version(day)]
+    following_version = recorder.mapped_version(day + timedelta(days=1))
+    if following_version is not None and following_version not in versions:
+        versions.append(following_version)
+    members = bus_ping_members(recorder, day)
+    members += pattern_members(recorder, day)
+    members += cut_files(recorder, Feed.GTFSRT_VEHICLE_POSITIONS, _following(day), _BUS_POSITIONS)
+    members += cut_files(recorder, Feed.GTFSRT_TRIP_UPDATES, _following(day), _ROUTE_UPDATES)
+    for version in versions:
+        members += gtfs_members(recorder, version, _BUS_TABLES)
+    return members
+
+
+def bus_ping_members(recorder: Recorder, day: date) -> list[Member]:
+    """The bus files of the date and the next, cut to the kept buses.
+
+    Every pattern and route the kept buses ran is held for the cuts after.
+    """
+    recorder.hold("kept_runs", "vid VARCHAR, pid INTEGER, rt VARCHAR", [])
+    members: list[Member] = []
+    for collection_date in _following(day):
+        key = compacted_key(Feed.BUS_VEHICLES, collection_date)
+        source = recorder.source(key)
+        recorder.execute(_HOLD_KEPT_RUNS.format(source=source))
+        members.append((key, recorder.copy(_KEPT_BUSES.format(source=source))))
+    _refuse_missing(recorder, _BUSES_WITHOUT_PINGS, "the bus files have no pings of buses")
+    return members
+
+
+def pattern_members(recorder: Recorder, day: date) -> list[Member]:
+    """The pattern files of the date and the next, cut to the patterns the kept buses ran.
+
+    Every stop of those patterns is held for the GTFS cut.
+    """
+    recorder.hold("kept_patterns", "pid INTEGER, stpid VARCHAR", [])
+    members: list[Member] = []
+    for collection_date in _following(day):
+        key = compacted_key(Feed.BUS_PATTERNS, collection_date)
+        source = recorder.source(key)
+        recorder.execute(_HOLD_KEPT_PATTERNS.format(source=source))
+        members.append((key, recorder.copy(_KEPT_PATTERN_POINTS.format(source=source))))
+    _refuse_missing(recorder, _PATTERNS_WITHOUT_POINTS, "the pattern files have no patterns")
+    return members
+
+
+def _refuse_missing(recorder: Recorder, query: str, message: str) -> None:
+    missing = recorder.column(query)
+    if missing:
+        raise RecordError(f"{message} {', '.join(str(value) for value in missing)}")
+
+
+def gtfs_members(recorder: Recorder, version: str, queries: dict[str, str]) -> list[Member]:
+    """The version's GTFS tables, each cut by its query."""
     sources = {table: recorder.source(gtfs_table_key(version, table)) for table in GTFS_TABLES}
-    rail_stop_times = _RAIL_TABLES["stop_times"].format(**sources)
-    rail_stops = f"SELECT stop_id FROM ({rail_stop_times})"  # noqa: S608
-    queries = {
-        table: query.format(**sources, rail_stops=rail_stops)
-        for table, query in _RAIL_TABLES.items()
-    }
+    kept_stop_times = queries["stop_times"].format(**sources)
+    kept_stops = f"SELECT stop_id FROM ({kept_stop_times})"  # noqa: S608
     return [
-        (gtfs_table_key(version, table), recorder.copy(queries[table])) for table in GTFS_TABLES
+        (
+            gtfs_table_key(version, table),
+            recorder.copy(queries[table].format(**sources, kept_stops=kept_stops)),
+        )
+        for table in GTFS_TABLES
     ]
 
 
@@ -241,7 +345,7 @@ WHERE EXISTS (SELECT 1 FROM keep_runs k WHERE k.line = t.line AND k.rn = t.rn)
 
 # A train's position names its run as vehicle_id and its line as trip_route_id,
 # which GTFS-Realtime writes in another case than Train Tracker.
-_KEPT_POSITIONS = """
+_KEPT_TRAIN_POSITIONS = """
 SELECT p.* FROM read_parquet({source}) p
 WHERE EXISTS (
         SELECT 1 FROM keep_runs k
@@ -253,6 +357,39 @@ WHERE EXISTS (
             AND p.timestamp_utc >= w.window_start AND p.timestamp_utc < w.window_end
     )
 """
+
+_KEPT_BUSES = "SELECT * FROM read_parquet({source}) WHERE vid IN (SELECT vid FROM keep_buses)"
+
+_HOLD_KEPT_RUNS = (
+    "INSERT INTO kept_runs SELECT DISTINCT vid, pid, rt FROM read_parquet({source}) "
+    "WHERE vid IN (SELECT vid FROM keep_buses)"
+)
+
+_BUSES_WITHOUT_PINGS = (
+    "SELECT vid FROM keep_buses WHERE vid NOT IN (SELECT vid FROM kept_runs) ORDER BY vid"
+)
+
+_HOLD_KEPT_PATTERNS = (
+    "INSERT INTO kept_patterns SELECT DISTINCT pid, stpid FROM read_parquet({source}) "
+    "WHERE pid IN (SELECT pid FROM kept_runs)"
+)
+
+_KEPT_PATTERN_POINTS = (
+    "SELECT * FROM read_parquet({source}) WHERE pid IN (SELECT pid FROM kept_runs)"
+)
+
+_PATTERNS_WITHOUT_POINTS = (
+    "SELECT DISTINCT pid FROM kept_runs WHERE pid IS NOT NULL "
+    "AND pid NOT IN (SELECT pid FROM kept_patterns) ORDER BY pid"
+)
+
+_BUS_POSITIONS = (
+    "SELECT * FROM read_parquet({source}) WHERE vehicle_id IN (SELECT vid FROM keep_buses)"
+)
+
+_ROUTE_UPDATES = (
+    "SELECT * FROM read_parquet({source}) WHERE trip_route_id IN (SELECT rt FROM kept_runs)"
+)
 
 _RAIL_ROUTES = (
     "SELECT route_id FROM read_parquet({routes}) "  # noqa: S608
@@ -276,9 +413,27 @@ _RAIL_TABLES = {
         f"WHERE route_id IN ({_RAIL_ROUTES}))"
     ),
     "stops": (
-        "SELECT * FROM read_parquet({stops}) WHERE stop_id IN ({rail_stops}) "
+        "SELECT * FROM read_parquet({stops}) WHERE stop_id IN ({kept_stops}) "
         "OR stop_id IN (SELECT parent_station FROM read_parquet({stops}) "
-        "WHERE stop_id IN ({rail_stops}))"
+        "WHERE stop_id IN ({kept_stops}))"
+    ),
+}
+
+_BUS_ROUTES = "SELECT rt FROM kept_runs"
+
+# Each table's rows for the routes the kept buses ran. A stop is kept when a
+# trip of those routes stops at it or a kept pattern has it.
+_BUS_TABLES = {
+    "routes": f"SELECT * FROM read_parquet({{routes}}) WHERE route_id IN ({_BUS_ROUTES})",  # noqa: S608
+    "trips": f"SELECT * FROM read_parquet({{trips}}) WHERE route_id IN ({_BUS_ROUTES})",  # noqa: S608
+    "stop_times": (
+        "SELECT * FROM read_parquet({stop_times}) "  # noqa: S608
+        "WHERE trip_id IN (SELECT trip_id FROM read_parquet({trips}) "
+        f"WHERE route_id IN ({_BUS_ROUTES}))"
+    ),
+    "stops": (
+        "SELECT * FROM read_parquet({stops}) WHERE stop_id IN ({kept_stops}) "
+        "OR stop_id IN (SELECT stpid FROM kept_patterns)"
     ),
 }
 
@@ -293,6 +448,7 @@ def zip_bytes(members: Sequence[Member]) -> bytes:
 
 def parse_arguments(argv: Sequence[str]) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=DESCRIPTION)
+    parser.add_argument("mode", type=Mode, choices=list(Mode), help="bus or rail")
     parser.add_argument("day", type=date.fromisoformat, help="service date, as YYYY-MM-DD")
     return parser.parse_args(argv)
 
@@ -302,8 +458,9 @@ def main(argv: Sequence[str]) -> int:
     if sys.stdout.isatty():
         sys.stderr.write("the zip goes to stdout, so send it to a file, as in > fixture.zip\n")
         return 2
+    store = S3Settings().private_store()
     try:
-        members = record(S3Settings().private_store(), arguments.day, sys.stdin.read())
+        members = record(store, arguments.mode, arguments.day, sys.stdin.read())
     except RecordError as error:
         sys.stderr.write(f"{error}\n")
         return 1
