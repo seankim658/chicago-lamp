@@ -56,6 +56,7 @@ def infer(
     work_dir: Path,
     tmp_path: Path,
     put_trains: PutRows,
+    put_positions: PutRows,
     put_service_dates: PutServiceDates,
 ) -> Infer:
     """Infer DAY from the pings, and return its arrival window file and its event file."""
@@ -64,6 +65,8 @@ def infer(
         put_trains(BEFORE)
         put_trains(DAY, *pings)
         put_trains(NEXT)
+        put_positions(DAY)
+        put_positions(NEXT)
         put_service_dates([])
         outputs: list[Output[GatheredRailDay]] = [
             RailEventOutput(store, "0.0.0"),

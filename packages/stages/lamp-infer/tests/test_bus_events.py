@@ -65,7 +65,7 @@ def infer(
 ) -> Callable[..., duckdb.DuckDBPyRelation]:
     """Infer DAY from the stops and pings, and return the bus event file it wrote.
 
-    Vehicle positions are stored only when given, as on a date collected with them.
+    The date's vehicle positions are those given, and the next date's are none.
     """
 
     def run(
@@ -73,13 +73,12 @@ def infer(
         *pings: Row,
         version: str | None = VERSION,
         gtfs: Gtfs = GTFS,
-        positions: Sequence[Row] | None = None,
+        positions: Sequence[Row] = (),
     ) -> duckdb.DuckDBPyRelation:
         put_pings(DAY, *pings)
         put_pings(NEXT)
-        if positions is not None:
-            put_positions(DAY, *positions)
-            put_positions(NEXT)
+        put_positions(DAY, *positions)
+        put_positions(NEXT)
         put_patterns(DAY, *stops)
         put_service_dates([] if version is None else [(DAY, version)])
         if version is not None:
@@ -325,6 +324,7 @@ def test_events_that_break_a_rule_are_not_stored_and_the_earlier_file_stays(
     put_pings: PutRows,
     put_patterns: PutRows,
     put_service_dates: PutServiceDates,
+    put_positions: PutRows,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     # Two stops at one distance can't be told apart. Every ping near them counts
@@ -332,6 +332,8 @@ def test_events_that_break_a_rule_are_not_stored_and_the_earlier_file_stays(
     # before the bus leaves the first.
     put_pings(DAY, ping(0, 900), ping(60, 1000), ping(120, 1000), ping(180, 1300))
     put_pings(NEXT)
+    put_positions(DAY)
+    put_positions(NEXT)
     put_patterns(DAY, stop(1, 1000.0), stop(2, 1000.0))
     put_service_dates([(DAY, VERSION)])
     store.put(EVENTS_KEY, b"earlier file")
@@ -484,28 +486,6 @@ def test_a_stop_a_trip_passes_twice_takes_the_stop_time_nearest_its_own(infer: I
         ("T4", 90, 29),
         ("T4", 60, 30),
     ]
-
-
-def test_a_date_without_its_vehicle_positions_is_not_inferred_once_they_are_collected(
-    store: LocalStore,
-    work_dir: Path,
-    put_pings: PutRows,
-    put_patterns: PutRows,
-    put_service_dates: PutServiceDates,
-    put_gtfs: PutGtfs,
-    put_positions: PutRows,
-) -> None:
-    put_pings(DAY, *TRIP)
-    put_pings(NEXT)
-    put_patterns(DAY, *STOPS)
-    put_service_dates([(DAY, VERSION)])
-    put_gtfs(VERSION, **MATCH_GTFS)
-    put_positions(DAY, position(60, "T1"))
-
-    work = ModeWork(BusGathering(store), [BusEventOutput(store, "0.0.0")])
-
-    assert not DayInference(Workspace(work_dir), [work]).infer(DAY)
-    assert not store.exists(EVENTS_KEY)
 
 
 def test_stops_the_schedule_has_the_other_way_round_have_no_scheduled_travel_time(

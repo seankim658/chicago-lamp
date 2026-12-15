@@ -1,9 +1,9 @@
 """Rail inference on a recorded service date, cut down to the real trains of each hard case.
 
 The recording is CTA data, so it stays outside the repository, under
-infer/2026-11-28 in the fixture folder, and these tests skip when it is absent.
-It holds every file rail inference reads, under its usual key, cut down by
-scripts/record_inference_day.py, and a cases.json that names the trip picked
+infer/rail/2026-12-11 in the fixture folder, and these tests skip when it is
+absent. It holds every file rail inference reads, under its usual key, cut down
+by scripts/record_inference_day.py, and a cases.json that names the trip picked
 for each case.
 """
 
@@ -25,7 +25,7 @@ from lamp_infer.rail_windows import RailArrivalWindowOutput
 from lamp_schemas import Mode, event_key, gtfs_table_key, rail_arrival_window_key
 from lamp_storage import LocalStore
 
-RECORDED_DAY = date(2026, 11, 28)
+RECORDED_DAY = date(2026, 12, 11)
 CASES_FILE = "cases.json"
 CHICAGO = ZoneInfo("America/Chicago")
 # Arrivals between pings further apart than this have no time.
@@ -89,10 +89,11 @@ _TRIP_EVENTS = (
 @pytest.fixture(scope="module")
 def recorded(cta_fixtures: Path, tmp_path_factory: pytest.TempPathFactory) -> Iterator[RecordedDay]:
     """Infer the recorded date's rail events into a copy of its store, once for every test here."""
-    folder = cta_fixtures / "infer" / RECORDED_DAY.isoformat()
+    folder = cta_fixtures / "infer" / "rail" / RECORDED_DAY.isoformat()
     if not folder.is_dir():
         pytest.skip(
-            f"no recorded rail service date, unpack it into infer/{RECORDED_DAY} of the fixtures"
+            f"no recorded rail service date, unpack it into infer/rail/{RECORDED_DAY} of the "
+            "fixtures"
         )
     root = tmp_path_factory.mktemp("recorded-rail")
     shutil.copytree(folder, root / "store", ignore=shutil.ignore_patterns(CASES_FILE))

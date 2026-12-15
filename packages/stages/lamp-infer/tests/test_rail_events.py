@@ -92,14 +92,14 @@ def infer(
 ) -> Infer:
     """Infer DAY from the pings, and return the rail event file it wrote.
 
-    Vehicle positions are stored only when given, as on a date collected with them.
+    The date's vehicle positions are those given, and the next date's are none.
     """
 
     def run(
         *pings: Ping,
         version: str | None = VERSION,
         gtfs: dict[str, list[tuple[str | None, ...]]] = GTFS,
-        positions: Sequence[Ping] | None = None,
+        positions: Sequence[Ping] = (),
     ) -> duckdb.DuckDBPyRelation:
         put_trains(BEFORE)
         put_trains(DAY, *pings)
@@ -107,9 +107,8 @@ def infer(
         put_service_dates([] if version is None else [(DAY, version)])
         if version is not None:
             put_gtfs(version, **gtfs)
-        if positions is not None:
-            put_positions(DAY, *positions)
-            put_positions(NEXT)
+        put_positions(DAY, *positions)
+        put_positions(NEXT)
         assert rail_inference(store, work_dir).infer(DAY)
         path = tmp_path / "events.parquet"
         path.write_bytes(store.get(EVENTS_KEY))

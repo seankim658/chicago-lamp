@@ -1,9 +1,10 @@
 """Inference on a recorded service date, cut down to one real bus for each hard case.
 
 The recording is CTA data, so it stays outside the repository, under
-infer/2026-11-27 in the fixture folder, and these tests skip when it is absent.
-It holds every file inference reads, under its usual key, and a cases.json that
-names the bus and trip picked for each case.
+infer/bus/2026-12-11 in the fixture folder, and these tests skip when it is
+absent. It holds every file bus inference reads, under its usual key, cut down
+by scripts/record_inference_day.py, and a cases.json that names the bus and
+trip picked for each case.
 """
 
 import json
@@ -24,7 +25,7 @@ from lamp_infer.trip_coverage import TripCoverageOutput
 from lamp_schemas import Mode, event_key, trip_coverage_key
 from lamp_storage import LocalStore
 
-RECORDED_DAY = date(2026, 11, 27)
+RECORDED_DAY = date(2026, 12, 11)
 CASES_FILE = "cases.json"
 CHICAGO = ZoneInfo("America/Chicago")
 # A stop between two pings further apart than this has no time.
@@ -78,10 +79,10 @@ _TRIP_STOPS = (
 @pytest.fixture(scope="module")
 def recorded(cta_fixtures: Path, tmp_path_factory: pytest.TempPathFactory) -> Iterator[RecordedDay]:
     """Infer the recorded date into a copy of its store, once for every test here."""
-    folder = cta_fixtures / "infer" / RECORDED_DAY.isoformat()
+    folder = cta_fixtures / "infer" / "bus" / RECORDED_DAY.isoformat()
     if not folder.is_dir():
         pytest.skip(
-            f"no recorded service date, unpack it into infer/{RECORDED_DAY} of the fixtures"
+            f"no recorded service date, unpack it into infer/bus/{RECORDED_DAY} of the fixtures"
         )
     root = tmp_path_factory.mktemp("recorded")
     shutil.copytree(folder, root / "store", ignore=shutil.ignore_patterns(CASES_FILE))

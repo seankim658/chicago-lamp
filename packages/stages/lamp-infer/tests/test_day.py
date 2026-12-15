@@ -47,15 +47,17 @@ class RecordingOutput:
 
 
 @pytest.fixture
-def both_dates(put_pings: PutPings) -> None:
-    put_pings(DAY)
-    put_pings(NEXT)
+def both_dates(put_pings: PutPings, put_positions: PutPings) -> None:
+    for day in (DAY, NEXT):
+        put_pings(day)
+        put_positions(day)
 
 
 def test_outputs_read_the_trips_of_the_date_and_the_next_one_with_its_gtfs_version(
     store: LocalStore,
     work_dir: Path,
     put_pings: PutPings,
+    put_positions: PutPings,
     put_service_dates: PutServiceDates,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
@@ -65,6 +67,8 @@ def test_outputs_read_the_trips_of_the_date_and_the_next_one_with_its_gtfs_versi
     behind = datetime(2026, 11, 28, 6, 11, tzinfo=UTC)
     put_pings(DAY, ping("1", evening, 100), {"vid": "9", "tmstmp_utc": evening})
     put_pings(NEXT, ping("1", after_midnight, 900), ping("1", behind, 800))
+    put_positions(DAY)
+    put_positions(NEXT)
     put_service_dates([(DAY, VERSION), (NEXT, "f" * 64)])
     output = RecordingOutput()
 
@@ -93,28 +97,24 @@ def test_a_service_date_no_gtfs_version_covers_is_still_inferred_without_one(
 
 
 @pytest.mark.parametrize(
-    ("missing", "key"),
+    "key",
     [
-        ("this date", "compacted/bus_vehicles/2026-11-27.parquet"),
-        ("next date", "compacted/bus_vehicles/2026-11-28.parquet"),
-        ("map", "gtfs/service_dates.parquet"),
+        "compacted/bus_vehicles/2026-11-27.parquet",
+        "compacted/bus_vehicles/2026-11-28.parquet",
+        "compacted/gtfsrt_vehicle_positions/2026-11-28.parquet",
+        "gtfs/service_dates.parquet",
     ],
 )
+@pytest.mark.usefixtures("both_dates")
 def test_a_missing_input_fails_the_date_naming_its_file(
     store: LocalStore,
     work_dir: Path,
-    put_pings: PutPings,
     put_service_dates: PutServiceDates,
     caplog: pytest.LogCaptureFixture,
-    missing: str,
     key: str,
 ) -> None:
-    if missing != "this date":
-        put_pings(DAY)
-    if missing != "next date":
-        put_pings(NEXT)
-    if missing != "map":
-        put_service_dates([(DAY, VERSION)])
+    put_service_dates([(DAY, VERSION)])
+    store.delete(key)
     output = RecordingOutput()
 
     assert not DayInference(Workspace(work_dir), [ModeWork(BusGathering(store), [output])]).infer(
@@ -128,6 +128,42 @@ def test_a_missing_input_fails_the_date_naming_its_file(
     )
 
 
+@pytest.mark.parametrize(
+    ("deleted", "files"),
+    [
+        (["compacted/gtfsrt_vehicle_positions/2026-11-27.parquet"], 1),
+        (
+            [
+                "compacted/gtfsrt_vehicle_positions/2026-11-27.parquet",
+                "compacted/gtfsrt_vehicle_positions/2026-11-28.parquet",
+            ],
+            0,
+        ),
+    ],
+    ids=["collected before the first positions file", "no positions file at all"],
+)
+@pytest.mark.usefixtures("both_dates")
+def test_a_date_before_the_first_vehicle_positions_file_is_inferred_unmatched(
+    store: LocalStore,
+    work_dir: Path,
+    put_service_dates: PutServiceDates,
+    caplog: pytest.LogCaptureFixture,
+    deleted: list[str],
+    files: int,
+) -> None:
+    caplog.set_level(logging.INFO)
+    put_service_dates([(DAY, VERSION)])
+    for key in deleted:
+        store.delete(key)
+
+    assert DayInference(
+        Workspace(work_dir), [ModeWork(BusGathering(store), [RecordingOutput()])]
+    ).infer(DAY)
+
+    assert f"matched to a GTFS trip from {files} vehicle position files" in caplog.text
+
+
+@pytest.mark.usefixtures("both_dates")
 def test_a_ping_file_compacted_before_instants_were_kept_fails_the_date(
     store: LocalStore,
     work_dir: Path,
@@ -135,7 +171,6 @@ def test_a_ping_file_compacted_before_instants_were_kept_fails_the_date(
     put_service_dates: PutServiceDates,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    put_pings(DAY)
     put_pings(NEXT, drop=["tmstmp_utc"])
     put_service_dates([(DAY, VERSION)])
 

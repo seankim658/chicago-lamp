@@ -83,6 +83,7 @@ def infer(
     work_dir: Path,
     tmp_path: Path,
     put_pings: Callable[..., None],
+    put_positions: Callable[..., None],
     put_patterns: Callable[..., None],
     put_service_dates: Callable[..., None],
     put_gtfs: Callable[..., None],
@@ -104,6 +105,8 @@ def infer(
         following = day + timedelta(days=1)
         put_pings(day, *[ping for pings in journeys for ping in pings])
         put_pings(following)
+        put_positions(day)
+        put_positions(following)
         put_patterns(day, *STOPS)
         running = {day: ["wk"], following: ["sat"]} if services is None else services
         put_service_dates([(day, VERSION), (following, next_version)], running)
@@ -261,11 +264,13 @@ def test_a_map_written_before_it_listed_services_fails_the_output(
     work_dir: Path,
     tmp_path: Path,
     put_pings: Callable[..., None],
+    put_positions: Callable[..., None],
     put_service_dates: Callable[..., None],
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    put_pings(DAY)
-    put_pings(NEXT)
+    for day in (DAY, NEXT):
+        put_pings(day)
+        put_positions(day)
     put_service_dates([(DAY, VERSION)])
     old_map = tmp_path / "old_map.parquet"
     duckdb.execute(
