@@ -47,8 +47,9 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 import duckdb
-from lamp_duck import quote
+from lamp_duck import connect, quote
 from lamp_infer.rail_gtfs import RAIL_ROUTE_TYPE
+from lamp_infer.settings import DEFAULT_MEMORY_LIMIT_MB
 from lamp_schemas import SERVICE_DATES_KEY, Feed, Mode, compacted_key, gtfs_table_key
 from lamp_storage import S3Settings, Store
 
@@ -216,8 +217,13 @@ Recording = Callable[[Recorder, date], list[Member]]
 def record(store: Store, mode: Mode, day: date, cases_text: str) -> list[Member]:
     """Every file of the fixture, named as it goes in the zip."""
     recording = _recording(mode, cases_text)
-    with TemporaryDirectory() as work, duckdb.connect() as connection:
-        connection.execute("SET TimeZone = 'UTC'")
+    # DuckDB spills to a folder of the run's own, as inference does, since the
+    # folder the script runs in may not be writable, and holds to inference's
+    # memory limit, so a run fits beside the collector.
+    with (
+        TemporaryDirectory() as work,
+        connect(Path(work) / "spill", DEFAULT_MEMORY_LIMIT_MB) as connection,
+    ):
         recorder = Recorder(store, connection, Path(work))
         members = [(SERVICE_DATES_KEY, recorder.get(SERVICE_DATES_KEY))]
         members += recording(recorder, day)

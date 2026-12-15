@@ -31,7 +31,8 @@ from typing import TextIO
 from zoneinfo import ZoneInfo
 
 import duckdb
-from lamp_duck import quote
+from lamp_duck import connect, quote
+from lamp_infer.settings import DEFAULT_MEMORY_LIMIT_MB
 from lamp_schemas import SERVICE_DATES_KEY, Feed, Mode, compacted_key, event_key, gtfs_table_key
 from lamp_storage import S3Settings, Store
 
@@ -126,8 +127,13 @@ def find(store: Store, mode: Mode, day: date, picks: dict[str, int], report: Tex
     unknown = sorted(set(picks) - set(cases))
     if unknown:
         raise CaseError(f"{mode.value} has no case named {', '.join(map(repr, unknown))}")
-    with TemporaryDirectory() as work, duckdb.connect() as connection:
-        connection.execute("SET TimeZone = 'UTC'")
+    # DuckDB spills to a folder of the run's own, as inference does, since the
+    # folder the script runs in may not be writable, and holds to inference's
+    # memory limit, so a run fits beside the collector.
+    with (
+        TemporaryDirectory() as work,
+        connect(Path(work) / "spill", DEFAULT_MEMORY_LIMIT_MB) as connection,
+    ):
         connection.execute("SET VARIABLE day = ?", [day])
         finder = Finder(store, connection, Path(work))
         if mode is Mode.BUS:
