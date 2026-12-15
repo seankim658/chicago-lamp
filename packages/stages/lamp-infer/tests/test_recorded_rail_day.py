@@ -1,17 +1,19 @@
 """Rail inference on a recorded service date, cut down to the real trains of each hard case.
 
 The recording is CTA data, so it stays outside the repository, under
-infer/rail/2026-12-11 in the fixture folder, and these tests skip when it is
+infer/rail/2026-12-12 in the fixture folder, and these tests skip when it is
 absent. It holds every file rail inference reads, under its usual key, cut down
 by scripts/record_inference_day.py, and a cases.json that names the trip picked
-for each case.
+for each case. A case whose events can't say why it is what it is, such as an
+arrival with no time, is checked against the recorded train pings as well.
 """
 
 import json
 import shutil
 from collections.abc import Iterator
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
+from itertools import pairwise
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -22,14 +24,25 @@ from lamp_infer.day import DayInference, ModeWork, Output, Workspace
 from lamp_infer.rail_day import GatheredRailDay, RailGathering
 from lamp_infer.rail_events import RailEventOutput
 from lamp_infer.rail_windows import RailArrivalWindowOutput
-from lamp_schemas import Mode, event_key, gtfs_table_key, rail_arrival_window_key
+from lamp_schemas import (
+    Feed,
+    Mode,
+    compacted_key,
+    event_key,
+    gtfs_table_key,
+    rail_arrival_window_key,
+)
 from lamp_storage import LocalStore
 
-RECORDED_DAY = date(2026, 12, 11)
+RECORDED_DAY = date(2026, 12, 12)
 CASES_FILE = "cases.json"
 CHICAGO = ZoneInfo("America/Chicago")
 # Arrivals between pings further apart than this have no time.
 GAP_SECONDS = 120
+# A longer wait between two pings of a run starts a new trip.
+OUT_OF_SERVICE = timedelta(minutes=30)
+# A change of destination from this one doesn't start a new trip.
+LOOP_DESTINATION = "Loop"
 
 
 @dataclass(frozen=True)
@@ -50,6 +63,14 @@ class Event:
     @property
     def timed(self) -> bool:
         return self.arrival is not None
+
+
+@dataclass(frozen=True)
+class Ping:
+    instant: datetime
+    station: str
+    platform: str | None
+    destination: str | None
 
 
 @dataclass(frozen=True)
@@ -79,6 +100,34 @@ class RecordedDay:
         assert stop_id is not None, f"{case_name} should name its stop"
         return stop_id
 
+    def run_pings(self, trip_key: str) -> list[Ping]:
+        """Every ping of the trip's run in the recorded train files that names a station."""
+        _, line, rn, _ = trip_key.split(":")
+        rows = self.events.execute(_RUN_PINGS, [line, rn]).fetchall()
+        return [Ping(*row) for row in rows]
+
+    def cut_before(self, case_name: str) -> tuple[Ping, Ping]:
+        """The last ping before the case's next trip, and that trip's first ping."""
+        next_trip_key = self.cases[case_name].next_trip_key
+        assert next_trip_key is not None, f"{case_name} should name its next trip"
+        stamp = next_trip_key.split(":")[3]
+        start = datetime.strptime(stamp, "%Y%m%dT%H%M%SZ").replace(tzinfo=UTC)
+        pings = self.run_pings(next_trip_key)
+        instants = [ping.instant for ping in pings]
+        assert start in instants, f"{next_trip_key} should start at a ping of its run"
+        index = instants.index(start)
+        assert index > 0, f"{next_trip_key} should follow a ping of its run"
+        return pings[index - 1], pings[index]
+
+
+# Each ping once, as its first poll saw it, since a ping polled on both sides
+# of midnight is in two collection dates' files.
+_RUN_PINGS = (
+    'SELECT prdt_utc, "nextStaId", nullif("nextStpId", \'\'), "destNm" FROM pings '
+    "WHERE line = ? AND rn = ? AND prdt_utc IS NOT NULL AND nullif(\"nextStaId\", '') IS NOT NULL "
+    "QUALIFY row_number() OVER (PARTITION BY prdt_utc ORDER BY poll_time_utc) = 1 "
+    "ORDER BY prdt_utc"
+)
 
 _TRIP_EVENTS = (
     "SELECT stop_sequence, stop_id, direction_id, arrival_dt, headway_seconds FROM events "
@@ -107,6 +156,12 @@ def recorded(cta_fixtures: Path, tmp_path_factory: pytest.TempPathFactory) -> It
     inferred = DayInference(Workspace(root / "work"), [rail]).infer(RECORDED_DAY)
     connection = duckdb.connect()
     connection.execute("SET TimeZone = 'UTC'")
+    dates = (RECORDED_DAY - timedelta(days=1), RECORDED_DAY, RECORDED_DAY + timedelta(days=1))
+    trains = ", ".join(
+        quote(str(root / "store" / compacted_key(Feed.TRAIN_POSITIONS, each))) for each in dates
+    )
+    # The paths are quoted literals, so nothing is injected.
+    connection.execute(f"CREATE TABLE pings AS SELECT * FROM read_parquet([{trains}])")  # noqa: S608
     if inferred:
         events = root / "store" / event_key(Mode.RAIL, RECORDED_DAY)
         # The path is a quoted literal, so nothing is injected.
@@ -182,6 +237,11 @@ def test_a_run_that_changes_destination_ends_one_trip_and_starts_the_next_the_ot
     assert trip[-1].arrival is not None
     assert following[0].arrival is not None
     assert trip[-1].arrival < following[0].arrival
+    # The run was cut because its destination changed, not after a long wait.
+    previous, first = recorded.cut_before("a run that changes destination")
+    assert first.destination != previous.destination
+    assert previous.destination != LOOP_DESTINATION
+    assert first.instant - previous.instant <= OUT_OF_SERVICE
 
 
 def test_a_trip_past_midnight_keeps_its_service_date_and_times_every_arrival(
@@ -201,10 +261,20 @@ def test_an_arrival_in_a_gap_in_the_pings_has_no_time_and_its_neighbours_do(
     untimed = [index for index, event in enumerate(trip) if not event.timed]
 
     assert len(untimed) == 1
-    before, after = trip[untimed[0] - 1], trip[untimed[0] + 1]
+    gap, before, after = trip[untimed[0]], trip[untimed[0] - 1], trip[untimed[0] + 1]
     assert before.arrival is not None
     assert after.arrival is not None
     assert (after.arrival - before.arrival).total_seconds() > GAP_SECONDS
+    # The train left the station between two pings far apart, not by naming another too soon.
+    pings = recorded.run_pings(recorded.cases["a gap in the pings"].trip_key)
+    waits = [
+        (later.instant - ping.instant).total_seconds()
+        for ping, later in pairwise(pings)
+        if ping.platform == gap.stop_id
+        and later.station != ping.station
+        and before.arrival <= ping.instant <= after.arrival
+    ]
+    assert any(wait > GAP_SECONDS for wait in waits)
 
 
 def test_a_run_moved_to_another_train_is_split_where_it_goes_back(
@@ -219,6 +289,10 @@ def test_a_run_moved_to_another_train_is_split_where_it_goes_back(
     # The new train is behind the old one, at platforms the trip had already passed.
     assert following[0].stop_id in passed
     assert following[1].stop_id in passed
+    # Neither a new destination nor a long wait cut the run, so its return to a platform did.
+    previous, first = recorded.cut_before("a run moving to another train")
+    assert first.destination == previous.destination
+    assert first.instant - previous.instant <= OUT_OF_SERVICE
 
 
 def test_the_first_arrival_after_midnight_follows_a_train_of_the_night_before(
