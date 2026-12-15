@@ -1,7 +1,7 @@
 """Inference on a recorded service date, cut down to one real bus for each hard case.
 
 The recording is CTA data, so it stays outside the repository, under
-infer/bus/2026-12-11 in the fixture folder, and these tests skip when it is
+infer/bus/2026-12-12 in the fixture folder, and these tests skip when it is
 absent. It holds every file bus inference reads, under its usual key, cut down
 by scripts/record_inference_day.py, and a cases.json that names the bus and
 trip picked for each case.
@@ -25,7 +25,7 @@ from lamp_infer.trip_coverage import TripCoverageOutput
 from lamp_schemas import Mode, event_key, trip_coverage_key
 from lamp_storage import LocalStore
 
-RECORDED_DAY = date(2026, 12, 11)
+RECORDED_DAY = date(2026, 12, 12)
 CASES_FILE = "cases.json"
 CHICAGO = ZoneInfo("America/Chicago")
 # A stop between two pings further apart than this has no time.
