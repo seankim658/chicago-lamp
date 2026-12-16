@@ -15,6 +15,10 @@ passed, which leaves only a run seen going back to a platform it left. A run
 that changes destination must have been cut where its destination changed,
 from anywhere but the Loop.
 
+A bus off its route must have stops without times from its first, and pings
+before it joins that report the pattern's start from well away from it, since
+a gap in the pings at the start of a trip leaves the same stops untimed.
+
     find_fixture_cases.py rail 2026-12-12 > cases.json
     find_fixture_cases.py rail 2026-12-12 --pick "a gap in the pings=2" > cases.json
 """
@@ -49,6 +53,11 @@ NOTE = "note"
 WINDOW_START = "window_start"
 WINDOW_END = "window_end"
 _NOT_FIELDS = (NOTE, WINDOW_START, WINDOW_END)
+# A ping reporting the pattern's start from this far away is plainly off its
+# route, well past where inference stops counting a ping at a stop.
+OFF_ROUTE_FEET = 1000
+# The earth's mean radius, 6,371 km.
+EARTH_RADIUS_FEET = 20_902_231
 
 
 class CaseError(Exception):
@@ -191,9 +200,14 @@ def _window(line: str, previous: datetime, first: datetime) -> dict[str, str]:
 
 
 def load_bus(finder: Finder, day: date) -> None:
+    """The bus events and trips, and the pings off the route of trips that start untimed."""
     events = finder.source(event_key(Mode.BUS, day))
     finder.execute(f"CREATE TABLE bus AS SELECT * FROM read_parquet({events})")  # noqa: S608
     finder.execute(_BUS_TRIPS)
+    dates = (day, day + timedelta(days=1))
+    buses = ", ".join(finder.source(compacted_key(Feed.BUS_VEHICLES, each)) for each in dates)
+    patterns = ", ".join(finder.source(compacted_key(Feed.BUS_PATTERNS, each)) for each in dates)
+    finder.execute(_OFF_ROUTE.format(buses=buses, patterns=patterns))
 
 
 def load_rail(finder: Finder, day: date) -> None:
@@ -247,6 +261,44 @@ LEFT JOIN events b ON b.trip_key = t.trip_key AND b.stop_sequence = u.first_unti
 LEFT JOIN events a ON a.trip_key = t.trip_key AND a.stop_sequence = u.last_untimed + 1
 """
 
+# Each trip whose stops are untimed from its first, with how many of its pings
+# before it joined reported its pattern's start from off the route, and the
+# furthest of them. A pattern's first stop is taken from its first fetch.
+_OFF_ROUTE = f"""
+CREATE TABLE off_route AS
+WITH starts AS (
+    SELECT t.trip_key, t.vid, t.tatripid, try_cast(f.pattern_id AS BIGINT) AS pid,
+        CAST(strptime(split_part(t.trip_key, ':', 4), '%Y%m%dT%H%M%SZ') AS TIMESTAMPTZ)
+            AS first_ping,
+        j.arrival_dt AS joined
+    FROM bus_trips t
+    JOIN bus f ON f.trip_key = t.trip_key AND f.stop_sequence = t.first_seq
+    JOIN bus j ON j.trip_key = t.trip_key AND j.stop_sequence = t.last_untimed + 1
+    WHERE t.one_untimed_run AND t.first_untimed = t.first_seq
+),
+first_stops AS (
+    SELECT pid, lat, lon FROM read_parquet([{{patterns}}])
+    WHERE point_list = 'pt' AND typ = 'S'
+    QUALIFY row_number() OVER (PARTITION BY pid ORDER BY poll_time_utc, seq) = 1
+),
+pings AS (
+    SELECT DISTINCT s.trip_key, v.tmstmp_utc,
+        {EARTH_RADIUS_FEET} * 2 * asin(least(1, sqrt(
+            pow(sin(radians(try_cast(v.lat AS DOUBLE) - f.lat) / 2), 2)
+            + cos(radians(f.lat)) * cos(radians(try_cast(v.lat AS DOUBLE)))
+            * pow(sin(radians(try_cast(v.lon AS DOUBLE) - f.lon) / 2), 2)
+        ))) AS feet
+    FROM read_parquet([{{buses}}]) v
+    JOIN starts s ON v.vid = s.vid AND v.tatripid = s.tatripid AND v.pid = s.pid
+        AND v.tmstmp_utc >= s.first_ping AND v.tmstmp_utc < s.joined
+    JOIN first_stops f ON f.pid = s.pid
+    WHERE v.pdist = 0
+)
+SELECT trip_key, count(*) AS off_route_pings, CAST(max(feet) AS BIGINT) AS furthest_feet
+FROM pings WHERE feet > {OFF_ROUTE_FEET}
+GROUP BY trip_key
+"""  # noqa: S608
+
 _BUS_PICK = "ORDER BY trip_id IS NULL, stops DESC, trip_key"
 _BUS_FIELDS = "SELECT vid, tatripid, trip_key || ', ' || stops || ' stops'"
 
@@ -272,8 +324,11 @@ BUS_CASES = {
         WHERE all_timed AND first_date = getvariable('day') AND last_date > first_date
         {_BUS_PICK}""",
     "a bus off its route": f"""
-        {_BUS_FIELDS} || ', joins at stop ' || (last_untimed + 1) AS note FROM bus_trips
-        WHERE one_untimed_run AND first_untimed = first_seq + 1 AND last_untimed < last_seq
+        {_BUS_FIELDS} || ', joins at stop ' || (last_untimed + 1) || ', '
+            || off_route_pings || ' pings off its route, up to ' || furthest_feet
+            || ' ft from its first stop' AS note
+        FROM bus_trips JOIN off_route USING (trip_key)
+        WHERE first_untimed = first_seq AND last_untimed < last_seq AND off_route_pings >= 2
         {_BUS_PICK}""",
 }
 

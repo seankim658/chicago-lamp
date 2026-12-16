@@ -15,6 +15,8 @@ from lamp_infer.day import DayInference, ModeWork, Workspace
 from lamp_infer.rail_day import RailGathering
 from lamp_infer.rail_events import RailEventOutput
 from lamp_schemas import (
+    BUS_PATTERN_TABLE,
+    BUS_VEHICLE_TABLE,
     EVENT_COLUMNS,
     SERVICE_DATE_COLUMNS,
     SERVICE_DATES_KEY,
@@ -303,7 +305,7 @@ def bus_trip(
             departure = start + timedelta(seconds=stop_times[1])
         rows.append(
             {
-                "trip_key": f"{DAY}:{tatripid or 't' + vid}:{vid}:{start:%H%M}",
+                "trip_key": f"{DAY}:{tatripid or 't' + vid}:{vid}:{start:%Y%m%dT%H%M%SZ}",
                 "vehicle_label": vid,
                 "pattern_id": "p1",
                 "stop_sequence": sequence,
@@ -329,9 +331,51 @@ BUS_EVENTS = [
     # From before midnight to after, and a look-alike from the night before.
     *bus_trip("8003", timed(5, step=600), EVENING),
     *bus_trip("8004", timed(6, step=300), MIDNIGHT - timedelta(minutes=10)),
-    # Off its route after its first stop, and a look-alike that never rejoins.
-    *bus_trip("8005", [(0, 10), None, None, (100, 110), (160, 170)]),
-    *bus_trip("8006", [(0, 10), None, None, None, None, None]),
+    # Off its route until its fourth stop, and two look-alikes, one that never
+    # rejoins and a longer one whose pings were at its first stop, not off route.
+    *bus_trip("8005", [None, None, None, (100, 110), (160, 170)], pattern_id="501"),
+    *bus_trip("8006", [None, None, None, None, None, None], pattern_id="501"),
+    *bus_trip(
+        "8007", [None, None, (200, 210), (260, 270), (320, 330), (380, 390)], pattern_id="501"
+    ),
+]
+
+# Where pattern 501 starts, and a spot 2 miles north of it.
+FIRST_STOP = (41.8781, -87.6298)
+OFF_ROUTE = ("41.9071", "-87.6298")
+AT_FIRST_STOP = ("41.8781", "-87.6298")
+
+
+def bus_ping(vid: str, seconds: int, place: tuple[str, str]) -> Row:
+    """A ping of the bus's trip at distance 0 along pattern 501, the given seconds after MORNING."""
+    instant = MORNING + timedelta(seconds=seconds)
+    trip = {"vid": vid, "tatripid": f"t{vid}", "pid": 501, "pdist": 0}
+    return {
+        "poll_time_utc": instant,
+        "tmstmp_utc": instant,
+        "lat": place[0],
+        "lon": place[1],
+        **trip,
+    }
+
+
+BUS_PINGS = [
+    bus_ping("8005", 0, OFF_ROUTE),
+    bus_ping("8005", 30, OFF_ROUTE),
+    bus_ping("8007", 0, AT_FIRST_STOP),
+    bus_ping("8007", 30, AT_FIRST_STOP),
+]
+PATTERN_501 = [
+    {
+        "poll_time_utc": MORNING - timedelta(hours=1),
+        "pid": 501,
+        "point_list": "pt",
+        "seq": 1,
+        "typ": "S",
+        "lat": FIRST_STOP[0],
+        "lon": FIRST_STOP[1],
+        "pdist": 0.0,
+    },
 ]
 
 
@@ -339,6 +383,13 @@ BUS_EVENTS = [
 def bus_bucket(tmp_path: Path) -> LocalStore:
     store = LocalStore(tmp_path / "bucket")
     put_rows(store, event_key(Mode.BUS, DAY), EVENT_TABLE_COLUMNS, BUS_EVENTS)
+    vehicles, patterns = (
+        columns_of(BUS_VEHICLE_TABLE.columns),
+        columns_of(BUS_PATTERN_TABLE.columns),
+    )
+    for day, pings, points in ((DAY, BUS_PINGS, PATTERN_501), (DAY + timedelta(days=1), [], [])):
+        put_rows(store, compacted_key(Feed.BUS_VEHICLES, day), vehicles, pings)
+        put_rows(store, compacted_key(Feed.BUS_PATTERNS, day), patterns, points)
     return store
 
 
