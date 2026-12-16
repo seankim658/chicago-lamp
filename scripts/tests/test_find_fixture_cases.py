@@ -323,9 +323,12 @@ def timed(stops: int, step: int = 60) -> list[tuple[int, int] | None]:
 
 
 BUS_EVENTS = [
-    # A bus with a wholly detoured pattern and a wholly undetoured one.
-    *bus_trip("8001", timed(4), pattern_id="d1", detoured=True),
+    # A bus with a wholly detoured pattern and a wholly undetoured one, and a
+    # look-alike with more stops whose pattern has no detour ID in the files.
+    *bus_trip("8001", timed(4), pattern_id="601", detoured=True),
     *bus_trip("8001", timed(4), MORNING + timedelta(hours=1), tatripid="t8001b"),
+    *bus_trip("8009", timed(5), pattern_id="602", detoured=True),
+    *bus_trip("8009", timed(5), MORNING + timedelta(hours=1), tatripid="t8009b"),
     # Five minutes between stops 2 and 4, so stop 3 has no time.
     *bus_trip("8002", [(0, 10), (60, 70), None, (370, 380), (430, 440)]),
     # The same five minutes untimed, with more stops to win a sort by stops,
@@ -349,10 +352,10 @@ OFF_ROUTE = ("41.9071", "-87.6298")
 AT_FIRST_STOP = ("41.8781", "-87.6298")
 
 
-def bus_ping(vid: str, seconds: int, place: tuple[str, str] = AT_FIRST_STOP) -> Row:
-    """A ping of the bus's trip at distance 0 along pattern 501, the given seconds after MORNING."""
+def bus_ping(vid: str, seconds: int, place: tuple[str, str] = AT_FIRST_STOP, pid: int = 501) -> Row:
+    """A ping of the bus's trip at distance 0 along the pattern, the given seconds after MORNING."""
     instant = MORNING + timedelta(seconds=seconds)
-    trip = {"vid": vid, "tatripid": f"t{vid}", "pid": 501, "pdist": 0}
+    trip = {"vid": vid, "tatripid": f"t{vid}", "pid": pid, "pdist": 0}
     return {
         "poll_time_utc": instant,
         "tmstmp_utc": instant,
@@ -374,6 +377,8 @@ BUS_PINGS = [
     # Nothing between stop 2's ping and stop 4's.
     *bus_pings("8002", [0, 30, 60, 70, 370, 380, 430, 440]),
     *bus_pings("8008", range(0, 510, 30)),
+    bus_ping("8001", 0, pid=601),
+    bus_ping("8009", 0, pid=602),
 ]
 PATTERN_501 = [
     {
@@ -387,6 +392,12 @@ PATTERN_501 = [
         "pdist": 0.0,
     },
 ]
+# Pattern 601 is a detour and 602 is not.
+BUS_PATTERNS = [
+    *PATTERN_501,
+    {"poll_time_utc": MORNING - timedelta(hours=1), "pid": 601, "dtrid": "D1", "seq": 1},
+    {"poll_time_utc": MORNING - timedelta(hours=1), "pid": 602, "seq": 1},
+]
 
 
 @pytest.fixture
@@ -397,7 +408,7 @@ def bus_bucket(tmp_path: Path) -> LocalStore:
         columns_of(BUS_VEHICLE_TABLE.columns),
         columns_of(BUS_PATTERN_TABLE.columns),
     )
-    for day, pings, points in ((DAY, BUS_PINGS, PATTERN_501), (DAY + timedelta(days=1), [], [])):
+    for day, pings, points in ((DAY, BUS_PINGS, BUS_PATTERNS), (DAY + timedelta(days=1), [], [])):
         put_rows(store, compacted_key(Feed.BUS_VEHICLES, day), vehicles, pings)
         put_rows(store, compacted_key(Feed.BUS_PATTERNS, day), patterns, points)
     return store
@@ -427,3 +438,12 @@ def test_a_gap_in_the_bus_pings_is_picked_where_two_pings_are_far_apart_not_afte
     assert "pings 300 s apart" in report.getvalue()
     with pytest.raises(CaseError, match="no number 2"):
         find(bus_bucket, Mode.BUS, DAY, {"a gap in the pings": 2}, io.StringIO())
+
+
+def test_a_detour_is_picked_only_where_its_pattern_has_a_detour_id(
+    bus_bucket: LocalStore,
+) -> None:
+    report = io.StringIO()
+    find(bus_bucket, Mode.BUS, DAY, {}, report)
+
+    assert "a detour: 1 candidates, picked 1" in report.getvalue()

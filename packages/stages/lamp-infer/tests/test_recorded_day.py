@@ -46,6 +46,7 @@ class Stop:
     arrival: datetime | None
     departure: datetime | None
     detoured: bool
+    pattern: str
 
     @property
     def timed(self) -> bool:
@@ -77,6 +78,17 @@ class RecordedDay:
         rows = self.events.execute(_BUS_PINGS, [self.cases[case_name].vid]).fetchall()
         return [Ping(*row) for row in rows]
 
+    def pinged_patterns(self, case_name: str) -> set[str]:
+        """The patterns the case's bus reported under the case's tatripid."""
+        case = self.cases[case_name]
+        rows = self.events.execute(_PINGED_PATTERNS, [case.vid, case.tatripid]).fetchall()
+        return {str(pid) for (pid,) in rows}
+
+    def detour_patterns(self) -> set[str]:
+        """The patterns with a detour ID in the recorded pattern files."""
+        rows = self.events.execute(_DETOUR_PATTERNS).fetchall()
+        return {str(pid) for (pid,) in rows}
+
 
 _TRIP_KEYS = (
     "SELECT DISTINCT trip_key FROM events "
@@ -89,8 +101,12 @@ _BUS_PINGS = (
     "QUALIFY row_number() OVER (PARTITION BY tmstmp_utc ORDER BY poll_time_utc) = 1 "
     "ORDER BY tmstmp_utc"
 )
+_PINGED_PATTERNS = (
+    "SELECT DISTINCT pid FROM pings WHERE vid = ? AND tatripid = ? AND pid IS NOT NULL"
+)
+_DETOUR_PATTERNS = "SELECT DISTINCT pid FROM patterns WHERE dtrid IS NOT NULL"
 _TRIP_STOPS = (
-    "SELECT stop_sequence, arrival_dt, departure_dt, detoured FROM events "
+    "SELECT stop_sequence, arrival_dt, departure_dt, detoured, pattern_id FROM events "
     "WHERE trip_key = ? ORDER BY stop_sequence"
 )
 
@@ -121,6 +137,12 @@ def recorded(cta_fixtures: Path, tmp_path_factory: pytest.TempPathFactory) -> It
     )
     # The paths are quoted literals, so nothing is injected.
     connection.execute(f"CREATE TABLE pings AS SELECT * FROM read_parquet([{buses}])")  # noqa: S608
+    patterns = ", ".join(
+        quote(str(root / "store" / compacted_key(Feed.BUS_PATTERNS, each))) for each in dates
+    )
+    connection.execute(
+        f"CREATE TABLE patterns AS SELECT * FROM read_parquet([{patterns}])"  # noqa: S608
+    )
     if inferred:
         events = root / "store" / event_key(Mode.BUS, RECORDED_DAY)
         # The path is a quoted literal, so nothing is injected.
@@ -172,6 +194,15 @@ def test_a_trip_on_a_detour_pattern_is_detoured_and_the_same_bus_off_it_is_not(
     assert all(stop.detoured for stop in recorded.trip("a detour"))
     assert {all_detoured for _, all_detoured, _ in patterns} == {True, False}
     assert all(all_detoured == any_detoured for _, all_detoured, any_detoured in patterns)
+    # The pattern files mark detours apart from inference, and the bus reported
+    # the trip's pattern itself.
+    detours = recorded.detour_patterns()
+    detoured = {pattern for pattern, all_detoured, _ in patterns if all_detoured}
+    undetoured = {pattern for pattern, all_detoured, _ in patterns if not all_detoured}
+    trip_patterns = {stop.pattern for stop in recorded.trip("a detour")}
+    assert trip_patterns <= recorded.pinged_patterns("a detour")
+    assert detoured <= detours
+    assert not undetoured & detours
 
 
 def test_stops_in_a_gap_in_the_pings_have_no_times_and_the_gap_is_over_two_minutes(

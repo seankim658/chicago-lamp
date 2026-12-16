@@ -19,7 +19,9 @@ A bus case is checked against the bus pings of the collection dates of and
 after the date as well. A gap in the pings must have two of the bus's pings in
 a row more than 120 seconds apart within its stops without times, since a jump
 in the reported position, or pings dropped for falling back along the pattern,
-leave stops untimed between pings that came every 30 seconds. A bus off its
+leave stops untimed between pings that came every 30 seconds. A detour must
+have been reported by the bus on a pattern with a detour ID in the pattern
+files, and the same bus's undetoured trips on patterns without one. A bus off its
 route must have stops without times from its first, and pings before it joins
 that report the pattern's start from well away from it, since a gap in the
 pings at the start of a trip leaves the same stops untimed.
@@ -216,6 +218,7 @@ def load_bus(finder: Finder, day: date) -> None:
     patterns = ", ".join(finder.source(compacted_key(Feed.BUS_PATTERNS, each)) for each in dates)
     finder.execute(_BUS_PINGS.format(buses=buses))
     finder.execute(_PING_GAPS)
+    finder.execute(_DETOUR_PATTERNS.format(patterns=patterns))
     finder.execute(_OFF_ROUTE.format(patterns=patterns))
 
 
@@ -301,6 +304,12 @@ WHERE t.one_untimed_run
 GROUP BY t.trip_key
 """  # noqa: S608
 
+# Each pattern whose definition has a detour ID in any fetch.
+_DETOUR_PATTERNS = """
+CREATE TABLE detour_patterns AS
+SELECT DISTINCT pid FROM read_parquet([{patterns}]) WHERE dtrid IS NOT NULL
+"""
+
 # Each trip whose stops are untimed from its first, with how many of its pings
 # before it joined reported its pattern's start from off the route, and the
 # furthest of them. A pattern's first stop is taken from its first fetch.
@@ -352,10 +361,30 @@ GROUP BY vehicle_label
 HAVING bool_and(all_of = any_of) AND bool_or(all_of) AND NOT bool_and(all_of)
 """
 
+# Trips whose bus reported their pattern under their tatripid, where the
+# pattern has a detour ID.
+_PINGED_ON_DETOURS = """
+SELECT DISTINCT t.trip_key
+FROM bus_trips t
+JOIN bus e ON e.trip_key = t.trip_key
+JOIN bus_pings p ON p.vid = t.vid AND p.tatripid = t.tatripid
+    AND p.pid = try_cast(e.pattern_id AS BIGINT)
+JOIN detour_patterns d ON d.pid = p.pid
+"""
+
+# Buses with an undetoured stop on a pattern that has a detour ID.
+_UNDETOURED_ON_DETOURS = """
+SELECT DISTINCT e.vehicle_label
+FROM bus e JOIN detour_patterns d ON d.pid = try_cast(e.pattern_id AS BIGINT)
+WHERE NOT e.detoured
+"""
+
 BUS_CASES = {
     "a detour": f"""
         {_BUS_FIELDS} AS note FROM bus_trips
-        WHERE all_detoured AND vid IN ({_DETOUR_BUSES}) {_BUS_PICK}""",
+        WHERE all_detoured AND vid IN ({_DETOUR_BUSES})
+            AND trip_key IN ({_PINGED_ON_DETOURS}) AND vid NOT IN ({_UNDETOURED_ON_DETOURS})
+        {_BUS_PICK}""",
     "a gap in the pings": f"""
         {_BUS_FIELDS} || ', ' || gap_seconds || ' s untimed, pings ' || ping_gap_seconds
             || ' s apart' AS note
