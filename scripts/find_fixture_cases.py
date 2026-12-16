@@ -15,9 +15,14 @@ passed, which leaves only a run seen going back to a platform it left. A run
 that changes destination must have been cut where its destination changed,
 from anywhere but the Loop.
 
-A bus off its route must have stops without times from its first, and pings
-before it joins that report the pattern's start from well away from it, since
-a gap in the pings at the start of a trip leaves the same stops untimed.
+A bus case is checked against the bus pings of the collection dates of and
+after the date as well. A gap in the pings must have two of the bus's pings in
+a row more than 120 seconds apart within its stops without times, since a jump
+in the reported position, or pings dropped for falling back along the pattern,
+leave stops untimed between pings that came every 30 seconds. A bus off its
+route must have stops without times from its first, and pings before it joins
+that report the pattern's start from well away from it, since a gap in the
+pings at the start of a trip leaves the same stops untimed.
 
     find_fixture_cases.py rail 2026-12-12 > cases.json
     find_fixture_cases.py rail 2026-12-12 --pick "a gap in the pings=2" > cases.json
@@ -58,6 +63,8 @@ _NOT_FIELDS = (NOTE, WINDOW_START, WINDOW_END)
 OFF_ROUTE_FEET = 1000
 # The earth's mean radius, 6,371 km.
 EARTH_RADIUS_FEET = 20_902_231
+# Pings further apart than this can't time a stop between them.
+GAP_SECONDS = 120
 
 
 class CaseError(Exception):
@@ -200,14 +207,16 @@ def _window(line: str, previous: datetime, first: datetime) -> dict[str, str]:
 
 
 def load_bus(finder: Finder, day: date) -> None:
-    """The bus events and trips, and the pings off the route of trips that start untimed."""
+    """The bus events, trips and pings, with the gaps in the pings and the pings off the route."""
     events = finder.source(event_key(Mode.BUS, day))
     finder.execute(f"CREATE TABLE bus AS SELECT * FROM read_parquet({events})")  # noqa: S608
     finder.execute(_BUS_TRIPS)
     dates = (day, day + timedelta(days=1))
     buses = ", ".join(finder.source(compacted_key(Feed.BUS_VEHICLES, each)) for each in dates)
     patterns = ", ".join(finder.source(compacted_key(Feed.BUS_PATTERNS, each)) for each in dates)
-    finder.execute(_OFF_ROUTE.format(buses=buses, patterns=patterns))
+    finder.execute(_BUS_PINGS.format(buses=buses))
+    finder.execute(_PING_GAPS)
+    finder.execute(_OFF_ROUTE.format(patterns=patterns))
 
 
 def load_rail(finder: Finder, day: date) -> None:
@@ -253,6 +262,7 @@ single AS (
 )
 SELECT t.*, u.first_untimed, u.last_untimed,
     coalesce(u.last_untimed - u.first_untimed + 1 = u.untimed_stops, false) AS one_untimed_run,
+    b.departure_dt AS gap_start, a.arrival_dt AS gap_end,
     date_diff('second', b.departure_dt, a.arrival_dt) AS gap_seconds
 FROM trips t
 JOIN single USING (vid, tatripid)
@@ -260,6 +270,36 @@ LEFT JOIN untimed u USING (trip_key)
 LEFT JOIN events b ON b.trip_key = t.trip_key AND b.stop_sequence = u.first_untimed - 1
 LEFT JOIN events a ON a.trip_key = t.trip_key AND a.stop_sequence = u.last_untimed + 1
 """
+
+# Each ping of a bus once, as its first poll saw it, with the bus's next ping.
+# A ping polled on both sides of midnight is in two collection dates' files.
+_BUS_PINGS = """
+CREATE TABLE bus_pings AS
+WITH unique_pings AS (
+    SELECT vid, tatripid, pid, pdist, lat, lon, tmstmp_utc
+    FROM read_parquet([{buses}])
+    WHERE nullif(vid, '') IS NOT NULL AND tmstmp_utc IS NOT NULL
+    QUALIFY row_number() OVER (PARTITION BY vid, tmstmp_utc ORDER BY poll_time_utc) = 1
+)
+SELECT *, lead(tmstmp_utc) OVER (PARTITION BY vid ORDER BY tmstmp_utc) AS next_time
+FROM unique_pings
+"""
+
+# Each trip with one run of untimed stops and the longest wait between two of
+# its bus's pings in a row, more than the gap limit apart, within that run.
+_PING_GAPS = f"""
+CREATE TABLE ping_gaps AS
+SELECT t.trip_key, max(p.wait_seconds) AS ping_gap_seconds
+FROM bus_trips t
+JOIN (
+    SELECT vid, tmstmp_utc, next_time,
+        date_diff('second', tmstmp_utc, next_time) AS wait_seconds
+    FROM bus_pings
+    WHERE date_diff('second', tmstmp_utc, next_time) > {GAP_SECONDS}
+) p ON p.vid = t.vid AND p.tmstmp_utc < t.gap_end AND p.next_time > t.gap_start
+WHERE t.one_untimed_run
+GROUP BY t.trip_key
+"""  # noqa: S608
 
 # Each trip whose stops are untimed from its first, with how many of its pings
 # before it joined reported its pattern's start from off the route, and the
@@ -282,13 +322,13 @@ first_stops AS (
     QUALIFY row_number() OVER (PARTITION BY pid ORDER BY poll_time_utc, seq) = 1
 ),
 pings AS (
-    SELECT DISTINCT s.trip_key, v.tmstmp_utc,
+    SELECT s.trip_key, v.tmstmp_utc,
         {EARTH_RADIUS_FEET} * 2 * asin(least(1, sqrt(
             pow(sin(radians(try_cast(v.lat AS DOUBLE) - f.lat) / 2), 2)
             + cos(radians(f.lat)) * cos(radians(try_cast(v.lat AS DOUBLE)))
             * pow(sin(radians(try_cast(v.lon AS DOUBLE) - f.lon) / 2), 2)
         ))) AS feet
-    FROM read_parquet([{{buses}}]) v
+    FROM bus_pings v
     JOIN starts s ON v.vid = s.vid AND v.tatripid = s.tatripid AND v.pid = s.pid
         AND v.tmstmp_utc >= s.first_ping AND v.tmstmp_utc < s.joined
     JOIN first_stops f ON f.pid = s.pid
@@ -317,8 +357,10 @@ BUS_CASES = {
         {_BUS_FIELDS} AS note FROM bus_trips
         WHERE all_detoured AND vid IN ({_DETOUR_BUSES}) {_BUS_PICK}""",
     "a gap in the pings": f"""
-        {_BUS_FIELDS} || ', ' || gap_seconds || ' s untimed' AS note FROM bus_trips
-        WHERE one_untimed_run AND gap_seconds > 120 {_BUS_PICK}""",
+        {_BUS_FIELDS} || ', ' || gap_seconds || ' s untimed, pings ' || ping_gap_seconds
+            || ' s apart' AS note
+        FROM bus_trips JOIN ping_gaps USING (trip_key)
+        WHERE one_untimed_run AND gap_seconds > {GAP_SECONDS} {_BUS_PICK}""",
     "a trip past midnight": f"""
         {_BUS_FIELDS} || ', ends ' || last_date AS note FROM bus_trips
         WHERE all_timed AND first_date = getvariable('day') AND last_date > first_date

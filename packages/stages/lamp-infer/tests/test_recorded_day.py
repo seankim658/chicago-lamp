@@ -4,14 +4,16 @@ The recording is CTA data, so it stays outside the repository, under
 infer/bus/2026-12-12 in the fixture folder, and these tests skip when it is
 absent. It holds every file bus inference reads, under its usual key, cut down
 by scripts/record_inference_day.py, and a cases.json that names the bus and
-trip picked for each case.
+trip picked for each case. A case whose events can't say why it is what it is,
+such as a stop with no time, is checked against the recorded bus pings as well.
 """
 
 import json
 import shutil
 from collections.abc import Iterator
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
+from itertools import pairwise
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -22,7 +24,7 @@ from lamp_infer.bus_day import BusGathering, GatheredBusDay
 from lamp_infer.bus_events import BusEventOutput
 from lamp_infer.day import DayInference, ModeWork, Output, Workspace
 from lamp_infer.trip_coverage import TripCoverageOutput
-from lamp_schemas import Mode, event_key, trip_coverage_key
+from lamp_schemas import Feed, Mode, compacted_key, event_key, trip_coverage_key
 from lamp_storage import LocalStore
 
 RECORDED_DAY = date(2026, 12, 12)
@@ -51,6 +53,11 @@ class Stop:
 
 
 @dataclass(frozen=True)
+class Ping:
+    instant: datetime
+
+
+@dataclass(frozen=True)
 class RecordedDay:
     inferred: bool
     store: LocalStore
@@ -65,10 +72,22 @@ class RecordedDay:
         rows = self.events.execute(_TRIP_STOPS, [keys[0][0]]).fetchall()
         return [Stop(*row) for row in rows]
 
+    def bus_pings(self, case_name: str) -> list[Ping]:
+        """Every ping of the case's bus in the recorded bus files, in time order."""
+        rows = self.events.execute(_BUS_PINGS, [self.cases[case_name].vid]).fetchall()
+        return [Ping(*row) for row in rows]
+
 
 _TRIP_KEYS = (
     "SELECT DISTINCT trip_key FROM events "
     "WHERE vehicle_label = ? AND split_part(trip_key, ':', 2) = ?"
+)
+# Each ping once, as its first poll saw it, since a ping polled on both sides
+# of midnight is in two collection dates' files.
+_BUS_PINGS = (
+    "SELECT tmstmp_utc FROM pings WHERE vid = ? AND tmstmp_utc IS NOT NULL "
+    "QUALIFY row_number() OVER (PARTITION BY tmstmp_utc ORDER BY poll_time_utc) = 1 "
+    "ORDER BY tmstmp_utc"
 )
 _TRIP_STOPS = (
     "SELECT stop_sequence, arrival_dt, departure_dt, detoured FROM events "
@@ -96,6 +115,12 @@ def recorded(cta_fixtures: Path, tmp_path_factory: pytest.TempPathFactory) -> It
     inferred = DayInference(Workspace(root / "work"), [bus]).infer(RECORDED_DAY)
     connection = duckdb.connect()
     connection.execute("SET TimeZone = 'UTC'")
+    dates = (RECORDED_DAY, RECORDED_DAY + timedelta(days=1))
+    buses = ", ".join(
+        quote(str(root / "store" / compacted_key(Feed.BUS_VEHICLES, each))) for each in dates
+    )
+    # The paths are quoted literals, so nothing is injected.
+    connection.execute(f"CREATE TABLE pings AS SELECT * FROM read_parquet([{buses}])")  # noqa: S608
     if inferred:
         events = root / "store" / event_key(Mode.BUS, RECORDED_DAY)
         # The path is a quoted literal, so nothing is injected.
@@ -161,6 +186,14 @@ def test_stops_in_a_gap_in_the_pings_have_no_times_and_the_gap_is_over_two_minut
     assert before.departure is not None
     assert after.arrival is not None
     assert (after.arrival - before.departure).total_seconds() > GAP_SECONDS
+    # The bus went quiet across the stops, rather than jumping between pings that kept coming.
+    pings = recorded.bus_pings("a gap in the pings")
+    waits = [
+        (later.instant - ping.instant).total_seconds()
+        for ping, later in pairwise(pings)
+        if ping.instant < after.arrival and later.instant > before.departure
+    ]
+    assert any(wait > GAP_SECONDS for wait in waits)
 
 
 def test_a_trip_past_midnight_keeps_its_service_date_and_times_every_stop(

@@ -328,6 +328,9 @@ BUS_EVENTS = [
     *bus_trip("8001", timed(4), MORNING + timedelta(hours=1), tatripid="t8001b"),
     # Five minutes between stops 2 and 4, so stop 3 has no time.
     *bus_trip("8002", [(0, 10), (60, 70), None, (370, 380), (430, 440)]),
+    # The same five minutes untimed, with more stops to win a sort by stops,
+    # though its pings came every 30 seconds, as after a jump in position.
+    *bus_trip("8008", [(0, 10), (60, 70), None, (370, 380), (430, 440), (490, 500)]),
     # From before midnight to after, and a look-alike from the night before.
     *bus_trip("8003", timed(5, step=600), EVENING),
     *bus_trip("8004", timed(6, step=300), MIDNIGHT - timedelta(minutes=10)),
@@ -346,7 +349,7 @@ OFF_ROUTE = ("41.9071", "-87.6298")
 AT_FIRST_STOP = ("41.8781", "-87.6298")
 
 
-def bus_ping(vid: str, seconds: int, place: tuple[str, str]) -> Row:
+def bus_ping(vid: str, seconds: int, place: tuple[str, str] = AT_FIRST_STOP) -> Row:
     """A ping of the bus's trip at distance 0 along pattern 501, the given seconds after MORNING."""
     instant = MORNING + timedelta(seconds=seconds)
     trip = {"vid": vid, "tatripid": f"t{vid}", "pid": 501, "pdist": 0}
@@ -359,11 +362,18 @@ def bus_ping(vid: str, seconds: int, place: tuple[str, str]) -> Row:
     }
 
 
+def bus_pings(vid: str, seconds: Sequence[int]) -> list[Row]:
+    return [bus_ping(vid, each) for each in seconds]
+
+
 BUS_PINGS = [
     bus_ping("8005", 0, OFF_ROUTE),
     bus_ping("8005", 30, OFF_ROUTE),
     bus_ping("8007", 0, AT_FIRST_STOP),
     bus_ping("8007", 30, AT_FIRST_STOP),
+    # Nothing between stop 2's ping and stop 4's.
+    *bus_pings("8002", [0, 30, 60, 70, 370, 380, 430, 440]),
+    *bus_pings("8008", range(0, 510, 30)),
 ]
 PATTERN_501 = [
     {
@@ -405,3 +415,15 @@ def test_each_bus_case_is_picked_by_its_bus_and_trip(bus_bucket: LocalStore) -> 
         "a bus off its route": ("8005", "t8005"),
     }
     assert document["keep"] == {"buses": ["8001", "8002", "8003", "8005"]}
+
+
+def test_a_gap_in_the_bus_pings_is_picked_where_two_pings_are_far_apart_not_after_a_jump(
+    bus_bucket: LocalStore,
+) -> None:
+    report = io.StringIO()
+    find(bus_bucket, Mode.BUS, DAY, {}, report)
+
+    assert "a gap in the pings: 1 candidates, picked 1" in report.getvalue()
+    assert "pings 300 s apart" in report.getvalue()
+    with pytest.raises(CaseError, match="no number 2"):
+        find(bus_bucket, Mode.BUS, DAY, {"a gap in the pings": 2}, io.StringIO())
