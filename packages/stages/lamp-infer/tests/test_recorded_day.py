@@ -78,6 +78,12 @@ class RecordedDay:
         rows = self.events.execute(_BUS_PINGS, [self.cases[case_name].vid]).fetchall()
         return [Ping(*row) for row in rows]
 
+    def trip_ping_dates(self, case_name: str) -> set[tuple[date, str | None]]:
+        """The Chicago dates of the case's bus's pings under its tatripid, with each one's stsd."""
+        case = self.cases[case_name]
+        rows = self.events.execute(_TRIP_PINGS, [case.vid, case.tatripid]).fetchall()
+        return {(instant.astimezone(CHICAGO).date(), stsd) for instant, stsd in rows}
+
     def pinged_patterns(self, case_name: str) -> set[str]:
         """The patterns the case's bus reported under the case's tatripid."""
         case = self.cases[case_name]
@@ -100,6 +106,9 @@ _BUS_PINGS = (
     "SELECT tmstmp_utc FROM pings WHERE vid = ? AND tmstmp_utc IS NOT NULL "
     "QUALIFY row_number() OVER (PARTITION BY tmstmp_utc ORDER BY poll_time_utc) = 1 "
     "ORDER BY tmstmp_utc"
+)
+_TRIP_PINGS = (
+    "SELECT tmstmp_utc, stsd FROM pings WHERE vid = ? AND tatripid = ? AND tmstmp_utc IS NOT NULL"
 )
 _PINGED_PATTERNS = (
     "SELECT DISTINCT pid FROM pings WHERE vid = ? AND tatripid = ? AND pid IS NOT NULL"
@@ -238,6 +247,11 @@ def test_a_trip_past_midnight_keeps_its_service_date_and_times_every_stop(
     assert last.departure is not None
     assert first.arrival.astimezone(CHICAGO).date() == RECORDED_DAY
     assert last.departure.astimezone(CHICAGO).date() > RECORDED_DAY
+    # Bus Tracker itself kept the date as the trip's service date after midnight.
+    ping_dates = recorded.trip_ping_dates("a trip past midnight")
+    assert {stsd for _, stsd in ping_dates} == {RECORDED_DAY.isoformat()}
+    assert any(day == RECORDED_DAY for day, _ in ping_dates)
+    assert any(day > RECORDED_DAY for day, _ in ping_dates)
 
 
 def test_a_bus_that_joins_its_route_partway_has_no_times_at_the_stops_it_skipped(

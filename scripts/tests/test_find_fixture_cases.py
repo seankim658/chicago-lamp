@@ -334,9 +334,11 @@ BUS_EVENTS = [
     # The same five minutes untimed, with more stops to win a sort by stops,
     # though its pings came every 30 seconds, as after a jump in position.
     *bus_trip("8008", [(0, 10), (60, 70), None, (370, 380), (430, 440), (490, 500)]),
-    # From before midnight to after, and a look-alike from the night before.
+    # From before midnight to after, a look-alike from the night before, and
+    # one with more stops whose pings name the next service date.
     *bus_trip("8003", timed(5, step=600), EVENING),
     *bus_trip("8004", timed(6, step=300), MIDNIGHT - timedelta(minutes=10)),
+    *bus_trip("8010", timed(6, step=480), EVENING),
     # Off its route until its fourth stop, and two look-alikes, one that never
     # rejoins and a longer one whose pings were at its first stop, not off route.
     *bus_trip("8005", [None, None, None, (100, 110), (160, 170)], pattern_id="501"),
@@ -354,14 +356,21 @@ AT_FIRST_STOP = ("41.8781", "-87.6298")
 
 def bus_ping(vid: str, seconds: int, place: tuple[str, str] = AT_FIRST_STOP, pid: int = 501) -> Row:
     """A ping of the bus's trip at distance 0 along the pattern, the given seconds after MORNING."""
-    instant = MORNING + timedelta(seconds=seconds)
-    trip = {"vid": vid, "tatripid": f"t{vid}", "pid": pid, "pdist": 0}
+    return bus_ping_at(vid, MORNING + timedelta(seconds=seconds), place, pid=pid)
+
+
+def bus_ping_at(
+    vid: str, instant: datetime, place: tuple[str, str] = AT_FIRST_STOP, **fields: object
+) -> Row:
+    """A ping of the bus's trip at distance 0 along pattern 501, on DAY's service date."""
+    trip = {"vid": vid, "tatripid": f"t{vid}", "pid": 501, "pdist": 0, "stsd": str(DAY)}
     return {
         "poll_time_utc": instant,
         "tmstmp_utc": instant,
         "lat": place[0],
         "lon": place[1],
         **trip,
+        **fields,
     }
 
 
@@ -379,6 +388,14 @@ BUS_PINGS = [
     *bus_pings("8008", range(0, 510, 30)),
     bus_ping("8001", 0, pid=601),
     bus_ping("8009", 0, pid=602),
+    bus_ping_at("8003", EVENING),
+    bus_ping_at("8010", EVENING, stsd=str(DAY + timedelta(days=1))),
+]
+NO_ROWS: list[Row] = []
+# The same trips after midnight, in the next collection date's file.
+NEXT_DAY_PINGS = [
+    bus_ping_at("8003", EVENING + timedelta(seconds=2400)),
+    bus_ping_at("8010", EVENING + timedelta(seconds=2400), stsd=str(DAY + timedelta(days=1))),
 ]
 PATTERN_501 = [
     {
@@ -408,7 +425,8 @@ def bus_bucket(tmp_path: Path) -> LocalStore:
         columns_of(BUS_VEHICLE_TABLE.columns),
         columns_of(BUS_PATTERN_TABLE.columns),
     )
-    for day, pings, points in ((DAY, BUS_PINGS, BUS_PATTERNS), (DAY + timedelta(days=1), [], [])):
+    days = ((DAY, BUS_PINGS, BUS_PATTERNS), (DAY + timedelta(days=1), NEXT_DAY_PINGS, NO_ROWS))
+    for day, pings, points in days:
         put_rows(store, compacted_key(Feed.BUS_VEHICLES, day), vehicles, pings)
         put_rows(store, compacted_key(Feed.BUS_PATTERNS, day), patterns, points)
     return store
@@ -447,3 +465,12 @@ def test_a_detour_is_picked_only_where_its_pattern_has_a_detour_id(
     find(bus_bucket, Mode.BUS, DAY, {}, report)
 
     assert "a detour: 1 candidates, picked 1" in report.getvalue()
+
+
+def test_a_trip_past_midnight_is_picked_only_where_its_pings_keep_the_date_as_stsd(
+    bus_bucket: LocalStore,
+) -> None:
+    report = io.StringIO()
+    find(bus_bucket, Mode.BUS, DAY, {}, report)
+
+    assert "a trip past midnight: 1 candidates, picked 1" in report.getvalue()

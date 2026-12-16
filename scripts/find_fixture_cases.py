@@ -21,7 +21,9 @@ a row more than 120 seconds apart within its stops without times, since a jump
 in the reported position, or pings dropped for falling back along the pattern,
 leave stops untimed between pings that came every 30 seconds. A detour must
 have been reported by the bus on a pattern with a detour ID in the pattern
-files, and the same bus's undetoured trips on patterns without one. A bus off its
+files, and the same bus's undetoured trips on patterns without one. A trip
+past midnight must have pings under its tatripid on both sides of midnight,
+each with the date as its stsd. A bus off its
 route must have stops without times from its first, and pings before it joins
 that report the pattern's start from well away from it, since a gap in the
 pings at the start of a trip leaves the same stops untimed.
@@ -279,7 +281,7 @@ LEFT JOIN events a ON a.trip_key = t.trip_key AND a.stop_sequence = u.last_untim
 _BUS_PINGS = """
 CREATE TABLE bus_pings AS
 WITH unique_pings AS (
-    SELECT vid, tatripid, pid, pdist, lat, lon, tmstmp_utc
+    SELECT vid, tatripid, pid, pdist, lat, lon, stsd, tmstmp_utc
     FROM read_parquet([{buses}])
     WHERE nullif(vid, '') IS NOT NULL AND tmstmp_utc IS NOT NULL
     QUALIFY row_number() OVER (PARTITION BY vid, tmstmp_utc ORDER BY poll_time_utc) = 1
@@ -372,6 +374,18 @@ JOIN bus_pings p ON p.vid = t.vid AND p.tatripid = t.tatripid
 JOIN detour_patterns d ON d.pid = p.pid
 """
 
+# Trips whose bus reported their tatripid with the date as its stsd both
+# before and after midnight in Chicago.
+_PINGED_PAST_MIDNIGHT = """
+SELECT t.trip_key
+FROM bus_trips t
+JOIN bus_pings p ON p.vid = t.vid AND p.tatripid = t.tatripid
+WHERE p.stsd = strftime(getvariable('day'), '%Y-%m-%d')
+GROUP BY t.trip_key
+HAVING bool_or(CAST(timezone('America/Chicago', p.tmstmp_utc) AS DATE) = getvariable('day'))
+    AND bool_or(CAST(timezone('America/Chicago', p.tmstmp_utc) AS DATE) > getvariable('day'))
+"""
+
 # Buses with an undetoured stop on a pattern that has a detour ID.
 _UNDETOURED_ON_DETOURS = """
 SELECT DISTINCT e.vehicle_label
@@ -393,6 +407,7 @@ BUS_CASES = {
     "a trip past midnight": f"""
         {_BUS_FIELDS} || ', ends ' || last_date AS note FROM bus_trips
         WHERE all_timed AND first_date = getvariable('day') AND last_date > first_date
+            AND trip_key IN ({_PINGED_PAST_MIDNIGHT})
         {_BUS_PICK}""",
     "a bus off its route": f"""
         {_BUS_FIELDS} || ', joins at stop ' || (last_untimed + 1) || ', '
