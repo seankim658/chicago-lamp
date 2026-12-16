@@ -21,10 +21,13 @@ class InvalidJournalRowError(ValueError):
 
 @dataclass(frozen=True)
 class Attempt:
+    """One call attempt, with how many vehicles its response listed for a feed that lists them."""
+
     feed: str
     poll_time_utc: datetime
     call_index: int
     ok: bool
+    vehicles: int | None = None
 
 
 def recent_attempts(store: LocalStore, now: datetime, lookback: timedelta) -> Iterator[Attempt]:
@@ -55,7 +58,11 @@ def _attempt(row: object) -> Attempt:
         raise InvalidJournalRowError(f"a journal row needs a feed and poll time, got {row!r}")
     if not isinstance(call_index, int) or not isinstance(status, str):
         raise InvalidJournalRowError(f"a journal row needs a call index and status, got {row!r}")
-    return Attempt(feed, datetime.fromisoformat(poll_time), call_index, status == Status.OK)
+    vehicles = row.get("vehicle_count")
+    if vehicles is not None and (not isinstance(vehicles, int) or isinstance(vehicles, bool)):
+        raise InvalidJournalRowError(f"a journal row's vehicle_count must be a number, got {row!r}")
+    poll = datetime.fromisoformat(poll_time)
+    return Attempt(feed, poll, call_index, status == Status.OK, vehicles)
 
 
 def _hour(moment: datetime) -> datetime:

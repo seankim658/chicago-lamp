@@ -2,7 +2,7 @@ from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import pytest
-from lamp_collector.feeds import FeedRequest, bus_vehicles, train_positions
+from lamp_collector.feeds import FeedRequest, bus_vehicles, gtfs_realtime, train_positions
 from lamp_collector.fetch import FetchResult
 from lamp_collector.health import HealthCheck
 from lamp_collector.journal import CallRecord, JournalWriter
@@ -32,12 +32,15 @@ def record(
     status: Status = Status.OK,
     call_index: int = 0,
     attempt: int = 1,
+    vehicles: int = 1,
 ) -> None:
+    """Journal one attempt. An answer that ended ok lists the vehicles given."""
     poll = NOW - ago
     poll = poll.replace(microsecond=0)
     result = FetchResult(request, poll, poll, http_status=200, body=b"{}")
     call = CallId(poll, call_index=call_index, attempt=attempt)
-    JournalWriter(store).record(CallRecord(call, result, Reading(status), raw_path=None))
+    reading = Reading(status, vehicle_count=vehicles if status is Status.OK else None)
+    JournalWriter(store).record(CallRecord(call, result, reading, raw_path=None))
 
 
 def both_feeds_ok(store: LocalStore, ago: timedelta) -> None:
@@ -74,6 +77,67 @@ def test_a_poll_with_one_failed_call_is_not_a_success(store: LocalStore, tmp_pat
     record(store, BUS, timedelta(seconds=45), Status.HTTP_ERROR, call_index=1, attempt=2)
 
     assert check(store, tmp_path) == ["bus_vehicles: no successful poll in the last 10 minutes"]
+
+
+def test_polls_that_answer_ok_with_no_vehicles_are_reported(
+    store: LocalStore, tmp_path: Path
+) -> None:
+    record(store, BUS, timedelta(seconds=45))
+    for minutes in range(1, 11):
+        record(store, TRAIN, timedelta(minutes=minutes), vehicles=0)
+
+    assert check(store, tmp_path) == [
+        "train_positions: no poll listed any vehicles in the last 10 minutes, "
+        "though some answered ok"
+    ]
+
+
+def test_empty_answers_after_an_old_success_are_reported_with_its_time(
+    store: LocalStore, tmp_path: Path
+) -> None:
+    record(store, BUS, timedelta(seconds=45))
+    record(store, TRAIN, timedelta(minutes=10, seconds=15))
+    record(store, TRAIN, timedelta(minutes=5), vehicles=0)
+
+    assert check(store, tmp_path) == [
+        "train_positions: no poll listed any vehicles since 05:53:00 UTC, "
+        "though later ones answered ok"
+    ]
+
+
+def test_one_empty_answer_among_polls_with_vehicles_is_healthy(
+    store: LocalStore, tmp_path: Path
+) -> None:
+    both_feeds_ok(store, timedelta(minutes=2))
+    record(store, BUS, timedelta(seconds=45))
+    record(store, TRAIN, timedelta(seconds=45), vehicles=0)
+
+    assert check(store, tmp_path) == []
+
+
+def test_a_bus_call_with_no_vehicles_counts_when_the_poll_lists_some(
+    store: LocalStore, tmp_path: Path
+) -> None:
+    # A call whose routes are all out of service overnight lists none.
+    record(store, TRAIN, timedelta(seconds=45))
+    record(store, BUS, timedelta(seconds=45), call_index=0, vehicles=0)
+    record(store, BUS, timedelta(seconds=45), call_index=1, vehicles=3)
+
+    assert check(store, tmp_path) == []
+
+
+def test_a_feed_that_lists_no_vehicles_succeeds_without_them(
+    store: LocalStore, tmp_path: Path
+) -> None:
+    both_feeds_ok(store, timedelta(seconds=45))
+    trip_updates = gtfs_realtime(Feed.GTFSRT_TRIP_UPDATES)
+    poll = (NOW - timedelta(seconds=45)).replace(microsecond=0)
+    result = FetchResult(trip_updates, poll, poll, http_status=200, body=b"")
+    call = CallId(poll, call_index=0, attempt=1)
+    JournalWriter(store).record(CallRecord(call, result, Reading(Status.OK), raw_path=None))
+    feeds = {*FEEDS, Feed.GTFSRT_TRIP_UPDATES}
+
+    assert HealthCheck(store, tmp_path, feeds, min_free_bytes=0).problems(NOW) == []
 
 
 def test_a_call_that_succeeds_on_its_retry_counts(store: LocalStore, tmp_path: Path) -> None:
