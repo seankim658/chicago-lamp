@@ -27,7 +27,7 @@ from datetime import date
 import duckdb
 from lamp_duck import quote
 
-from .gtfs_times import DAY_SECONDS, gtfs_day_start, gtfs_seconds
+from .gtfs_times import gtfs_day_start, gtfs_seconds, gtfs_service_date
 from .inputs import CompactedFile, InputFiles
 from .tables import (
     BUS_JOURNEY_TRIPS,
@@ -304,9 +304,7 @@ checked AS (
 SELECT {keys}, unmatched_reason,
     CASE WHEN unmatched_reason IS NULL THEN trip_id END AS trip_id,
     CASE WHEN unmatched_reason IS NULL THEN
-        CAST(try_strptime(start_date, '%Y%m%d') AS DATE)
-        + CASE WHEN {gtfs_seconds("start_time")} >= {DAY_SECONDS}
-            AND first_seconds < {DAY_SECONDS} THEN 1 ELSE 0 END
+        {gtfs_service_date("start_date", "start_time", "first_seconds")}
     END AS gtfs_date
 FROM checked
 """  # noqa: S608

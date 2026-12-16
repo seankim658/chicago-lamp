@@ -19,6 +19,22 @@ def gtfs_seconds(time: str) -> str:
     )
 
 
+def gtfs_service_date(start_date: str, start_time: str, first_seconds: str) -> str:
+    """SQL for the date the schedule runs a GTFS-Realtime trip on, or null for an unreadable date.
+
+    CTA dates a bus after midnight by Bus Tracker's 3 a.m. service day and
+    writes its start as 24:00 or later, while the schedule lists the trip on
+    the next date before 24:00. Such a trip runs on the day after its start
+    date. The start date is YYYYMMDD text, the start time a GTFS time, and the
+    first seconds the trip's first time in the schedule.
+    """
+    return (
+        f"(CAST(try_strptime({start_date}, '%Y%m%d') AS DATE) "
+        f"+ CASE WHEN {gtfs_seconds(start_time)} >= {DAY_SECONDS} "
+        f"AND {first_seconds} < {DAY_SECONDS} THEN 1 ELSE 0 END)"
+    )
+
+
 def gtfs_day_start(day: str) -> str:
     """SQL for the instant a date's GTFS times count from, noon minus 12 hours in Chicago."""
     return (
