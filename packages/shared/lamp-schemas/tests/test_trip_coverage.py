@@ -17,6 +17,7 @@ def test_trip_coverage_files_have_their_columns_in_order() -> None:
         "block_start_hour",
         "scheduled_trips",
         "seen_trips",
+        "cancelled_trips",
         "static_version",
         "pipeline_version",
     ]

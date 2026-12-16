@@ -6,10 +6,11 @@ from pathlib import Path
 import duckdb
 import pytest
 from lamp_duck import quote
-from lamp_infer.bus_day import BusGathering
-from lamp_infer.day import DayInference, ModeWork, Workspace
+from lamp_infer.bus_day import BusGathering, GatheredBusDay
+from lamp_infer.bus_events import BusEventOutput
+from lamp_infer.day import DayInference, ModeWork, Output, Workspace
 from lamp_infer.trip_coverage import MIN_TIMED_STOPS, TripCoverageOutput
-from lamp_schemas import SERVICE_DATES_KEY, Mode, trip_coverage_key
+from lamp_schemas import SERVICE_DATES_KEY, Feed, Mode, compacted_key, event_key, trip_coverage_key
 from lamp_storage import LocalStore
 
 DAY = date(2026, 11, 27)
@@ -23,7 +24,7 @@ STOP_FEET = 1000
 
 Row = dict[str, object]
 Gtfs = dict[str, list[tuple[str | None, ...]]]
-CoverageRow = tuple[str | None, int | None, int, int, int]
+CoverageRow = tuple[str | None, int | None, int, int, int, int]
 
 # Every ping and stop here stands at the same spot, so distance along the
 # pattern alone decides which stop a ping is at.
@@ -116,6 +117,30 @@ def naming(
     ]
 
 
+def cancelled(trip_id: str, start_time: str, start_date: date = DAY) -> Row:
+    """A trip update marking the trip CANCELED under its own ID."""
+    return {
+        "trip_trip_id": trip_id,
+        "trip_route_id": "22",
+        "trip_start_date": start_date.strftime("%Y%m%d"),
+        "trip_start_time": start_time,
+        "trip_schedule_relationship": "CANCELED",
+        "timestamp_utc": chicago(DAY, 6),
+    }
+
+
+def modified(affected_trip_id: str, marked_at: datetime, relationship: str = "CANCELED") -> Row:
+    """A trip update of a detoured trip's modification, with no start date, like CTA's."""
+    return {
+        "trip_trip_id": "M1",
+        "trip_route_id": "22",
+        "trip_schedule_relationship": relationship,
+        "trip_modified_trip_modifications_id": "trip_modifications_1",
+        "trip_modified_trip_affected_trip_id": affected_trip_id,
+        "timestamp_utc": marked_at,
+    }
+
+
 @pytest.fixture
 def infer(
     store: LocalStore,
@@ -126,17 +151,21 @@ def infer(
     put_patterns: Callable[..., None],
     put_service_dates: Callable[..., None],
     put_gtfs: Callable[..., None],
+    put_trip_updates: Callable[..., None],
 ) -> Callable[..., list[CoverageRow] | None]:
     """Infer DAY and return its coverage rows, or None when the output failed.
 
-    Each row is route, direction, block start hour, scheduled trips and seen
-    trips.
+    Each row is route, direction, block start hour, scheduled trips, seen
+    trips and cancelled trips. Trip updates go in DAY's collection date, and
+    next_updates in the next one's.
     """
 
     def run(
         schedule: Gtfs,
         *journeys: list[Row],
         positions: Sequence[Row] = (),
+        updates: Sequence[Row] = (),
+        next_updates: Sequence[Row] = (),
         services: Mapping[date, Sequence[str]] | None = None,
         next_version: str = VERSION,
         next_schedule: Gtfs | None = None,
@@ -147,6 +176,8 @@ def infer(
         put_pings(following)
         put_positions(day, *positions)
         put_positions(following)
+        put_trip_updates(day, *updates)
+        put_trip_updates(following, *next_updates)
         put_patterns(day, *STOPS)
         running = {day: ["wk"], following: ["sat"]} if services is None else services
         put_service_dates([(day, VERSION), (following, next_version)], running)
@@ -166,7 +197,9 @@ def infer(
 def read_coverage(store: LocalStore, tmp_path: Path, day: date) -> list[CoverageRow]:
     path = tmp_path / "coverage.parquet"
     path.write_bytes(store.get(trip_coverage_key(Mode.BUS, day)))
-    columns = "route_id, direction_id, block_start_hour, scheduled_trips, seen_trips"
+    columns = (
+        "route_id, direction_id, block_start_hour, scheduled_trips, seen_trips, cancelled_trips"
+    )
     return duckdb.read_parquet(str(path)).select(columns).fetchall()
 
 
@@ -181,7 +214,7 @@ def test_a_block_counts_its_scheduled_trips_and_those_a_journey_was_matched_to(
 
     rows = infer(schedule, journey(start, "8001"), positions=naming(start, "8001", "A", "08:05:00"))
 
-    assert rows == [("22", 0, 6, 2, 1)]
+    assert rows == [("22", 0, 6, 2, 1, 0)]
 
 
 def test_a_trip_two_journeys_were_matched_to_is_seen_once(infer: Infer) -> None:
@@ -198,7 +231,7 @@ def test_a_trip_two_journeys_were_matched_to_is_seen_once(infer: Infer) -> None:
         ],
     )
 
-    assert rows == [("22", 0, 6, 1, 1)]
+    assert rows == [("22", 0, 6, 1, 1, 0)]
 
 
 def test_a_journey_matched_to_no_trip_sees_none(infer: Infer) -> None:
@@ -206,7 +239,7 @@ def test_a_journey_matched_to_no_trip_sees_none(infer: Infer) -> None:
 
     rows = infer(schedule, journey(chicago(DAY, 8), "8001"))
 
-    assert rows == [("22", 0, 6, 1, 0)]
+    assert rows == [("22", 0, 6, 1, 0, 0)]
 
 
 def test_a_seen_trip_counts_in_its_own_block_not_its_journeys(infer: Infer) -> None:
@@ -215,7 +248,7 @@ def test_a_seen_trip_counts_in_its_own_block_not_its_journeys(infer: Infer) -> N
 
     rows = infer(schedule, journey(start, "8001"), positions=naming(start, "8001", "C", "09:05:00"))
 
-    assert rows == [("22", 0, 9, 1, 1)]
+    assert rows == [("22", 0, 9, 1, 1, 0)]
 
 
 def test_each_direction_and_block_is_counted_apart(infer: Infer) -> None:
@@ -234,7 +267,7 @@ def test_each_direction_and_block_is_counted_apart(infer: Infer) -> None:
         ],
     )
 
-    assert rows == [("22", 0, 6, 1, 1), ("22", 0, 15, 1, 0), ("22", 1, 6, 1, 1)]
+    assert rows == [("22", 0, 6, 1, 1, 0), ("22", 0, 15, 1, 0, 0), ("22", 1, 6, 1, 1, 0)]
 
 
 def test_the_night_after_takes_the_next_dates_trips_before_3_am(infer: Infer) -> None:
@@ -245,7 +278,7 @@ def test_the_night_after_takes_the_next_dates_trips_before_3_am(infer: Infer) ->
 
     rows = infer(schedule, journey(start, "8001"), positions=naming(start, "8001", "N", "25:30:00"))
 
-    assert rows == [("22", 0, 24, 1, 1)]
+    assert rows == [("22", 0, 24, 1, 1, 0)]
 
 
 def test_the_night_the_clocks_go_back_counts_times_from_noon_minus_12_hours(
@@ -261,7 +294,7 @@ def test_the_night_the_clocks_go_back_counts_times_from_noon_minus_12_hours(
 
     rows = infer(schedule, bus, positions=named, day=halloween)
 
-    assert rows == [("22", 0, 24, 1, 1)]
+    assert rows == [("22", 0, 24, 1, 1, 0)]
 
 
 def test_the_next_date_may_use_another_gtfs_version(infer: Infer) -> None:
@@ -271,7 +304,7 @@ def test_the_next_date_may_use_another_gtfs_version(infer: Infer) -> None:
         next_schedule=gtfs(("N", "sat", "0", "00:30:00")),
     )
 
-    assert rows == [("22", 0, 21, 1, 0), ("22", 0, 24, 1, 0)]
+    assert rows == [("22", 0, 21, 1, 0, 0), ("22", 0, 24, 1, 0, 0)]
 
 
 def test_only_trips_of_the_services_running_that_day_are_scheduled(infer: Infer) -> None:
@@ -279,7 +312,7 @@ def test_only_trips_of_the_services_running_that_day_are_scheduled(infer: Infer)
 
     rows = infer(schedule)
 
-    assert rows == [("22", 0, 6, 1, 0)]
+    assert rows == [("22", 0, 6, 1, 0, 0)]
 
 
 def test_a_trip_starts_at_its_lowest_stop_sequence_by_number(infer: Infer) -> None:
@@ -292,7 +325,7 @@ def test_a_trip_starts_at_its_lowest_stop_sequence_by_number(infer: Infer) -> No
 
     rows = infer(schedule)
 
-    assert rows == [("22", 0, 9, 1, 0)]
+    assert rows == [("22", 0, 9, 1, 0, 0)]
 
 
 def test_fragments_and_trips_the_date_doesnt_start_see_nothing_and_are_logged(
@@ -313,11 +346,167 @@ def test_fragments_and_trips_the_date_doesnt_start_see_nothing_and_are_logged(
         ],
     )
 
-    assert rows == [("22", 0, 6, 1, 0)]
+    assert rows == [("22", 0, 6, 1, 0, 0)]
     assert (
         "1 scheduled bus trips matched only by journeys with a time at fewer than 5 stops, "
         "and 1 trips seen by a journey that the date's schedule doesn't start"
     ) in caplog.text
+
+
+def test_a_trip_cancelled_under_its_own_id_and_not_seen_is_cancelled(infer: Infer) -> None:
+    schedule = gtfs(("A", "wk", "0", "08:05:00"), ("B", "wk", "0", "08:20:00"))
+    start = chicago(DAY, 8)
+
+    rows = infer(
+        schedule,
+        journey(start, "8001"),
+        positions=naming(start, "8001", "A", "08:05:00"),
+        updates=[cancelled("B", "08:20:00")],
+    )
+
+    assert rows == [("22", 0, 6, 2, 1, 1)]
+
+
+def test_a_cancelled_trip_that_was_seen_counts_as_seen(infer: Infer) -> None:
+    schedule = gtfs(("A", "wk", "0", "08:05:00"))
+    start = chicago(DAY, 8)
+
+    rows = infer(
+        schedule,
+        journey(start, "8001"),
+        positions=naming(start, "8001", "A", "08:05:00"),
+        updates=[cancelled("A", "08:05:00")],
+    )
+
+    assert rows == [("22", 0, 6, 1, 1, 0)]
+
+
+def test_a_cancellation_of_the_same_trip_on_another_date_cancels_nothing(infer: Infer) -> None:
+    schedule = gtfs(("B", "wk", "0", "08:20:00"))
+
+    rows = infer(schedule, updates=[cancelled("B", "08:20:00", start_date=NEXT)])
+
+    assert rows == [("22", 0, 6, 1, 0, 0)]
+
+
+def test_a_cancellation_past_24_00_cancels_the_next_dates_trip_before_3_am(infer: Infer) -> None:
+    schedule = gtfs(("N", "sat", "0", "01:30:00"))
+
+    rows = infer(schedule, updates=[cancelled("N", "25:30:00")])
+
+    assert rows == [("22", 0, 24, 1, 0, 1)]
+
+
+def test_a_cancellation_in_the_next_collection_dates_trip_updates_counts(infer: Infer) -> None:
+    schedule = gtfs(("N", "sat", "0", "01:30:00"))
+
+    rows = infer(schedule, next_updates=[cancelled("N", "25:30:00")])
+
+    assert rows == [("22", 0, 24, 1, 0, 1)]
+
+
+@pytest.mark.parametrize(
+    ("marked_at", "expected"),
+    [
+        (chicago(DAY, 2, 59), 0),
+        (chicago(DAY, 3), 1),
+        (chicago(NEXT, 2, 59), 1),
+        (chicago(NEXT, 3), 0),
+    ],
+)
+def test_a_modification_cancels_the_dates_trip_only_when_marked_within_the_date(
+    infer: Infer, marked_at: datetime, expected: int
+) -> None:
+    schedule = gtfs(("B", "wk", "0", "08:20:00"))
+
+    rows = infer(schedule, updates=[modified("B", marked_at)])
+
+    assert rows == [("22", 0, 6, 1, 0, expected)]
+
+
+def test_a_modification_marked_only_scheduled_cancels_nothing(infer: Infer) -> None:
+    schedule = gtfs(("B", "wk", "0", "08:20:00"))
+
+    rows = infer(schedule, updates=[modified("B", chicago(DAY, 8), relationship="SCHEDULED")])
+
+    assert rows == [("22", 0, 6, 1, 0, 0)]
+
+
+def test_the_share_leaves_out_cancelled_trips_and_the_kinds_of_mark_are_logged(
+    infer: Infer, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.INFO)
+    schedule = gtfs(
+        ("A", "wk", "0", "08:05:00"), ("B", "wk", "0", "08:20:00"), ("C", "wk", "0", "08:40:00")
+    )
+    start = chicago(DAY, 8)
+
+    infer(
+        schedule,
+        journey(start, "8001"),
+        positions=naming(start, "8001", "A", "08:05:00"),
+        updates=[
+            cancelled("A", "08:05:00"),
+            cancelled("B", "08:20:00"),
+            modified("C", chicago(DAY, 8, 30)),
+        ],
+    )
+
+    assert (
+        "service date 2026-11-27: 1 of 3 scheduled bus trips seen and 2 cancelled, "
+        "so 100.0% of those not cancelled were seen"
+    ) in caplog.text
+    assert (
+        "1 scheduled bus trips cancelled under their own trip ID and 1 through a trip "
+        "modification, and 1 marked cancelled but seen"
+    ) in caplog.text
+
+
+def test_a_date_whose_trips_were_all_cancelled_logs_no_share(
+    infer: Infer, caplog: pytest.LogCaptureFixture
+) -> None:
+    schedule = gtfs(("B", "wk", "0", "08:20:00"))
+
+    infer(schedule, updates=[cancelled("B", "08:20:00")])
+
+    assert "all 1 scheduled bus trips were cancelled, so no share" in caplog.text
+
+
+def test_a_missing_trip_updates_file_fails_the_coverage_alone(
+    store: LocalStore,
+    work_dir: Path,
+    put_pings: Callable[..., None],
+    put_positions: Callable[..., None],
+    put_trip_updates: Callable[..., None],
+    put_patterns: Callable[..., None],
+    put_service_dates: Callable[..., None],
+    put_gtfs: Callable[..., None],
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    put_pings(DAY, *journey(chicago(DAY, 8), "8001"))
+    put_pings(NEXT)
+    for day in (DAY, NEXT):
+        put_positions(day)
+    put_trip_updates(DAY)
+    put_patterns(DAY, *STOPS)
+    put_service_dates([(DAY, VERSION), (NEXT, VERSION)], {DAY: ["wk"], NEXT: ["sat"]})
+    put_gtfs(VERSION, **gtfs(("A", "wk", "0", "08:05:00")))
+    outputs: list[Output[GatheredBusDay]] = [
+        BusEventOutput(store, "0.0.0"),
+        TripCoverageOutput(store, "0.0.0"),
+    ]
+
+    inferred = DayInference(Workspace(work_dir), [ModeWork(BusGathering(store), outputs)]).infer(
+        DAY
+    )
+
+    assert not inferred
+    assert store.exists(event_key(Mode.BUS, DAY))
+    assert not store.exists(trip_coverage_key(Mode.BUS, DAY))
+    missing = compacted_key(Feed.GTFSRT_TRIP_UPDATES, NEXT)
+    assert (
+        f"could not write bus trip coverage for service date 2026-11-27: {missing}" in caplog.text
+    )
 
 
 def test_the_days_share_of_scheduled_trips_seen_is_logged(
@@ -329,7 +518,10 @@ def test_the_days_share_of_scheduled_trips_seen_is_logged(
 
     infer(schedule, journey(start, "8001"), positions=naming(start, "8001", "A", "08:05:00"))
 
-    assert "service date 2026-11-27: 1 of 2 scheduled bus trips seen (50.0%)" in caplog.text
+    assert (
+        "service date 2026-11-27: 1 of 2 scheduled bus trips seen and 0 cancelled, "
+        "so 50.0% of those not cancelled were seen"
+    ) in caplog.text
 
 
 def test_a_trip_whose_start_cant_be_read_fails_the_output(
@@ -347,12 +539,14 @@ def test_a_map_written_before_it_listed_services_fails_the_output(
     tmp_path: Path,
     put_pings: Callable[..., None],
     put_positions: Callable[..., None],
+    put_trip_updates: Callable[..., None],
     put_service_dates: Callable[..., None],
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     for day in (DAY, NEXT):
         put_pings(day)
         put_positions(day)
+        put_trip_updates(day)
     put_service_dates([(DAY, VERSION)])
     old_map = tmp_path / "old_map.parquet"
     duckdb.execute(

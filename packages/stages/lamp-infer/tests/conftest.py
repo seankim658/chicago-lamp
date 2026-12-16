@@ -12,6 +12,7 @@ from lamp_schemas import (
     BUS_PATTERN_TABLE,
     BUS_VEHICLE_TABLE,
     EVENT_COLUMNS,
+    GTFSRT_TRIP_UPDATE_TABLE,
     GTFSRT_VEHICLE_POSITION_TABLE,
     SERVICE_DATE_COLUMNS,
     SERVICE_DATES_KEY,
@@ -100,6 +101,18 @@ def put_positions(store: LocalStore, tmp_path: Path) -> Callable[..., None]:
         rows = ping_rows(columns, positions)
         key = compacted_key(Feed.GTFSRT_VEHICLE_POSITIONS, day)
         store.put(key, parquet(tmp_path, columns, rows))
+
+    return put
+
+
+@pytest.fixture
+def put_trip_updates(store: LocalStore, tmp_path: Path) -> Callable[..., None]:
+    """Store a collection date's compacted GTFS-Realtime trip updates, unset fields null."""
+
+    def put(day: date, *updates: Ping) -> None:
+        columns = GTFSRT_TRIP_UPDATE_TABLE.columns
+        rows = ping_rows(columns, updates)
+        store.put(compacted_key(Feed.GTFSRT_TRIP_UPDATES, day), parquet(tmp_path, columns, rows))
 
     return put
 
