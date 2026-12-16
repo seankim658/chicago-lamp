@@ -43,10 +43,12 @@ The schedule download and the nightly steps alert the maintainer too, when they 
 
 ## How the archive checks itself
 
-Besides the rules every file must pass before it is stored (see [buses](buses.md#8-check-before-storing) and [trains](trains.md#6-check-before-storing)), each night compares the bus journeys seen with the trips CTA's schedule planned.
+Besides the rules every file must pass before it is stored (see [buses](buses.md#8-check-before-storing) and [trains](trains.md#6-check-before-storing)), each night compares the bus trips CTA's schedule planned with the journeys seen.
 
-Bus Tracker doesn't say which scheduled trip a bus is running, so the two can't be matched one by one. Instead, each route and direction is split into blocks of 3 hours, from 3 a.m. to 3 a.m. the next day, and each block counts the trips the schedule starts in it and the journeys seen starting in it. A journey counts only when it has a route, a direction and a time at 5 or more stops, so a fragment of a journey doesn't count as a trip. A block's seen trips are the smaller of its two counts, so an extra or split journey never makes up for a trip that wasn't seen. The day's share is its seen trips over its scheduled trips.
+Each bus journey is matched to the scheduled trip CTA's GTFS-Realtime feed names for its bus (see [buses](buses.md#7-match-to-ctas-schedule)). A scheduled trip counts as seen when a journey with a time at 5 or more stops is matched to it, so a fragment of a journey doesn't count. A trip counts once however many journeys are matched to it, so a journey that splits in two never counts twice.
+
+CTA's trip updates also mark the trips it cancels, by the trip's own ID or, for a detoured trip, through the detour. A cancelled trip that no journey ran is left out, since there was nothing to collect. A cancelled trip that a journey did run counts as seen. The day's share is its seen trips over its scheduled trips less the cancelled ones. Each route and direction is also split into blocks of 3 hours, from 3 a.m. to 3 a.m. the next day, to show when in the day trips went unseen.
 
 <CoverageFigure />
 
-A trip can be missing because collection missed it or because CTA didn't run it, and the count can't tell those apart. There is no such count for trains.
+A trip CTA didn't run but never marked cancelled still counts as not seen, since nothing tells it apart from a trip collection missed. There is no such count for trains.

@@ -22,6 +22,8 @@ export interface CoverageChartLayout {
 	/** Each note is a bold first line, then any plain lines. */
 	readonly extraNote: readonly string[];
 	readonly fragmentNote: readonly string[];
+	/** The cancelled trip's note, which sits beside its square. */
+	readonly cancelledNote: readonly string[];
 	/** Whether the extra journey's note sits beside it, rather than above. */
 	readonly extraNoteBeside: boolean;
 }
@@ -39,8 +41,9 @@ export const COVERAGE_WIDE: CoverageChartLayout = {
 	edgeLabels: ['3 a.m.', '6', '9', 'Noon', '3 p.m.', '6', '9', 'Midnight', '3 a.m.'],
 	countLabel: (seen, scheduled) => `${seen} of ${scheduled}`,
 	failingNote: ['Collection failing'],
-	extraNote: ['Split journey', 'an extra, not counted'],
+	extraNote: ['Split journey', 'same trip, counted once'],
 	fragmentNote: ['Fragment, 3 stops,', 'not counted'],
+	cancelledNote: ['Cancelled by CTA', 'left out of the share'],
 	extraNoteBeside: true
 };
 
@@ -59,6 +62,7 @@ export const COVERAGE_COMPACT: CoverageChartLayout = {
 	failingNote: ['Collection', 'failing'],
 	extraNote: ['Extra'],
 	fragmentNote: ['Fragment'],
+	cancelledNote: ['Cancelled'],
 	extraNoteBeside: false
 };
 

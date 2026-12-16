@@ -58,8 +58,36 @@
 	{#each example.blocks as block, index (block.startHour)}
 		{@const middle = columnMiddle(layout, index)}
 		{@const x = middle - layout.square / 2}
+		{@const running = block.scheduled - block.cancelled}
 		{#each range(block.scheduled) as position (position)}
-			{#if position < block.seen}
+			{#if position >= running}
+				{@const y = squareTop(layout, position)}
+				<rect
+					x={x + 0.75}
+					y={y + 0.75}
+					width={layout.square - 1.5}
+					height={layout.square - 1.5}
+					rx="2"
+					fill="none"
+					stroke-width="1.5"
+					class="stroke-ink-muted"
+				/>
+				<line
+					x1={x + 2.5}
+					y1={y + layout.square - 2.5}
+					x2={x + layout.square - 2.5}
+					y2={y + 2.5}
+					stroke-width="1.5"
+					class="stroke-ink-muted"
+				/>
+				{@render note(
+					middle + layout.square / 2 + 6,
+					y + layout.square - 3,
+					layout.cancelledNote,
+					'start',
+					true
+				)}
+			{:else if position < block.seen}
 				<rect
 					{x}
 					y={squareTop(layout, position)}
@@ -123,9 +151,9 @@
 			y={layout.base + 16}
 			text-anchor="middle"
 			font-size={layout.noteSize}
-			class={['font-semibold', block.seen === block.scheduled ? 'fill-ink-primary' : 'fill-accent']}
+			class={['font-semibold', block.seen === running ? 'fill-ink-primary' : 'fill-accent']}
 		>
-			{layout.countLabel(block.seen, block.scheduled)}
+			{layout.countLabel(block.seen, running)}
 		</text>
 	{/each}
 
