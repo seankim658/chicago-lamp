@@ -20,16 +20,28 @@ MakeConnection = Callable[..., duckdb.DuckDBPyConnection]
 PutPatterns = Callable[..., None]
 Crossing = tuple[object, ...]
 
+# Every ping and stop here stands at the same spot, so distance along the
+# pattern alone decides which stop a ping is at.
+PING_PLACE = {"lat": "41.8781", "lon": "-87.6298"}
+STOP_PLACE = {"lat": 41.8781, "lon": -87.6298}
+# A degree of latitude on a sphere the earth's mean size.
+FEET_PER_DEGREE_OF_LATITUDE = 364_812
+
 
 def ping(seconds: int, pdist: int, pid: int = 501) -> Row:
     instant = START + timedelta(seconds=seconds)
     trip = {"tatripid": "T1", "stsd": DAY.isoformat(), "vid": "1001", "pid": pid}
-    return {"poll_time_utc": instant, "tmstmp_utc": instant, "pdist": pdist, **trip}
+    return {"poll_time_utc": instant, "tmstmp_utc": instant, "pdist": pdist, **trip, **PING_PLACE}
 
 
 def stop(seq: int, pdist: float, pid: int = 501, **fields: object) -> Row:
     point = {"pid": pid, "point_list": "pt", "seq": seq, "typ": "S", "stpid": f"S{seq}"}
-    return {**point, "pdist": pdist, **fields}
+    return {**point, "pdist": pdist, **STOP_PLACE, **fields}
+
+
+def moved_north(row: Row, feet: float) -> Row:
+    """The ping, reported the given distance north of where every stop stands."""
+    return {**row, "lat": str(float(STOP_PLACE["lat"]) + feet / FEET_PER_DEGREE_OF_LATITUDE)}
 
 
 def at(seconds: int) -> datetime:
@@ -67,7 +79,13 @@ def test_a_stop_between_two_pings_is_crossed_in_proportion_to_distance(cross: Cr
 
     assert crossings == [("S1", at(15), "interpolated", at(15), "interpolated", None)]
     assert counts == CrossingCounts(
-        stops=1, observed=0, interpolated=1, too_far_apart=0, too_fast=0, unbracketed=0
+        stops=1,
+        observed=0,
+        interpolated=1,
+        too_far_apart=0,
+        too_fast=0,
+        unbracketed=0,
+        away_from_stop=0,
     )
 
 
@@ -100,6 +118,57 @@ def test_a_bus_standing_at_a_stop_is_seen_there_for_as_long_as_it_stood(cross: C
     crossings, _ = cross([stop(1, 520.0)], ping(0, 500), ping(60, 500), ping(120, 800))
 
     assert crossings == [("S1", at(0), "observed", at(60), "observed", 60)]
+
+
+def test_a_bus_off_its_route_at_the_first_stops_distance_is_not_seen_there(
+    cross: Cross,
+) -> None:
+    # Bus Tracker reports a distance of 0 for a bus that hasn't joined its
+    # pattern, wherever it is, here 2 miles away.
+    away = 10_560
+    stops = [stop(1, 0.0), stop(2, 3000.0)]
+    pings = [moved_north(ping(0, 0), away), moved_north(ping(30, 0), away)]
+
+    crossings, counts = cross(stops, *pings, ping(60, 2800), ping(90, 3200))
+
+    assert crossings[0] == ("S1", None, None, None, None, None)
+    assert crossings[1][2] == "interpolated"
+    assert counts.observed == 0
+    assert counts.away_from_stop == 2
+
+
+def test_a_bus_laying_over_a_little_way_from_its_stop_is_seen_there(cross: Cross) -> None:
+    pings = [moved_north(ping(0, 0), 250), moved_north(ping(300, 0), 250)]
+
+    crossings, counts = cross([stop(1, 0.0)], *pings, ping(330, 200))
+
+    assert crossings == [("S1", at(0), "observed", at(300), "observed", 300)]
+    assert counts.away_from_stop == 0
+
+
+def test_a_ping_further_from_its_stop_than_a_bus_lays_over_is_not_there(cross: Cross) -> None:
+    pings = [moved_north(ping(0, 0), 350), moved_north(ping(300, 0), 350)]
+
+    crossings, counts = cross([stop(1, 0.0)], *pings, ping(330, 200))
+
+    assert crossings == [("S1", None, None, None, None, None)]
+    assert counts.away_from_stop == 2
+
+
+def test_a_ping_with_no_position_is_at_no_stop(cross: Cross) -> None:
+    pings = [{**ping(0, 0), "lat": ""}, {**ping(60, 0), "lon": None}]
+
+    crossings, counts = cross([stop(1, 0.0)], *pings, ping(90, 200))
+
+    assert crossings == [("S1", None, None, None, None, None)]
+    assert counts.away_from_stop == 2
+
+
+def test_no_ping_is_at_a_stop_with_no_position(cross: Cross) -> None:
+    crossings, counts = cross([stop(1, 0.0, lat=None)], ping(0, 0), ping(60, 0), ping(90, 200))
+
+    assert crossings == [("S1", None, None, None, None, None)]
+    assert counts.away_from_stop == 2
 
 
 def test_a_ping_within_the_radius_of_two_stops_counts_toward_the_nearer_one(
@@ -163,7 +232,13 @@ def test_pings_further_apart_than_the_gap_limit_leave_the_stop_without_times(
 
     assert crossings == [("S1", None, None, None, None, None)]
     assert counts == CrossingCounts(
-        stops=1, observed=0, interpolated=0, too_far_apart=1, too_fast=0, unbracketed=0
+        stops=1,
+        observed=0,
+        interpolated=0,
+        too_far_apart=1,
+        too_fast=0,
+        unbracketed=0,
+        away_from_stop=0,
     )
 
 
@@ -189,7 +264,13 @@ def test_a_step_faster_than_a_bus_goes_leaves_its_stops_without_times(cross: Cro
         ("S3", at(43), "interpolated", at(43), "interpolated", None),
     ]
     assert counts == CrossingCounts(
-        stops=3, observed=0, interpolated=1, too_far_apart=0, too_fast=2, unbracketed=0
+        stops=3,
+        observed=0,
+        interpolated=1,
+        too_far_apart=0,
+        too_fast=2,
+        unbracketed=0,
+        away_from_stop=0,
     )
 
 

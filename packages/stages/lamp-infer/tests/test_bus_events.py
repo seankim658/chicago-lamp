@@ -24,6 +24,11 @@ PutGtfs = Callable[..., None]
 Gtfs = dict[str, list[tuple[str | None, ...]]]
 PutServiceDates = Callable[[Sequence[tuple[date, str]]], None]
 
+# Every ping and stop here stands at the same spot, so distance along the
+# pattern alone decides which stop a ping is at.
+PING_PLACE = {"lat": "41.8781", "lon": "-87.6298"}
+STOP_PLACE = {"lat": 41.8781, "lon": -87.6298}
+
 
 def at(seconds: int) -> datetime:
     return START + timedelta(seconds=seconds)
@@ -32,7 +37,8 @@ def at(seconds: int) -> datetime:
 def ping(seconds: int, pdist: int, psgld: str = "EMPTY", pid: int = 501) -> Row:
     trip = {"tatripid": "1053", "stsd": DAY.isoformat(), "vid": "8001", "pid": pid, "rt": "22"}
     instant = at(seconds)
-    return {"poll_time_utc": instant, "tmstmp_utc": instant, "pdist": pdist, "psgld": psgld, **trip}
+    place = {"pdist": pdist, "psgld": psgld, **PING_PLACE}
+    return {"poll_time_utc": instant, "tmstmp_utc": instant, **place, **trip}
 
 
 def stop(
@@ -40,7 +46,7 @@ def stop(
 ) -> Row:
     stop_id = f"S{seq}" if stpid is None else stpid
     point = {"pid": pid, "rtdir": rtdir, "point_list": "pt", "seq": seq, "typ": "S"}
-    return {**point, "stpid": stop_id, "pdist": pdist}
+    return {**point, "stpid": stop_id, "pdist": pdist, **STOP_PLACE}
 
 
 # A GTFS version with route 22 running north as direction 0 and south as 1,

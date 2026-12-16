@@ -27,6 +27,11 @@ Row = dict[str, object]
 Gtfs = dict[str, list[tuple[str | None, ...]]]
 CoverageRow = tuple[str | None, int | None, int, int, int, int]
 
+# Every ping and stop here stands at the same spot, so distance along the
+# pattern alone decides which stop a ping is at.
+PING_PLACE = {"lat": "41.8781", "lon": "-87.6298"}
+STOP_PLACE = {"lat": 41.8781, "lon": -87.6298}
+
 
 def chicago(day: date, hour: int, minute: int = 0) -> datetime:
     """An instant given as Chicago standard time, which late November is in."""
@@ -44,7 +49,13 @@ def journey(
     for index in range(stops):
         instant = start + timedelta(minutes=index)
         pings.append(
-            {"poll_time_utc": instant, "tmstmp_utc": instant, "pdist": index * STOP_FEET, **trip}
+            {
+                "poll_time_utc": instant,
+                "tmstmp_utc": instant,
+                "pdist": index * STOP_FEET,
+                **trip,
+                **PING_PLACE,
+            }
         )
     return pings
 
@@ -52,7 +63,13 @@ def journey(
 def pattern(pid: int, rtdir: str) -> list[Row]:
     point = {"pid": pid, "rtdir": rtdir, "point_list": "pt", "typ": "S"}
     return [
-        {**point, "seq": seq, "stpid": f"S{seq}", "pdist": float((seq - 1) * STOP_FEET)}
+        {
+            **point,
+            "seq": seq,
+            "stpid": f"S{seq}",
+            "pdist": float((seq - 1) * STOP_FEET),
+            **STOP_PLACE,
+        }
         for seq in range(1, STOP_COUNT + 1)
     ]
 

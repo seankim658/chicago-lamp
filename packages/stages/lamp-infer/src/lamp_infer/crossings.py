@@ -3,7 +3,11 @@
 A segment passed a stop when the stop's distance lies between the segment's
 first and last ping. A ping within the stop radius of a stop of its pattern is
 at the nearest one, or the earlier of two equally near, so two stops closer
-together than twice the radius never share a ping. When two or more of a
+together than twice the radius never share a ping. It is at that stop only
+when the position it reported is also near the stop's, since a bus that hasn't
+joined its pattern yet reports the pattern's start wherever it is. A ping
+without a position, or a stop without one, can't be checked, so the ping is at
+no stop. When two or more of a
 segment's pings are at a stop, the bus was seen there: arrival is the first of
 them and departure the last, and dwell is the time between. Since a segment's
 pings never go back along its pattern, each stop's pings then come after the
@@ -32,11 +36,19 @@ GAP_LIMIT_SECONDS = 120
 SPEED_LIMIT_FEET_PER_SECOND = 88
 # About a bus length plus GPS error, so a ping this close is at the stop.
 STOP_RADIUS_FEET = 100
+# A bus laying over can stand this far from where its pattern puts the stop.
+STOP_PLACE_FEET = 300
+# The earth's mean radius, 6,371 km.
+EARTH_RADIUS_FEET = 20_902_231
 
 
 @dataclass(frozen=True)
 class CrossingCounts:
-    """How many stops trips passed, and how each one's times were found."""
+    """How many stops trips passed, and how each one's times were found.
+
+    away_from_stop counts pings near a stop's distance that weren't at the stop,
+    since their position was too far from it or unknown.
+    """
 
     stops: int
     observed: int
@@ -44,16 +56,19 @@ class CrossingCounts:
     too_far_apart: int
     too_fast: int
     unbracketed: int
+    away_from_stop: int
 
 
 def build_stop_crossings(connection: duckdb.DuckDBPyConnection) -> CrossingCounts:
     """Create the stop crossing table from the trip, segment and pattern stop tables."""
+    connection.execute(_CREATE_NEAREST)
     connection.execute(_CREATE_PASSED)
     connection.execute(_CREATE_CROSSINGS)
-    connection.execute(f"DROP TABLE {_PASSED}")
     row = connection.execute(_COUNT).fetchone()
     if row is None:
         raise duckdb.Error("DuckDB returned no counts of stop crossings")
+    for table in (_PASSED, _NEAREST):
+        connection.execute(f"DROP TABLE {table}")
     return CrossingCounts(*row)
 
 
@@ -80,10 +95,24 @@ JOIN {BUS_PATTERN_STOPS} st ON st.pid = sp.pid AND st.fetched_on = sp.fetched_on
 WHERE st.pdist BETWEEN r.first_pdist AND r.last_pdist
 """  # noqa: S608
 
+_NEAREST = "bus_nearest_stops"
+
+# The great-circle distance between the ping and the stop, null when either
+# has no position. least() keeps rounding from taking asin past its domain.
+_FEET_APART = (
+    f"{EARTH_RADIUS_FEET} * 2 * asin(least(1, sqrt("
+    "pow(sin(radians(st.lat - p.lat) / 2), 2) "
+    "+ cos(radians(p.lat)) * cos(radians(st.lat)) * pow(sin(radians(st.lon - p.lon) / 2), 2)"
+    ")))"
+)
+
 # Each ping within the stop radius of a stop of its segment's pattern, with the
-# nearest such stop, or the earlier of two equally near.
-_AT_STOP = f"""
-SELECT p.tatripid, p.vid, p.segment, p.tmstmp_utc, st.seq AS stop_seq
+# nearest such stop, or the earlier of two equally near, and whether its
+# position puts it at that stop.
+_CREATE_NEAREST = f"""
+CREATE TEMP TABLE {_NEAREST} AS
+SELECT p.tatripid, p.vid, p.segment, p.tmstmp_utc, st.seq AS stop_seq,
+    coalesce({_FEET_APART} <= {STOP_PLACE_FEET}, false) AS placed
 FROM {BUS_TRIP_PINGS} p
 JOIN {BUS_SEGMENT_PATTERNS} sp USING ({_SEGMENT})
 JOIN {BUS_PATTERN_STOPS} st
@@ -94,6 +123,9 @@ QUALIFY row_number() OVER (
     ORDER BY abs(p.pdist - st.pdist), st.seq
 ) = 1
 """  # noqa: S608
+
+# Each ping at a stop.
+_AT_STOP = f"SELECT * FROM {_NEAREST} WHERE placed"  # noqa: S608
 
 # How many of each segment's pings were at each stop, and the first and last.
 _NEAR = f"""
@@ -173,6 +205,7 @@ SELECT count(*),
     count(*) FILTER (WHERE arrival_method = '{TimeMethod.INTERPOLATED}'),
     count(*) FILTER (WHERE too_far_apart),
     count(*) FILTER (WHERE too_fast),
-    count(*) FILTER (WHERE arrival_method IS NULL AND NOT too_far_apart AND NOT too_fast)
+    count(*) FILTER (WHERE arrival_method IS NULL AND NOT too_far_apart AND NOT too_fast),
+    (SELECT count(*) FROM {_NEAREST} WHERE NOT placed)
 FROM {BUS_STOP_CROSSINGS}
 """  # noqa: S608

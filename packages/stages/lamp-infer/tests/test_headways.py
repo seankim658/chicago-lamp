@@ -23,6 +23,11 @@ MakeConnection = Callable[..., duckdb.DuckDBPyConnection]
 PutPatterns = Callable[..., None]
 Headway = tuple[str, object]
 
+# Every ping and stop here stands at the same spot, so distance along the
+# pattern alone decides which stop a ping is at.
+PING_PLACE = {"lat": "41.8781", "lon": "-87.6298"}
+STOP_PLACE = {"lat": 41.8781, "lon": -87.6298}
+
 NORTH = 501
 SOUTH = 502
 NORTH_BRANCH = 503
@@ -34,13 +39,15 @@ def bus(vid: str, *steps: tuple[int, int], pid: int = NORTH, **fields: object) -
     pings: list[Row] = []
     for seconds, pdist in steps:
         instant = START + timedelta(seconds=seconds)
-        pings.append({"poll_time_utc": instant, "tmstmp_utc": instant, "pdist": pdist, **trip})
+        pings.append(
+            {"poll_time_utc": instant, "tmstmp_utc": instant, "pdist": pdist, **trip, **PING_PLACE}
+        )
     return [{**ping, **fields} for ping in pings]
 
 
 def stop(pid: int, rtdir: str, stpid: str = "S1", pdist: float = 500.0) -> Row:
     point = {"pid": pid, "rtdir": rtdir, "point_list": "pt", "seq": 1, "typ": "S"}
-    return {**point, "stpid": stpid, "pdist": pdist}
+    return {**point, "stpid": stpid, "pdist": pdist, **STOP_PLACE}
 
 
 STOPS = [stop(NORTH, "Northbound"), stop(SOUTH, "Southbound"), stop(NORTH_BRANCH, "Northbound")]

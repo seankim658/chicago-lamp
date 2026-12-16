@@ -179,9 +179,11 @@ def test_a_trip_past_midnight_keeps_its_service_date_and_times_every_stop(
 def test_a_bus_that_joins_its_route_partway_has_no_times_at_the_stops_it_skipped(
     recorded: RecordedDay,
 ) -> None:
+    # The bus reports its pattern's start while it drives there, so its first
+    # stop has no time either.
     stops = recorded.trip("a bus off its route")
     untimed = untimed_run(stops)
     joined = untimed[-1] + 1
 
-    assert untimed[0] == stops[0].sequence + 1
+    assert untimed[0] == stops[0].sequence
     assert all(stop.timed for stop in stops if stop.sequence >= joined)

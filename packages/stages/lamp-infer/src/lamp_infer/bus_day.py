@@ -128,7 +128,8 @@ def _log_gathered(gathered: GatheredBusDay) -> None:
     logger.info(
         "service date %s: %d stops passed, %d observed, %d interpolated, "
         "%d between pings too far apart, %d between pings further apart than a bus can go, "
-        "%d with no ping short of the stop",
+        "%d with no ping short of the stop, "
+        "%d pings near a stop's distance turned away as too far from its position or unknown",
         day,
         crossings.stops,
         crossings.observed,
@@ -136,6 +137,7 @@ def _log_gathered(gathered: GatheredBusDay) -> None:
         crossings.too_far_apart,
         crossings.too_fast,
         crossings.unbracketed,
+        crossings.away_from_stop,
     )
     headways = gathered.headways
     logger.info(
