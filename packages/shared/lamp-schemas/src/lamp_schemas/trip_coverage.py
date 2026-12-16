@@ -1,7 +1,7 @@
 """The trip coverage files inference writes, one per mode and service date.
 
-Each row compares, for one route, direction and block of hours, the trips the
-schedule starts with the journeys observed starting. A block's hours count
+Each row counts, for one route, direction and block of hours, the trips the
+schedule starts and how many of them were seen. A block's hours count
 from midnight on the service date, as GTFS counts them, so a block can run
 past midnight into the next day.
 """
@@ -22,8 +22,7 @@ TRIP_COVERAGE_COLUMNS = (
     # The hour after midnight on the service date at which the block starts.
     Column("block_start_hour", ColumnType.INTEGER),
     Column("scheduled_trips", ColumnType.INTEGER),
-    Column("observed_journeys", ColumnType.INTEGER),
-    # The smaller of the two counts, so extra journeys never make up for missing trips.
+    # The scheduled trips a journey with a time at enough stops was matched to.
     Column("seen_trips", ColumnType.INTEGER),
     # The SHA-256 of the GTFS zip mapped to the service date.
     Column("static_version", ColumnType.TEXT),

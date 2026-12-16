@@ -1,4 +1,4 @@
-"""The bus trip coverage file of a service date, scheduled trips against observed journeys.
+"""The bus trip coverage file of a service date, its scheduled trips and how many were seen.
 
 Bus Tracker's service date runs from about 3 a.m. to 3 a.m. the next day,
 while the schedule's starts at midnight. So the date's scheduled trips are
@@ -7,14 +7,12 @@ those of the next date's that start before 3 a.m. A trip starts at the time of
 its lowest stop_sequence. Times count from noon minus 12 hours, as GTFS counts
 them, so they stay right on the nights the clocks change.
 
-Each block of 3 hours, from 3 a.m. to 3 a.m. the next day, counts per GTFS
-route and direction the trips that start in it and the journeys that start in
-it. A journey starts at its first stop with a time, and counts only when it
-has a route, a direction and a time at enough stops to be more than a
-fragment. A block's seen trips are the smaller of its two counts, so a split
-or extra journey never makes up for a trip that wasn't seen. Journeys can't be
-matched to trips one by one, since Bus Tracker's IDs don't name GTFS trips and
-a late bus fits the next trip's times as well as its own.
+A scheduled trip is seen when a bus journey with a time at enough stops to be
+more than a fragment is matched to it, on the date the schedule runs it. A
+trip counts once however many journeys are matched to it, so a split journey
+never makes up for a trip that wasn't seen. Each block of 3 hours, from 3 a.m.
+to 3 a.m. the next day, counts per GTFS route and direction the trips that
+start in it and how many of them were seen.
 """
 
 import logging
@@ -30,15 +28,10 @@ from lamp_storage import Store
 from .bus_day import GatheredBusDay
 from .day import Written
 from .gtfs_ids import BUS_ROUTE_TYPE
-from .gtfs_times import DAY_SECONDS, gtfs_day_start, gtfs_seconds
+from .gtfs_times import DAY_SECONDS, gtfs_seconds
 from .inputs import InputFiles, InvalidInputError
 from .schedule import ScheduledDay, scheduled_day
-from .tables import (
-    BUS_SEGMENT_JOURNEYS,
-    BUS_STOP_CROSSINGS,
-    GTFS_BUS_DIRECTIONS,
-    GTFS_BUS_ROUTES,
-)
+from .tables import BUS_JOURNEY_TRIPS, BUS_SEGMENT_JOURNEYS, BUS_STOP_CROSSINGS
 
 logger = logging.getLogger(__name__)
 
@@ -52,25 +45,25 @@ MIN_TIMED_STOPS = 5
 
 @dataclass(frozen=True)
 class CoverageCounts:
-    """The date's trips seen and scheduled, and the journeys left out of the count, by reason."""
+    """The date's trips seen and scheduled, and the matches that saw none of them."""
 
     seen_trips: int
     scheduled_trips: int
-    observed_journeys: int
-    without_route_or_direction: int
-    too_few_timed_stops: int
-    outside_the_date: int
+    matched_only_by_fragments: int
+    seen_off_the_schedule: int
 
 
 @dataclass(frozen=True)
 class _Selection:
     """The trips of one service date's services that start within a range of seconds.
 
-    The shift moves the date's times onto the hours of the service date being
-    covered, so the next date's 1 a.m. becomes hour 25.
+    The GTFS date is the date the schedule runs them on. The shift moves their
+    times onto the hours of the service date being covered, so the next
+    date's 1 a.m. becomes hour 25.
     """
 
     services: ScheduledDay
+    gtfs_date: date
     first_second: int
     end_second: int
     shift_seconds: int
@@ -89,7 +82,7 @@ class TripCoverageOutput:
         connection = gathered.connection
         files = InputFiles(self._store, connection, gathered.folder)
         _load_scheduled(connection, files, _selections(connection, gathered))
-        connection.execute(_observed_query(gathered.day))
+        connection.execute(_CREATE_MATCHED)
         path = gathered.folder / "bus_trip_coverage.parquet"
         write_parquet(connection, _coverage_query(gathered, self._pipeline_version), path)
         key = trip_coverage_key(Mode.BUS, gathered.day)
@@ -103,14 +96,15 @@ def _selections(
 ) -> list[_Selection]:
     """The parts of the service date's and the next date's schedules that fall in the date."""
     service_dates = gathered.bus.service_dates
+    following_day = gathered.day + timedelta(days=1)
     today = scheduled_day(connection, service_dates, gathered.day)
-    following = scheduled_day(connection, service_dates, gathered.day + timedelta(days=1))
+    following = scheduled_day(connection, service_dates, following_day)
     day_start = DAY_START_HOUR * HOUR_SECONDS
     selections = []
     if today is not None:
-        selections.append(_Selection(today, day_start, DAY_SECONDS + day_start, 0))
+        selections.append(_Selection(today, gathered.day, day_start, DAY_SECONDS + day_start, 0))
     if following is not None:
-        selections.append(_Selection(following, 0, day_start, DAY_SECONDS))
+        selections.append(_Selection(following, following_day, 0, day_start, DAY_SECONDS))
     return selections
 
 
@@ -119,7 +113,8 @@ def _load_scheduled(
 ) -> None:
     """Create the scheduled trip table, reading each GTFS version once."""
     connection.execute(
-        f"CREATE TABLE {_SCHEDULED} (route_id VARCHAR, direction_id INTEGER, block INTEGER)"
+        f"CREATE TABLE {_SCHEDULED} (trip_id VARCHAR, gtfs_date DATE, route_id VARCHAR, "
+        "direction_id INTEGER, block INTEGER)"
     )
     versions = sorted({selection.services.static_version for selection in selections})
     for version in versions:
@@ -185,7 +180,8 @@ def _insert_scheduled(selection: _Selection) -> str:
     # Every value is a whole number or a quoted literal, so nothing is injected.
     return (
         f"INSERT INTO {_SCHEDULED} "  # noqa: S608
-        f"SELECT route_id, direction_id, {_block(f'start_seconds + {selection.shift_seconds}')} "
+        f"SELECT trip_id, DATE {quote(selection.gtfs_date.isoformat())}, route_id, direction_id, "
+        f"{_block(f'start_seconds + {selection.shift_seconds}')} "
         f"FROM {_TRIP_STARTS} WHERE service_id IN ({services or 'NULL'}) "
         f"AND start_seconds >= {selection.first_second} "
         f"AND start_seconds < {selection.end_second}"
@@ -198,23 +194,6 @@ def _block(seconds: str) -> str:
     return f"CAST(floor({since_day_start} / {BLOCK_HOURS * HOUR_SECONDS}) AS INTEGER)"
 
 
-def _observed_query(day: date) -> str:
-    """A query creating the table of the date's journeys, each with its block or why it has none."""
-    return _CREATE_OBSERVED.format(
-        today=_day_origin(day),
-        following=_day_origin(day + timedelta(days=1)),
-        today_block=_block("date_diff('second', today_origin, first_time)"),
-        following_block=_block(
-            f"date_diff('second', following_origin, first_time) + {DAY_SECONDS}"
-        ),
-    )
-
-
-def _day_origin(day: date) -> str:
-    """The instant GTFS counts a date's times from, which is noon minus 12 hours in Chicago."""
-    return gtfs_day_start(f"DATE {quote(day.isoformat())}")
-
-
 def _coverage_query(gathered: GatheredBusDay, pipeline_version: str) -> str:
     version = gathered.static_version
     values = {
@@ -222,9 +201,8 @@ def _coverage_query(gathered: GatheredBusDay, pipeline_version: str) -> str:
         "route_id": "route_id",
         "direction_id": "direction_id",
         "block_start_hour": f"{DAY_START_HOUR} + {BLOCK_HOURS} * block",
-        "scheduled_trips": "coalesce(s.trips, 0)",
-        "observed_journeys": "coalesce(o.journeys, 0)",
-        "seen_trips": "least(coalesce(s.trips, 0), coalesce(o.journeys, 0))",
+        "scheduled_trips": "scheduled",
+        "seen_trips": "seen",
         "static_version": "NULL" if version is None else quote(version),
         "pipeline_version": quote(pipeline_version),
     }
@@ -232,7 +210,9 @@ def _coverage_query(gathered: GatheredBusDay, pipeline_version: str) -> str:
         f"CAST({values[column.name]} AS {column.type.duckdb_type}) AS {identifier(column.name)}"
         for column in TRIP_COVERAGE_COLUMNS
     )
-    return f"{_COUNTED}\nSELECT\n    {columns}\n{_COUNTED_JOIN}"
+    return (
+        f"{_COUNTED}\nSELECT\n    {columns}\nFROM counted\nORDER BY route_id, direction_id, block"
+    )
 
 
 def _counts(connection: duckdb.DuckDBPyConnection, path: Path) -> CoverageCounts:
@@ -255,14 +235,12 @@ def _log_counts(day: date, counts: CoverageCounts) -> None:
             share,
         )
     logger.info(
-        "service date %s: %d bus journeys counted for trip coverage, %d left out with no route "
-        "or direction, %d with a time at fewer than %d stops and %d starting outside the date",
+        "service date %s: %d scheduled bus trips matched only by journeys with a time at fewer "
+        "than %d stops, and %d trips seen by a journey that the date's schedule doesn't start",
         day,
-        counts.observed_journeys,
-        counts.without_route_or_direction,
-        counts.too_few_timed_stops,
+        counts.matched_only_by_fragments,
         MIN_TIMED_STOPS,
-        counts.outside_the_date,
+        counts.seen_off_the_schedule,
     )
 
 
@@ -271,7 +249,7 @@ def _log_counts(day: date, counts: CoverageCounts) -> None:
 
 _SCHEDULED = "bus_scheduled_trips"
 _TRIP_STARTS = "gtfs_bus_trip_starts"
-_OBSERVED = "bus_observed_journeys"
+_MATCHED = "bus_matched_trips"
 
 # Each bus trip of the services, with the time at its lowest stop_sequence in
 # seconds, null when that time can't be read.
@@ -291,7 +269,8 @@ _CREATE_TRIP_STARTS = (
     "        AND TRY_CAST(stop_sequence AS INTEGER) IS NOT NULL"
     "    GROUP BY trip_id"
     ") "
-    "SELECT b.service_id, b.route_id, TRY_CAST(b.direction_id AS INTEGER) AS direction_id,"
+    "SELECT b.trip_id, b.service_id, b.route_id,"
+    "    TRY_CAST(b.direction_id AS INTEGER) AS direction_id,"
     "    b.direction_id AS direction_text,"
     f"   {gtfs_seconds('f.first_time')} AS start_seconds "
     "FROM bus_trips b LEFT JOIN firsts f USING (trip_id)"
@@ -305,57 +284,39 @@ SELECT count(*) FILTER (WHERE start_seconds IS NULL),
 FROM {_TRIP_STARTS}
 """  # noqa: S608
 
-# Each journey with its GTFS route and direction, its first time, how many
-# stops it has a time at, and its block, or the reason it isn't counted.
-_CREATE_OBSERVED = (
-    f"CREATE TABLE {_OBSERVED} AS "  # noqa: S608
-    "WITH journeys AS ("
-    "    SELECT any_value(gr.route_id) AS route_id, any_value(gd.direction_id) AS direction_id,"
-    "        min(coalesce(x.arrival_dt, x.departure_dt)) AS first_time,"
-    "        count(coalesce(x.arrival_dt, x.departure_dt)) AS timed_stops"
-    f"   FROM {BUS_STOP_CROSSINGS} x"
-    f"   JOIN {BUS_SEGMENT_JOURNEYS} u USING (tatripid, vid, segment)"
-    f"   LEFT JOIN {GTFS_BUS_ROUTES} gr ON gr.route_id = x.rt"
-    f"   LEFT JOIN {GTFS_BUS_DIRECTIONS} gd ON gd.route_id = x.rt AND gd.rtdir = x.rtdir"
-    "    GROUP BY x.tatripid, x.vid, u.journey_start"
-    "), "
-    "placed AS ("
-    "    SELECT *, {today} AS today_origin, {following} AS following_origin FROM journeys"
-    "), "
-    "blocked AS ("
-    "    SELECT route_id, direction_id, timed_stops, CASE"
-    "        WHEN first_time IS NULL THEN NULL"
-    "        WHEN first_time < following_origin THEN {today_block}"
-    "        ELSE {following_block} END AS block"
-    "    FROM placed"
-    ") "
-    "SELECT route_id, direction_id, block, CASE"
-    "    WHEN route_id IS NULL OR direction_id IS NULL THEN 'no route or direction'"
-    f"   WHEN timed_stops < {MIN_TIMED_STOPS} THEN 'too few timed stops'"
-    f"   WHEN block NOT BETWEEN 0 AND {24 // BLOCK_HOURS - 1} THEN 'outside the date'"
-    "    END AS left_out "
-    "FROM blocked"
+# Each GTFS trip a journey was matched to, on the date the schedule runs it,
+# and whether any of its journeys has a time at enough stops to see it.
+_CREATE_MATCHED = f"""
+CREATE TABLE {_MATCHED} AS
+WITH timed AS (
+    SELECT x.tatripid, x.vid, u.journey_start,
+        count(coalesce(x.arrival_dt, x.departure_dt)) AS timed_stops
+    FROM {BUS_STOP_CROSSINGS} x
+    JOIN {BUS_SEGMENT_JOURNEYS} u USING (tatripid, vid, segment)
+    GROUP BY x.tatripid, x.vid, u.journey_start
 )
+SELECT m.trip_id, m.gtfs_date, bool_or(t.timed_stops >= {MIN_TIMED_STOPS}) AS seen
+FROM {BUS_JOURNEY_TRIPS} m
+JOIN timed t USING (tatripid, vid, journey_start)
+WHERE m.trip_id IS NOT NULL
+GROUP BY m.trip_id, m.gtfs_date
+"""  # noqa: S608
 
 _COUNTED = f"""
-WITH s AS (
-    SELECT route_id, direction_id, block, count(*) AS trips FROM {_SCHEDULED} GROUP BY ALL
-),
-o AS (
-    SELECT route_id, direction_id, block, count(*) AS journeys FROM {_OBSERVED}
-    WHERE left_out IS NULL GROUP BY ALL
+WITH counted AS (
+    SELECT s.route_id, s.direction_id, s.block, count(*) AS scheduled,
+        count(*) FILTER (WHERE m.seen) AS seen
+    FROM {_SCHEDULED} s
+    LEFT JOIN {_MATCHED} m USING (trip_id, gtfs_date)
+    GROUP BY s.route_id, s.direction_id, s.block
 )"""  # noqa: S608
-
-_COUNTED_JOIN = """FROM s FULL JOIN o USING (route_id, direction_id, block)
-ORDER BY route_id, direction_id, block"""
 
 _COUNT_COVERAGE = f"""
 SELECT
     (SELECT coalesce(sum(seen_trips), 0) FROM read_parquet({{source}})),
     (SELECT coalesce(sum(scheduled_trips), 0) FROM read_parquet({{source}})),
-    count(*) FILTER (WHERE left_out IS NULL),
-    count(*) FILTER (WHERE left_out = 'no route or direction'),
-    count(*) FILTER (WHERE left_out = 'too few timed stops'),
-    count(*) FILTER (WHERE left_out = 'outside the date')
-FROM {_OBSERVED}
+    (SELECT count(*) FROM {_SCHEDULED} s JOIN {_MATCHED} m USING (trip_id, gtfs_date)
+        WHERE NOT m.seen),
+    (SELECT count(*) FROM {_MATCHED} m WHERE m.seen AND NOT EXISTS (
+        SELECT 1 FROM {_SCHEDULED} s WHERE s.trip_id = m.trip_id AND s.gtfs_date = m.gtfs_date))
 """  # noqa: S608

@@ -8,7 +8,7 @@ import pytest
 from lamp_duck import quote
 from lamp_infer.bus_day import BusGathering
 from lamp_infer.day import DayInference, ModeWork, Workspace
-from lamp_infer.trip_coverage import TripCoverageOutput
+from lamp_infer.trip_coverage import MIN_TIMED_STOPS, TripCoverageOutput
 from lamp_schemas import SERVICE_DATES_KEY, Mode, trip_coverage_key
 from lamp_storage import LocalStore
 
@@ -18,14 +18,12 @@ VERSION = "ddbf306e" + "0" * 56
 OTHER_VERSION = "f" * 64
 NORTH_PID = 501
 SOUTH_PID = 502
-# A pattern whose direction GTFS doesn't name for route 22.
-EAST_PID = 503
 STOP_COUNT = 6
 STOP_FEET = 1000
 
 Row = dict[str, object]
 Gtfs = dict[str, list[tuple[str | None, ...]]]
-CoverageRow = tuple[str | None, int | None, int, int, int, int]
+CoverageRow = tuple[str | None, int | None, int, int, int]
 
 # Every ping and stop here stands at the same spot, so distance along the
 # pattern alone decides which stop a ping is at.
@@ -77,12 +75,15 @@ def pattern(pid: int, rtdir: str) -> list[Row]:
 STOPS = [
     *pattern(NORTH_PID, "Northbound"),
     *pattern(SOUTH_PID, "Southbound"),
-    *pattern(EAST_PID, "Eastbound"),
 ]
 
 
 def gtfs(*trips: tuple[str, str, str, str]) -> Gtfs:
-    """Route 22's GTFS, with each trip given as its ID, service, direction_id and start time."""
+    """Route 22's GTFS, with each trip given as its ID, service, direction_id and start time.
+
+    Every trip stops at each of the pattern's stops at its start time, so a
+    journey along the pattern shares all its stops with any trip it names.
+    """
     return {
         "routes": [("22", "3"), ("Red", "1")],
         "stops": [(f"S{seq}",) for seq in range(1, STOP_COUNT + 1)],
@@ -90,8 +91,29 @@ def gtfs(*trips: tuple[str, str, str, str]) -> Gtfs:
             ("22", direction, "North" if direction == "0" else "South", trip_id, service)
             for trip_id, service, direction, _ in trips
         ],
-        "stop_times": [(trip_id, "1", start, start) for trip_id, _, _, start in trips],
+        "stop_times": [
+            (trip_id, str(seq), start, start, f"S{seq}")
+            for trip_id, _, _, start in trips
+            for seq in range(1, STOP_COUNT + 1)
+        ],
     }
+
+
+def naming(
+    start: datetime, bus: str, trip_id: str, start_time: str, start_date: date = DAY
+) -> list[Row]:
+    """GTFS-Realtime positions of the bus naming the trip while its journey from start runs."""
+    return [
+        {
+            "vehicle_id": bus,
+            "timestamp_utc": start + timedelta(minutes=minute),
+            "trip_trip_id": trip_id,
+            "trip_route_id": "22",
+            "trip_start_date": start_date.strftime("%Y%m%d"),
+            "trip_start_time": start_time,
+        }
+        for minute in range(1, STOP_COUNT - 1)
+    ]
 
 
 @pytest.fixture
@@ -107,13 +129,14 @@ def infer(
 ) -> Callable[..., list[CoverageRow] | None]:
     """Infer DAY and return its coverage rows, or None when the output failed.
 
-    Each row is route, direction, block start hour, scheduled trips, observed
-    journeys and seen trips.
+    Each row is route, direction, block start hour, scheduled trips and seen
+    trips.
     """
 
     def run(
         schedule: Gtfs,
         *journeys: list[Row],
+        positions: Sequence[Row] = (),
         services: Mapping[date, Sequence[str]] | None = None,
         next_version: str = VERSION,
         next_schedule: Gtfs | None = None,
@@ -122,7 +145,7 @@ def infer(
         following = day + timedelta(days=1)
         put_pings(day, *[ping for pings in journeys for ping in pings])
         put_pings(following)
-        put_positions(day)
+        put_positions(day, *positions)
         put_positions(following)
         put_patterns(day, *STOPS)
         running = {day: ["wk"], following: ["sat"]} if services is None else services
@@ -143,52 +166,86 @@ def infer(
 def read_coverage(store: LocalStore, tmp_path: Path, day: date) -> list[CoverageRow]:
     path = tmp_path / "coverage.parquet"
     path.write_bytes(store.get(trip_coverage_key(Mode.BUS, day)))
-    columns = (
-        "route_id, direction_id, block_start_hour, scheduled_trips, observed_journeys, seen_trips"
-    )
+    columns = "route_id, direction_id, block_start_hour, scheduled_trips, seen_trips"
     return duckdb.read_parquet(str(path)).select(columns).fetchall()
 
 
 Infer = Callable[..., list[CoverageRow] | None]
 
 
-def test_a_block_counts_its_scheduled_trips_and_the_journeys_starting_in_it(infer: Infer) -> None:
+def test_a_block_counts_its_scheduled_trips_and_those_a_journey_was_matched_to(
+    infer: Infer,
+) -> None:
     schedule = gtfs(("A", "wk", "0", "08:05:00"), ("B", "wk", "0", "08:20:00"))
+    start = chicago(DAY, 8)
+
+    rows = infer(schedule, journey(start, "8001"), positions=naming(start, "8001", "A", "08:05:00"))
+
+    assert rows == [("22", 0, 6, 2, 1)]
+
+
+def test_a_trip_two_journeys_were_matched_to_is_seen_once(infer: Infer) -> None:
+    schedule = gtfs(("A", "wk", "0", "08:05:00"))
+    first, second = chicago(DAY, 8), chicago(DAY, 8, 30)
+
+    rows = infer(
+        schedule,
+        journey(first, "8001"),
+        journey(second, "8002"),
+        positions=[
+            *naming(first, "8001", "A", "08:05:00"),
+            *naming(second, "8002", "A", "08:05:00"),
+        ],
+    )
+
+    assert rows == [("22", 0, 6, 1, 1)]
+
+
+def test_a_journey_matched_to_no_trip_sees_none(infer: Infer) -> None:
+    schedule = gtfs(("A", "wk", "0", "08:05:00"))
 
     rows = infer(schedule, journey(chicago(DAY, 8), "8001"))
 
-    assert rows == [("22", 0, 6, 2, 1, 1)]
+    assert rows == [("22", 0, 6, 1, 0)]
 
 
-def test_extra_journeys_never_count_for_more_trips_than_were_scheduled(infer: Infer) -> None:
-    schedule = gtfs(("A", "wk", "0", "08:05:00"))
+def test_a_seen_trip_counts_in_its_own_block_not_its_journeys(infer: Infer) -> None:
+    schedule = gtfs(("C", "wk", "0", "09:05:00"))
+    start = chicago(DAY, 8, 50)
 
-    rows = infer(schedule, journey(chicago(DAY, 8), "8001"), journey(chicago(DAY, 8, 30), "8002"))
+    rows = infer(schedule, journey(start, "8001"), positions=naming(start, "8001", "C", "09:05:00"))
 
-    assert rows == [("22", 0, 6, 1, 2, 1)]
+    assert rows == [("22", 0, 9, 1, 1)]
 
 
 def test_each_direction_and_block_is_counted_apart(infer: Infer) -> None:
     schedule = gtfs(
         ("A", "wk", "0", "08:05:00"), ("B", "wk", "1", "08:05:00"), ("C", "wk", "0", "17:00:00")
     )
+    start = chicago(DAY, 8)
 
     rows = infer(
         schedule,
-        journey(chicago(DAY, 8), "8001"),
-        journey(chicago(DAY, 8), "8002", pid=SOUTH_PID),
+        journey(start, "8001"),
+        journey(start, "8002", pid=SOUTH_PID),
+        positions=[
+            *naming(start, "8001", "A", "08:05:00"),
+            *naming(start, "8002", "B", "08:05:00"),
+        ],
     )
 
-    assert rows == [("22", 0, 6, 1, 1, 1), ("22", 0, 15, 1, 0, 0), ("22", 1, 6, 1, 1, 1)]
+    assert rows == [("22", 0, 6, 1, 1), ("22", 0, 15, 1, 0), ("22", 1, 6, 1, 1)]
 
 
 def test_the_night_after_takes_the_next_dates_trips_before_3_am(infer: Infer) -> None:
-    # This date's own trip before 3 a.m. belongs to the night before.
+    # This date's own trip before 3 a.m. belongs to the night before. CTA names
+    # the next date's 01:30 trip by this date and 25:30, as it does after midnight.
     schedule = gtfs(("A", "wk", "0", "02:00:00"), ("N", "sat", "0", "01:30:00"))
+    start = chicago(NEXT, 1, 25)
 
-    rows = infer(schedule, journey(chicago(NEXT, 1, 25), "8001"))
+    rows = infer(schedule, journey(start, "8001"), positions=naming(start, "8001", "N", "25:30:00"))
 
-    assert rows == [("22", 0, 24, 1, 1, 1)]
+    assert rows == [("22", 0, 24, 1, 1)]
 
 
 def test_the_night_the_clocks_go_back_counts_times_from_noon_minus_12_hours(
@@ -198,11 +255,13 @@ def test_the_night_the_clocks_go_back_counts_times_from_noon_minus_12_hours(
     # times from 1 a.m. daylight time, which is 06:00 UTC, and 02:50:00 is 08:50 UTC.
     halloween = date(2026, 10, 31)
     schedule = gtfs(("N", "sat", "0", "02:50:00"))
-    bus = journey(datetime(2026, 11, 1, 8, 50, tzinfo=UTC), "8001", day=halloween)
+    start = datetime(2026, 11, 1, 8, 50, tzinfo=UTC)
+    bus = journey(start, "8001", day=halloween)
+    named = naming(start, "8001", "N", "02:50:00", start_date=date(2026, 11, 1))
 
-    rows = infer(schedule, bus, day=halloween)
+    rows = infer(schedule, bus, positions=named, day=halloween)
 
-    assert rows == [("22", 0, 24, 1, 1, 1)]
+    assert rows == [("22", 0, 24, 1, 1)]
 
 
 def test_the_next_date_may_use_another_gtfs_version(infer: Infer) -> None:
@@ -212,7 +271,7 @@ def test_the_next_date_may_use_another_gtfs_version(infer: Infer) -> None:
         next_schedule=gtfs(("N", "sat", "0", "00:30:00")),
     )
 
-    assert rows == [("22", 0, 21, 1, 0, 0), ("22", 0, 24, 1, 0, 0)]
+    assert rows == [("22", 0, 21, 1, 0), ("22", 0, 24, 1, 0)]
 
 
 def test_only_trips_of_the_services_running_that_day_are_scheduled(infer: Infer) -> None:
@@ -220,7 +279,7 @@ def test_only_trips_of_the_services_running_that_day_are_scheduled(infer: Infer)
 
     rows = infer(schedule)
 
-    assert rows == [("22", 0, 6, 1, 0, 0)]
+    assert rows == [("22", 0, 6, 1, 0)]
 
 
 def test_a_trip_starts_at_its_lowest_stop_sequence_by_number(infer: Infer) -> None:
@@ -233,26 +292,31 @@ def test_a_trip_starts_at_its_lowest_stop_sequence_by_number(infer: Infer) -> No
 
     rows = infer(schedule)
 
-    assert rows == [("22", 0, 9, 1, 0, 0)]
+    assert rows == [("22", 0, 9, 1, 0)]
 
 
-def test_fragments_unknown_directions_and_starts_outside_the_date_are_left_out(
+def test_fragments_and_trips_the_date_doesnt_start_see_nothing_and_are_logged(
     infer: Infer, caplog: pytest.LogCaptureFixture
 ) -> None:
     caplog.set_level(logging.INFO)
-    schedule = gtfs(("A", "wk", "0", "08:05:00"))
+    # L runs on the next date at 4 a.m., after this service date has ended.
+    schedule = gtfs(("A", "wk", "0", "08:05:00"), ("L", "sat", "0", "04:00:00"))
+    fragment, late = chicago(DAY, 8), chicago(NEXT, 4)
 
     rows = infer(
         schedule,
-        journey(chicago(DAY, 8), "8001", stops=4),
-        journey(chicago(DAY, 8), "8002", pid=EAST_PID),
-        journey(chicago(NEXT, 4), "8003"),
+        journey(fragment, "8001", stops=MIN_TIMED_STOPS - 1),
+        journey(late, "8003"),
+        positions=[
+            *naming(fragment, "8001", "A", "08:05:00"),
+            *naming(late, "8003", "L", "04:00:00", start_date=NEXT),
+        ],
     )
 
-    assert rows == [("22", 0, 6, 1, 0, 0)]
+    assert rows == [("22", 0, 6, 1, 0)]
     assert (
-        "0 bus journeys counted for trip coverage, 1 left out with no route or direction, "
-        "1 with a time at fewer than 5 stops and 1 starting outside the date"
+        "1 scheduled bus trips matched only by journeys with a time at fewer than 5 stops, "
+        "and 1 trips seen by a journey that the date's schedule doesn't start"
     ) in caplog.text
 
 
@@ -261,8 +325,9 @@ def test_the_days_share_of_scheduled_trips_seen_is_logged(
 ) -> None:
     caplog.set_level(logging.INFO)
     schedule = gtfs(("A", "wk", "0", "08:05:00"), ("B", "wk", "0", "08:20:00"))
+    start = chicago(DAY, 8)
 
-    infer(schedule, journey(chicago(DAY, 8), "8001"))
+    infer(schedule, journey(start, "8001"), positions=naming(start, "8001", "A", "08:05:00"))
 
     assert "service date 2026-11-27: 1 of 2 scheduled bus trips seen (50.0%)" in caplog.text
 

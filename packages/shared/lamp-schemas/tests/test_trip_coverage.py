@@ -16,7 +16,6 @@ def test_trip_coverage_files_have_their_columns_in_order() -> None:
         "direction_id",
         "block_start_hour",
         "scheduled_trips",
-        "observed_journeys",
         "seen_trips",
         "static_version",
         "pipeline_version",
