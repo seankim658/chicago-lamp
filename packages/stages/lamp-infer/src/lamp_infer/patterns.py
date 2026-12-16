@@ -11,7 +11,7 @@ its own files. A detour's pattern is used with its own points, as any other
 pattern is, and its segments are marked as detoured. Each segment also takes
 its definition's direction, which says whether a change of pattern began a new
 journey. A stop without an ID or a distance can't be placed, so it is left out
-and counted.
+and counted. Each stop keeps its position, where a bus at the stop would be.
 """
 
 from dataclasses import dataclass
@@ -115,13 +115,13 @@ GROUP BY {_SEGMENT}
 _CREATE_POINTS = f"""
 CREATE TEMP TABLE {_POINTS} (
     fetched_on DATE, pid BIGINT, rtdir VARCHAR, dtrid VARCHAR, point_list VARCHAR, seq BIGINT,
-    typ VARCHAR, stpid VARCHAR, stpnm VARCHAR, pdist DOUBLE
+    typ VARCHAR, stpid VARCHAR, stpnm VARCHAR, pdist DOUBLE, lat DOUBLE, lon DOUBLE
 )
 """
 
 _INSERT_POINTS = (
     f"INSERT INTO {_POINTS} "  # noqa: S608
-    "SELECT ?, pid, rtdir, dtrid, point_list, seq, typ, stpid, stpnm, pdist "
+    "SELECT ?, pid, rtdir, dtrid, point_list, seq, typ, stpid, stpnm, pdist, lat, lon "
     "FROM read_parquet({source}) "
     f"WHERE pid IN (SELECT pid FROM {_SEGMENTS})"
 )
@@ -150,7 +150,7 @@ ORDER BY d.tatripid, d.vid, d.segment
 
 # The stops of the definitions segments use.
 _USED_STOPS = f"""
-SELECT pid, fetched_on, seq, stpid, stpnm, pdist
+SELECT pid, fetched_on, seq, stpid, stpnm, pdist, lat, lon
 FROM {_POINTS}
 WHERE point_list = 'pt' AND typ = 'S'
     AND (pid, fetched_on) IN (SELECT DISTINCT pid, fetched_on FROM {BUS_SEGMENT_PATTERNS})

@@ -76,6 +76,17 @@ def test_a_segment_uses_the_definition_fetched_on_its_collection_date(
     assert stops(connection) == [(501, DAY, 1, "S1", 0.0), (501, DAY, 2, "S2", 1000.0)]
 
 
+def test_a_stop_keeps_its_position(
+    ping_connection: MakeConnection, store: LocalStore, tmp_path: Path, put_patterns: PutPatterns
+) -> None:
+    put_patterns(DAY, stop(501, 1, 0.0, lat=41.8781, lon=-87.6298))
+
+    connection, _ = find(ping_connection, store, tmp_path, ping(0, 0))
+
+    query = f"SELECT seq, lat, lon FROM {BUS_PATTERN_STOPS}"  # noqa: S608
+    assert connection.execute(query).fetchall() == [(1, 41.8781, -87.6298)]
+
+
 def test_a_date_without_a_definition_uses_the_latest_one_fetched_before_it(
     ping_connection: MakeConnection, store: LocalStore, tmp_path: Path, put_patterns: PutPatterns
 ) -> None:

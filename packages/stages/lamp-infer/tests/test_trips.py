@@ -77,6 +77,30 @@ def test_a_trip_holds_its_pings_in_time_order_with_its_service_date(
     ]
 
 
+def test_a_ping_keeps_its_reported_position_as_numbers(ping_connection: MakeConnection) -> None:
+    connection = ping_connection({**ping(0, 100), "lat": "41.8781", "lon": "-87.6298"})
+
+    build_trip_pings(connection, DAY)
+
+    query = f"SELECT lat, lon FROM {BUS_TRIP_PINGS}"  # noqa: S608
+    assert connection.execute(query).fetchall() == [(41.8781, -87.6298)]
+
+
+def test_a_position_that_is_not_a_number_is_kept_as_none(
+    ping_connection: MakeConnection,
+) -> None:
+    connection = ping_connection(
+        {**ping(0, 100), "lat": "", "lon": "-87.6298"},
+        {**ping(1, 200), "lat": "41.8781", "lon": "west"},
+    )
+
+    found = build_trip_pings(connection, DAY)
+
+    assert found == counts(kept=2)
+    query = f"SELECT lat, lon FROM {BUS_TRIP_PINGS}"  # noqa: S608
+    assert connection.execute(query).fetchall() == [(None, -87.6298), (41.8781, None)]
+
+
 def test_a_trip_past_midnight_keeps_its_pings_from_the_next_collection_date(
     ping_connection: MakeConnection,
 ) -> None:

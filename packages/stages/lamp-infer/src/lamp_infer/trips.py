@@ -19,6 +19,10 @@ starts a new journey, which every cut but a pattern change does. A pattern
 change starts a new journey only when it changes direction, which is known
 once the segment's pattern definition is found.
 
+Each ping keeps the position it reported, as numbers. Bus Tracker sends
+latitude and longitude as text, and text that isn't a number gives no
+position, since a bus with no readable position can't be placed at a stop.
+
 GPS error can also put a bus a little behind where it already was, and a ping
 behind the furthest point its segment has reached is left out, so no stop is
 crossed twice. A ping at the same distance is kept, since a bus standing at a
@@ -120,7 +124,9 @@ def _count(
 _UNIQUE = "unique_bus_pings"
 _RANKED = "ranked_bus_pings"
 # The fields trips need.
-_TRIP_FIELDS = "vid, tmstmp_utc, collection_date, tatripid, stsd, stst, rt, pid, pdist, psgld"
+_TRIP_FIELDS = (
+    "vid, tmstmp_utc, collection_date, tatripid, stsd, stst, rt, pid, pdist, psgld, lat, lon"
+)
 
 _CREATE_UNIQUE = f"""
 CREATE TEMP TABLE {_UNIQUE} AS
@@ -205,7 +211,9 @@ SELECT
     collection_date,
     tmstmp_utc,
     pdist,
-    psgld
+    psgld,
+    try_cast(lat AS DOUBLE) AS lat,
+    try_cast(lon AS DOUBLE) AS lon
 FROM {_RANKED}
 WHERE furthest_before IS NULL OR pdist >= furthest_before
 ORDER BY {_TRIP}, tmstmp_utc
