@@ -17,7 +17,7 @@ from collections.abc import Callable, Collection, Iterable
 from datetime import datetime, timedelta
 from pathlib import Path
 
-from lamp_schemas import Feed
+from lamp_schemas import Feed, poll_answered, poll_succeeded
 from lamp_storage import LocalStore
 
 from .journal_attempts import Attempt, recent_attempts
@@ -26,10 +26,6 @@ from .upload_overdue import upload_problems
 
 MAX_GAP = timedelta(minutes=10)
 MIN_FREE_BYTES = 10 * 10**9
-# Feeds whose answers list vehicles, so an answer listing none means no data.
-VEHICLE_FEEDS = frozenset(
-    {Feed.BUS_VEHICLES.value, Feed.TRAIN_POSITIONS.value, Feed.GTFSRT_VEHICLE_POSITIONS.value}
-)
 
 # Each call of a poll, with its attempt that ended ok, or None while none has.
 _Calls = dict[int, Attempt | None]
@@ -81,8 +77,8 @@ def _gap_problems(
 ) -> dict[Feed, str]:
     """Describe each feed whose newest successful poll is over 10 minutes old."""
     polls = _calls_by_poll(attempts)
-    newest = _newest(polls, _succeeded)
-    answered = _newest(polls, _answered)
+    newest = _newest(polls, poll_succeeded)
+    answered = _newest(polls, lambda _feed, calls: poll_answered(calls))
     problems: dict[Feed, str] = {}
     for feed in sorted(feeds):
         success = newest.get(feed.value)
@@ -128,17 +124,3 @@ def _newest(
         if counts(feed, calls) and (feed not in newest or poll_time > newest[feed]):
             newest[feed] = poll_time
     return newest
-
-
-def _answered(_feed: str, calls: _Calls) -> bool:
-    """Whether every call of the poll ended ok."""
-    return all(attempt is not None for attempt in calls.values())
-
-
-def _succeeded(feed: str, calls: _Calls) -> bool:
-    """Whether every call ended ok and, for a feed of vehicles, they listed at least one."""
-    if not _answered(feed, calls):
-        return False
-    if feed not in VEHICLE_FEEDS:
-        return True
-    return sum(attempt.vehicles or 0 for attempt in calls.values() if attempt is not None) > 0

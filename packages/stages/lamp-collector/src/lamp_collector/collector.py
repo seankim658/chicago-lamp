@@ -10,11 +10,11 @@ instead of leaving that feed silent.
 
 import logging
 import threading
-from collections.abc import Callable, Mapping, Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from datetime import timedelta
 
-from lamp_schemas import Feed, collection_date
+from lamp_schemas import POLL_INTERVALS, Feed, collection_date
 from lamp_storage import LocalStore
 
 from .budget import CallBudget
@@ -31,15 +31,6 @@ logger = logging.getLogger(__name__)
 
 Requests = Callable[[], tuple[FeedRequest, ...]]
 
-INTERVALS: Mapping[Feed, timedelta] = {
-    Feed.BUS_VEHICLES: timedelta(seconds=30),
-    Feed.TRAIN_POSITIONS: timedelta(seconds=30),
-    Feed.GTFSRT_VEHICLE_POSITIONS: timedelta(seconds=60),
-    Feed.GTFSRT_TRIP_UPDATES: timedelta(minutes=15),
-    Feed.GTFSRT_SERVICE_ALERTS: timedelta(minutes=5),
-    Feed.BUS_ROUTES: timedelta(hours=6),
-    Feed.BUS_PATTERNS: timedelta(seconds=30),
-}
 GTFS_REALTIME_FEEDS = tuple(feed for feed in Feed if key_kind(feed) is KeyKind.GTFSRT)
 # Feeds polled only now and then, which a 10 minute window often misses.
 _OCCASIONAL_FEEDS = frozenset({Feed.BUS_ROUTES, Feed.BUS_PATTERNS})
@@ -51,7 +42,7 @@ _WAKE_SECONDS = 1.0
 
 def polled_feeds(keys: ApiKeys) -> tuple[Feed, ...]:
     """The feeds a collector with these keys polls."""
-    return tuple(feed for feed in INTERVALS if keys.has(key_kind(feed)))
+    return tuple(feed for feed in POLL_INTERVALS if keys.has(key_kind(feed)))
 
 
 def steady_feeds(keys: ApiKeys) -> frozenset[Feed]:
@@ -63,7 +54,7 @@ def steady_feeds(keys: ApiKeys) -> frozenset[Feed]:
     return frozenset(
         feed
         for feed in polled_feeds(keys)
-        if feed not in _OCCASIONAL_FEEDS and INTERVALS[feed] <= STEADY_MAX_INTERVAL
+        if feed not in _OCCASIONAL_FEEDS and POLL_INTERVALS[feed] <= STEADY_MAX_INTERVAL
     )
 
 
@@ -111,7 +102,7 @@ class Collector:
         saved = self._patterns.load_known(today)
         logger.info("%d bus pattern definitions are already saved for %s", saved, today)
         for feed in self._feeds:
-            logger.info("polling %s every %s", feed, INTERVALS[feed])
+            logger.info("polling %s every %s", feed, POLL_INTERVALS[feed])
         if not set(GTFS_REALTIME_FEEDS) & set(self._feeds):
             logger.info("GTFS-Realtime feeds are skipped, since %s is not set", GTFSRT_KEY_VARIABLE)
 
@@ -127,7 +118,7 @@ class Collector:
 
     def _loop(self, feed: Feed) -> FeedLoop:
         requests, listener = self._feed_parts(feed)
-        schedule = FeedSchedule(feed, INTERVALS[feed], requests)
+        schedule = FeedSchedule(feed, POLL_INTERVALS[feed], requests)
         listeners = self._listeners if listener is None else (*self._listeners, listener)
         return FeedLoop(schedule, self._services.runner, self._services.pacer, listeners)
 

@@ -43,6 +43,14 @@ from .observations import (
     ObservationFormatError,
     parse_observation_format,
 )
+from .polls import (
+    POLL_INTERVALS,
+    VEHICLE_FEEDS,
+    OkAttempt,
+    PollCalls,
+    poll_answered,
+    poll_succeeded,
+)
 from .schedule import (
     GTFS_TABLES_PREFIX,
     SERVICE_DATE,
@@ -76,6 +84,7 @@ __all__ = [
     "MAX_CALLS_PER_POLL",
     "OBSERVATION_FORMAT",
     "POINT_LIST",
+    "POLL_INTERVALS",
     "POLL_TIME",
     "RAW_PATH",
     "RAW_PREFIX",
@@ -88,6 +97,7 @@ __all__ = [
     "TRAIN_POSITION_TABLE",
     "TRIP_COVERAGE_COLUMNS",
     "TRIP_COVERAGE_PREFIX",
+    "VEHICLE_FEEDS",
     "CallId",
     "Column",
     "ColumnType",
@@ -97,6 +107,8 @@ __all__ = [
     "Mode",
     "ObservationFormat",
     "ObservationFormatError",
+    "OkAttempt",
+    "PollCalls",
     "Status",
     "TimeMethod",
     "collection_date",
@@ -107,6 +119,8 @@ __all__ = [
     "journal_folder",
     "journal_key",
     "parse_observation_format",
+    "poll_answered",
+    "poll_succeeded",
     "rail_arrival_window_key",
     "raw_key",
     "trip_coverage_key",

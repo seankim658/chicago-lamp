@@ -3,13 +3,13 @@ import logging
 import threading
 import time
 from collections import defaultdict
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, datetime
 from pathlib import Path
 
 import httpx
 import pytest
 from google.transit import gtfs_realtime_pb2
-from lamp_collector.collector import INTERVALS, Collector, Services, polled_feeds, steady_feeds
+from lamp_collector.collector import Collector, Services, polled_feeds, steady_feeds
 from lamp_collector.fetch import Fetcher
 from lamp_collector.journal import JournalWriter
 from lamp_collector.keys import ApiKeys
@@ -192,7 +192,3 @@ def test_feeds_polled_less_often_than_every_5_minutes_are_not_steady() -> None:
         Feed.GTFSRT_VEHICLE_POSITIONS,
         Feed.GTFSRT_SERVICE_ALERTS,
     }
-
-
-def test_trip_updates_are_polled_every_15_minutes() -> None:
-    assert INTERVALS[Feed.GTFSRT_TRIP_UPDATES] == timedelta(minutes=15)
