@@ -33,7 +33,7 @@ A day's file for a feed is not written at all when one of its saved answers is m
 
 A health check runs on the collector's server every 2 minutes, and alerts the maintainer when:
 
-- a feed has had no fully successful poll for 10 minutes
+- a feed has had no fully successful poll for 10 minutes. A poll of bus or train positions that lists no vehicles at all doesn't count, since CTA can answer ok while its feed is down
 - over 10 percent of a feed's calls in 15 minutes failed on both attempts
 - saved answers haven't reached cloud storage within 2 hours
 - the server's disk is nearly full

@@ -48,7 +48,7 @@ Each stop's time is found in one of three ways, and names which, as one of the m
 
 <StopTimingFigure />
 
-- **Seen at the stop (`observed`).** When two or more pings put the bus within 100 feet of the stop, about a bus length plus GPS error, the bus was seen there. Arrival is the first of those pings, departure the last, and dwell the time between. A ping within 100 feet of two stops counts only toward the nearer one.
+- **Seen at the stop (`observed`).** When two or more pings put the bus within 100 feet of the stop along its route, about a bus length plus GPS error, the bus was seen there. Each ping must also report a position within 300 feet of the stop, since a bus that hasn't reached its route yet reports the route's start wherever it is. A ping with no position counts toward no stop. Arrival is the first of those pings, departure the last, and dwell the time between. A ping within 100 feet of two stops counts only toward the nearer one.
 - **Worked out between pings (`interpolated`).** Otherwise, the time is worked out between the last ping short of the stop and the next one, in proportion to distance. It assumes the bus kept a steady speed between the two, so it is both arrival and departure, and dwell is unknown. It can be off by up to the gap between the two pings.
 - **Unknown (null).** The time is left null when the two pings are more than 2 minutes apart, when the bus would have had to move between them faster than 60 miles an hour, or when no ping comes before the stop. A move faster than any bus goes is a jump in the reported position, not travel.
 

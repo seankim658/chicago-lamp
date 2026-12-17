@@ -8,13 +8,13 @@
 
 ## Buses
 
-These come from how Bus Tracker reports buses. The three that give false times are rare.
+These come from how Bus Tracker reports buses. The two that give false times are rare.
 
 - **A first stop's dwell includes layover.** A bus waiting at the start of its route before leaving shows a long dwell at its first stop.
 - **A headway after a long gap in service is kept.** It is the true wait a rider at the stop would have had.
 - **An arrival after a position jump can be early.** Bus Tracker sometimes reports a bus far ahead of where it is, then repeats that position for a few minutes. When that position is at a stop, the stop's `observed` arrival is the time of the jump, before the bus got there.
 - **A departure from a frozen position can be late.** Bus Tracker sometimes repeats a bus's position while it keeps moving, then catches up all at once. When that position is at a stop, the stop's `observed` departure is the last repeat, after the bus left.
-- **A bus that starts its trip away from its route can show a false first stop time.** Bus Tracker reports such a bus at the first stop until it reaches its route. Its first stop then gets an `observed` arrival and departure, though the bus wasn't there, and the stops it skipped have no times.
+- **A bus that joins its route partway has no times before it joins.** Until it reaches its route, Bus Tracker reports it at the first stop wherever it is. Those reports put it far from the stop, so they aren't used, and the stops it skipped, first stop included, have no times.
 
 <LimitFigure />
 

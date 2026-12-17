@@ -26,7 +26,7 @@ Polls run on the clock, at :00 and :30 of every minute. Bus Tracker answers for 
 
 <PollFigure />
 
-The GTFS-Realtime answers are saved like every other answer. Each night the vehicle positions and trip updates are packed into daily files, as Bus Tracker's and Train Tracker's answers are, but no later step reads them yet. Trip updates are packed from the polls on the quarter hour only, so the first days, when they were polled every minute, look like the rest.
+Each night the GTFS-Realtime vehicle positions and trip updates are packed into daily files, as Bus Tracker's and Train Tracker's answers are. The vehicle positions name the scheduled trip each bus and train is running (see [buses](buses.md#7-match-to-ctas-schedule)). The trip updates name the trips CTA cancelled (see [What can go missing](missing-data.md#how-the-archive-checks-itself)). Trip updates are packed from the polls on the quarter hour only, so the first days, when they were polled every minute, look like the rest.
 
 ## Every answer is kept
 
@@ -43,7 +43,7 @@ Every attempt at a call also gets a row in a coverage log, saying when it was as
 | Connection error | The connection failed before any answer                                                                              |
 | Unreadable       | The answer couldn't be read as the format asked for                                                                  |
 
-A call that isn't ok is tried once more, if there is time before the next poll. A retry can start up to 20 seconds after its poll time. When a poll runs past the next poll's time, that next poll is skipped rather than run late. The positions it would have seen are lost, since the feeds only ever show the present.
+A call that isn't ok is tried once more, if there is time before the next poll. A retry must start at least 10 seconds before the next poll, so on a feed polled every 30 seconds it can start up to 20 seconds after its poll time. When a poll runs past the next poll's time, that next poll is skipped rather than run late. The positions it would have seen are lost, since the feeds only ever show the present.
 
 Answers are saved first on the server's own disk, then copied to cloud storage every 5 minutes and checked. A copy on the server is deleted only once it is safely stored and over a week old, so an outage at the storage provider loses nothing.
 
@@ -51,4 +51,4 @@ Answers are saved first on the server's own disk, then copied to cloud storage e
 
 CTA's schedule, in the GTFS format, is downloaded every 6 hours, and each new version is kept for good. Each day uses the version that was in effect that day, which is not always the newest, since CTA can post a version before it starts.
 
-The schedule is used to turn the IDs CTA's feeds use into GTFS IDs, and to count how many trips were planned. It is never used to fill in a time the feeds didn't show.
+The schedule turns the IDs CTA's feeds use into GTFS IDs, gives each matched trip its scheduled times, and counts how many trips were planned. It is never used to fill in a time the feeds didn't show.
