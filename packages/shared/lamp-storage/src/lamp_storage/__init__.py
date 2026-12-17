@@ -3,7 +3,7 @@ from .keys import validate_key, validate_prefix
 from .local import LocalStore
 from .logs import REDACTED, configure_storage_logging, with_journal_priority, writes_to_journal
 from .s3 import MAX_CONNECTIONS, S3Credentials, S3Store, s3_client
-from .settings import S3Settings
+from .settings import PublicS3Settings, S3Settings
 from .store import Store
 
 __all__ = [
@@ -13,6 +13,7 @@ __all__ = [
     "LocalStore",
     "ObjectConflictError",
     "ObjectNotFoundError",
+    "PublicS3Settings",
     "S3Credentials",
     "S3Settings",
     "S3Store",
