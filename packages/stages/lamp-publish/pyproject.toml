@@ -1,10 +1,11 @@
 [project]
 name = "lamp-publish"
 version = "0.0.0"
-description = "Publishing that copies each service date's event and trip coverage files to the public bucket"
+description = "Publishing that copies each service date's event and trip coverage files to the public bucket, with each feed's coverage"
 requires-python = ">=3.12"
 dependencies = [
     "lamp-batch",
+    "lamp-duck",
     "lamp-schemas",
     "lamp-storage",
     "pydantic>=2.14.4",
@@ -16,6 +17,7 @@ lamp-publish = "lamp_publish.cli:main"
 
 [tool.uv.sources]
 lamp-batch = { workspace = true }
+lamp-duck = { workspace = true }
 lamp-schemas = { workspace = true }
 lamp-storage = { workspace = true }
 

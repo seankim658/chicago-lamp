@@ -4,10 +4,11 @@ from datetime import UTC, date, datetime
 from pathlib import Path
 
 import boto3
+import duckdb
 import pytest
 from lamp_publish import cli
 from lamp_publish.cli import EXIT_BAD_INPUT, EXIT_FAILED, main
-from lamp_schemas import Mode, event_key, trip_coverage_key
+from lamp_schemas import Mode, coverage_key, event_key, trip_coverage_key
 from moto import mock_aws
 
 PRIVATE = "chicago-lamp-private"
@@ -18,6 +19,20 @@ STATE_FILE = "state/publish-state.json"
 # 9 pm on 16 December in Chicago, so the recent dates are 12 to 14 December.
 NOW = datetime(2026, 12, 17, 3, 0, tzinfo=UTC)
 RECENT = (date(2026, 12, 12), date(2026, 12, 13), date(2026, 12, 14))
+# The collection dates whose coverage logs the recent dates' hours fall in.
+LOGGED = (*RECENT, date(2026, 12, 15))
+
+
+def empty_coverage_log(folder: Path) -> bytes:
+    path = folder / "empty.parquet"
+    connection = duckdb.connect()
+    connection.execute(
+        f"COPY (SELECT NULL::VARCHAR AS feed, NULL::TIMESTAMPTZ AS poll_time_utc, "
+        f"NULL::BIGINT AS call_index, NULL::BIGINT AS attempt, NULL::VARCHAR AS status, "
+        f"NULL::BIGINT AS vehicle_count LIMIT 0) TO '{path}' (FORMAT parquet)"
+    )
+    connection.close()
+    return path.read_bytes()
 
 
 @pytest.fixture(autouse=True)
@@ -41,8 +56,9 @@ def storage_settings(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.fixture
-def buckets() -> Iterator[None]:
-    """Both buckets, with every file of the recent dates inferred privately."""
+def buckets(tmp_path: Path) -> Iterator[None]:
+    """Both buckets, with every file of the recent dates inferred privately, and empty logs."""
+    log = empty_coverage_log(tmp_path)
     with mock_aws():
         client = boto3.client("s3")
         client.create_bucket(Bucket=PRIVATE)
@@ -54,6 +70,8 @@ def buckets() -> Iterator[None]:
                 trip_coverage_key(Mode.BUS, day),
             ):
                 client.put_object(Bucket=PRIVATE, Key=key, Body=key.encode())
+        for day in LOGGED:
+            client.put_object(Bucket=PRIVATE, Key=coverage_key(day), Body=log)
         yield
 
 
@@ -125,3 +143,24 @@ def test_a_missing_public_key_is_named_without_showing_the_private_key(
     error = capsys.readouterr().err
     assert "lamp_public_secret_access_key" in error
     assert PRIVATE_KEY not in error
+
+
+@pytest.mark.usefixtures("buckets")
+def test_a_run_logs_each_feeds_coverage_of_each_date(capsys: pytest.CaptureFixture[str]) -> None:
+    main(["run", "--date", "2026-12-13"])
+
+    logged = capsys.readouterr().err
+    assert "service date 2026-12-13, bus: bus_vehicles succeeded in 0 of 2880 scheduled polls" in (
+        logged
+    )
+    assert "service date 2026-12-13, rail: train_positions" in logged
+
+
+@pytest.mark.usefixtures("buckets")
+def test_a_run_with_a_missing_coverage_log_fails_and_records_nothing(tmp_path: Path) -> None:
+    boto3.client("s3").delete_object(Bucket=PRIVATE, Key=coverage_key(LOGGED[-1]))
+
+    assert main(["run"]) == EXIT_FAILED
+
+    assert len(public_keys()) == 9
+    assert not (tmp_path / STATE_FILE).exists()

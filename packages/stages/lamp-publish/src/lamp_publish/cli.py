@@ -7,9 +7,11 @@ from collections.abc import Sequence
 from datetime import UTC, date, datetime
 
 from lamp_batch import record_success, run_locked
-from lamp_storage import PublicS3Settings, S3Settings, configure_storage_logging
+from lamp_schemas import Mode
+from lamp_storage import PublicS3Settings, S3Settings, StorageError, configure_storage_logging
 from pydantic import ValidationError
 
+from .coverage import CoverageReader
 from .dates import RECENT_DATES, recent_dates
 from .files import Publisher
 from .settings import PublishSettings, SameBucketError, Settings
@@ -58,8 +60,10 @@ def _settings() -> Settings | None:
 
 
 def _publish(settings: Settings, days: Sequence[date], recent: bool) -> int:
-    publisher = Publisher(settings.private_store(), settings.public_store())
-    results = [publisher.publish(day) for day in days]
+    private = settings.private_store()
+    publisher = Publisher(private, settings.public_store())
+    coverage = CoverageReader(private)
+    results = [_publish_date(publisher, coverage, day) for day in days]
     if not all(results):
         return EXIT_FAILED
     if not recent:
@@ -71,6 +75,31 @@ def _publish(settings: Settings, days: Sequence[date], recent: bool) -> int:
         logger.error("published every date, but could not record it in %s: %s", path, error)
         return EXIT_FAILED
     return 0
+
+
+def _publish_date(publisher: Publisher, coverage: CoverageReader, day: date) -> bool:
+    copied = publisher.publish(day)
+    measured = [_log_coverage(coverage, mode, day) for mode in Mode]
+    return copied and all(measured)
+
+
+def _log_coverage(coverage: CoverageReader, mode: Mode, day: date) -> bool:
+    try:
+        feeds = coverage.coverage(mode, day)
+    except StorageError as error:
+        logger.error("could not work out the %s coverage of %s: %s", mode, day, error)
+        return False
+    for feed in feeds:
+        logger.info(
+            "service date %s, %s: %s succeeded in %d of %d scheduled polls, %.2f percent",
+            day,
+            mode,
+            feed.feed,
+            feed.successful_polls,
+            feed.scheduled_polls,
+            feed.percent,
+        )
+    return True
 
 
 def utc_now() -> datetime:
