@@ -84,3 +84,7 @@ CI runs the same script on every push and pull request.
 Some tests run on real CTA responses. These are CTA's data, so they never enter the repository. Without them those tests skip, and the check prints how many skipped and why.
 
 To run them, put the recorded responses in `fixtures/` at the repository root, which git ignores, or point `LAMP_FIXTURES_DIR` at another folder.
+
+## License
+
+The code is released under the MIT License, in `LICENSE`. The license covers the code only. The data is CTA's, is subject to CTA's Developer License Agreement, and carries no open-data license, so the MIT License grants no rights in it. A dated copy of the agreement is in `docs/legal/`.
