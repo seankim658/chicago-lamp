@@ -8,6 +8,7 @@ from botocore.exceptions import BotoCoreError, ClientError
 
 from .errors import ObjectConflictError, ObjectNotFoundError, StorageError
 from .keys import validate_key, validate_prefix
+from .store import WebHeaders
 
 if TYPE_CHECKING:
     from types_boto3_s3 import S3Client
@@ -72,9 +73,18 @@ class S3Store:
         self._bucket = bucket
         self._prefix = prefix
 
-    def put(self, key: str, data: bytes) -> None:
+    def put(self, key: str, data: bytes, headers: WebHeaders | None = None) -> None:
         with self._errors("write", key):
-            self._client.put_object(Bucket=self._bucket, Key=self._name(key), Body=data)
+            if headers is None:
+                self._client.put_object(Bucket=self._bucket, Key=self._name(key), Body=data)
+                return
+            self._client.put_object(
+                Bucket=self._bucket,
+                Key=self._name(key),
+                Body=data,
+                ContentType=headers.content_type,
+                CacheControl=headers.cache_control,
+            )
 
     def put_new(self, key: str, data: bytes) -> bool:
         try:

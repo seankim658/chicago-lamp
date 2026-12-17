@@ -4,7 +4,7 @@ from .local import LocalStore
 from .logs import REDACTED, configure_storage_logging, with_journal_priority, writes_to_journal
 from .s3 import MAX_CONNECTIONS, S3Credentials, S3Store, s3_client
 from .settings import PublicS3Settings, S3Settings
-from .store import Store
+from .store import Store, WebHeaders
 
 __all__ = [
     "MAX_CONNECTIONS",
@@ -19,6 +19,7 @@ __all__ = [
     "S3Store",
     "StorageError",
     "Store",
+    "WebHeaders",
     "configure_storage_logging",
     "s3_client",
     "validate_key",

@@ -1,0 +1,24 @@
+[project]
+name = "lamp-publish"
+version = "0.0.0"
+description = "Publishing that copies each service date's event and trip coverage files to the public bucket"
+requires-python = ">=3.12"
+dependencies = [
+    "lamp-batch",
+    "lamp-schemas",
+    "lamp-storage",
+    "pydantic>=2.14.4",
+    "pydantic-settings>=2.16.3",
+]
+
+[project.scripts]
+lamp-publish = "lamp_publish.cli:main"
+
+[tool.uv.sources]
+lamp-batch = { workspace = true }
+lamp-schemas = { workspace = true }
+lamp-storage = { workspace = true }
+
+[build-system]
+requires = ["uv_build>=0.13,<0.14"]
+build-backend = "uv_build"

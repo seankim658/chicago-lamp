@@ -1,5 +1,14 @@
 from collections.abc import Iterator
+from dataclasses import dataclass
 from typing import Protocol
+
+
+@dataclass(frozen=True)
+class WebHeaders:
+    """How a web server should label and cache an object it serves."""
+
+    content_type: str
+    cache_control: str
 
 
 class Store(Protocol):
@@ -9,8 +18,12 @@ class Store(Protocol):
     StorageError when the backend fails.
     """
 
-    def put(self, key: str, data: bytes) -> None:
-        """Write data under key, replacing any object already there."""
+    def put(self, key: str, data: bytes, headers: WebHeaders | None = None) -> None:
+        """Write data under key, replacing any object already there.
+
+        A store that is served over the web keeps the headers with the object,
+        and a store nothing serves ignores them.
+        """
         ...
 
     def put_new(self, key: str, data: bytes) -> bool:

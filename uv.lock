@@ -14,6 +14,7 @@ members = [
     "lamp-duck",
     "lamp-gtfs",
     "lamp-infer",
+    "lamp-publish",
     "lamp-schemas",
     "lamp-storage",
 ]
@@ -791,6 +792,27 @@ requires-dist = [
     { name = "lamp-schemas", editable = "packages/shared/lamp-schemas" },
     { name = "lamp-storage", editable = "packages/shared/lamp-storage" },
     { name = "pydantic", specifier = ">=2.14.4" },
+]
+
+[[package]]
+name = "lamp-publish"
+version = "0.0.0"
+source = { editable = "packages/stages/lamp-publish" }
+dependencies = [
+    { name = "lamp-batch" },
+    { name = "lamp-schemas" },
+    { name = "lamp-storage" },
+    { name = "pydantic" },
+    { name = "pydantic-settings" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "lamp-batch", editable = "packages/shared/lamp-batch" },
+    { name = "lamp-schemas", editable = "packages/shared/lamp-schemas" },
+    { name = "lamp-storage", editable = "packages/shared/lamp-storage" },
+    { name = "pydantic", specifier = ">=2.14.4" },
+    { name = "pydantic-settings", specifier = ">=2.16.3" },
 ]
 
 [[package]]

@@ -12,6 +12,7 @@ from lamp_storage import (
     S3Credentials,
     S3Store,
     StorageError,
+    WebHeaders,
     s3_client,
 )
 from moto import mock_aws
@@ -133,3 +134,35 @@ def test_s3_client_keeps_a_connection_for_each_request_it_can_run_at_once() -> N
 def test_s3_credentials_never_show_in_their_repr() -> None:
     assert "given-id" not in repr(GIVEN_KEYS)
     assert "given-secret" not in repr(GIVEN_KEYS)
+
+
+PARQUET = WebHeaders("application/vnd.apache.parquet", "public, max-age=3600")
+
+
+def test_s3_keeps_the_web_headers_written_with_an_object(s3_bucket: str) -> None:
+    client = boto3.client("s3")
+    S3Store(client, s3_bucket).put("a/b.parquet", b"x", PARQUET)
+
+    head = client.head_object(Bucket=s3_bucket, Key="a/b.parquet")
+    assert head["ContentType"] == "application/vnd.apache.parquet"
+    assert head["CacheControl"] == "public, max-age=3600"
+
+
+def test_s3_replacing_an_object_replaces_its_web_headers(s3_bucket: str) -> None:
+    client = boto3.client("s3")
+    store = S3Store(client, s3_bucket)
+    store.put("index.json", b"{}", WebHeaders("application/json", "public, max-age=3600"))
+    store.put("index.json", b"{}", WebHeaders("application/json", "public, max-age=300"))
+
+    assert client.head_object(Bucket=s3_bucket, Key="index.json")["CacheControl"] == (
+        "public, max-age=300"
+    )
+
+
+def test_local_writes_an_object_given_web_headers_as_it_is(tmp_path: Path) -> None:
+    store = LocalStore(tmp_path)
+
+    store.put("a/b.parquet", b"x", PARQUET)
+
+    assert store.get("a/b.parquet") == b"x"
+    assert sorted(path.name for path in (tmp_path / "a").iterdir()) == ["b.parquet"]

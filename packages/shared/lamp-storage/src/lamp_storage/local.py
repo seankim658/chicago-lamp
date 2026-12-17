@@ -7,6 +7,7 @@ from pathlib import Path
 
 from .errors import ObjectConflictError, ObjectNotFoundError, StorageError
 from .keys import validate_key, validate_prefix
+from .store import WebHeaders
 
 
 class LocalStore:
@@ -27,7 +28,8 @@ class LocalStore:
         self._root = root.resolve()
         self._append_lock = threading.Lock()
 
-    def put(self, key: str, data: bytes) -> None:
+    def put(self, key: str, data: bytes, headers: WebHeaders | None = None) -> None:
+        """Write data under key. A folder isn't served over the web, so headers are ignored."""
         path = self._path(key)
         temporary = self._write_temporary(path, data)
         temporary.replace(path)
