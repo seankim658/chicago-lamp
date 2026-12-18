@@ -1,9 +1,9 @@
 from collections.abc import Callable, Sequence
-from datetime import date
+from datetime import UTC, date, datetime
 from pathlib import Path
 
 import pytest
-from lamp_publish.files import Publisher, published_files
+from lamp_publish.files import FileKind, Publisher, public_key, published_files
 from lamp_publish.stats import FileStats
 from lamp_schemas import Mode, event_key, rail_arrival_window_key, trip_coverage_key
 from lamp_storage import LocalStore
@@ -11,6 +11,11 @@ from lamp_storage import LocalStore
 ParquetMaker = Callable[[Sequence[str | None]], bytes]
 
 DAY = date(2026, 12, 12)
+NOW = datetime(2026, 12, 14, 10, 0, tzinfo=UTC)
+
+
+def publisher(private: LocalStore, public: LocalStore) -> Publisher:
+    return Publisher(private, public, lambda: NOW)
 
 
 @pytest.fixture
@@ -31,17 +36,18 @@ def public(tmp_path: Path) -> LocalStore:
 def test_a_date_publishes_its_events_and_bus_trip_coverage_unchanged(
     private: LocalStore, public: LocalStore
 ) -> None:
-    assert Publisher(private, public).publish(DAY).complete
+    assert publisher(private, public).publish(DAY).complete
 
     for file in published_files(DAY):
         assert public.get(file.target) == private.get(file.source)
 
 
-def test_each_copied_file_reports_its_size_rows_and_pipeline_version(
+def test_each_copied_file_reports_its_size_stats_and_when_it_was_written(
     private: LocalStore, public: LocalStore
 ) -> None:
-    published = Publisher(private, public).publish(DAY)
+    published = publisher(private, public).publish(DAY)
 
+    assert {copied.written_at for copied in published.copied} == {NOW}
     described = {copied.file.target: (copied.size, copied.stats) for copied in published.copied}
     assert described == {
         "bus/events/2026-12-12.parquet": (
@@ -60,7 +66,7 @@ def test_each_copied_file_reports_its_size_rows_and_pipeline_version(
 
 
 def test_arrival_windows_are_never_published(private: LocalStore, public: LocalStore) -> None:
-    Publisher(private, public).publish(DAY)
+    publisher(private, public).publish(DAY)
 
     assert list(public.list_keys()) == [
         "bus/events/2026-12-12.parquet",
@@ -74,7 +80,7 @@ def test_a_missing_file_fails_the_date_but_the_others_are_published(
 ) -> None:
     private.delete(event_key(Mode.RAIL, DAY))
 
-    published = Publisher(private, public).publish(DAY)
+    published = publisher(private, public).publish(DAY)
 
     assert not published.complete
     assert [copied.file.target for copied in published.copied] == [
@@ -92,7 +98,7 @@ def test_a_missing_file_leaves_its_earlier_copy_in_place(
     public.put("rail/events/2026-12-12.parquet", b"earlier rail events")
     private.delete(event_key(Mode.RAIL, DAY))
 
-    Publisher(private, public).publish(DAY)
+    publisher(private, public).publish(DAY)
 
     assert public.get("rail/events/2026-12-12.parquet") == b"earlier rail events"
 
@@ -103,7 +109,7 @@ def test_a_file_that_cannot_be_read_is_not_published_and_leaves_its_earlier_copy
     public.put("rail/events/2026-12-12.parquet", b"earlier rail events")
     private.put(event_key(Mode.RAIL, DAY), b"not parquet")
 
-    published = Publisher(private, public).publish(DAY)
+    published = publisher(private, public).publish(DAY)
 
     assert not published.complete
     assert public.get("rail/events/2026-12-12.parquet") == b"earlier rail events"
@@ -116,11 +122,11 @@ def test_a_file_that_cannot_be_read_is_not_published_and_leaves_its_earlier_copy
 def test_publishing_again_replaces_a_file_with_the_newer_one(
     private: LocalStore, public: LocalStore, parquet_file: ParquetMaker
 ) -> None:
-    Publisher(private, public).publish(DAY)
+    publisher(private, public).publish(DAY)
     newer = parquet_file(["0.0.1"])
     private.put(event_key(Mode.BUS, DAY), newer)
 
-    Publisher(private, public).publish(DAY)
+    publisher(private, public).publish(DAY)
 
     assert public.get("bus/events/2026-12-12.parquet") == newer
 
@@ -131,3 +137,16 @@ def test_every_published_key_is_at_the_bucket_root_by_mode() -> None:
         "rail/events/2026-12-12.parquet",
         "bus/trip_coverage/2026-12-12.parquet",
     ]
+
+
+def test_each_file_is_read_from_its_private_key() -> None:
+    assert [file.source for file in published_files(DAY)] == [
+        "events/bus/2026-12-12.parquet",
+        "events/rail/2026-12-12.parquet",
+        "trip_coverage/bus/2026-12-12.parquet",
+    ]
+
+
+def test_only_bus_has_a_trip_coverage_key() -> None:
+    with pytest.raises(ValueError, match="only bus has trip coverage files"):
+        public_key(FileKind.TRIP_COVERAGE, Mode.RAIL, DAY)

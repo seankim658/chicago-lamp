@@ -2,18 +2,21 @@ import json
 from datetime import UTC, date, datetime
 
 import pytest
+from lamp_publish.coverage import FeedCoverage
+from lamp_publish.files import CopiedFile, FileKind, PublishedFile
 from lamp_publish.manifest import (
     DICTIONARY_URL,
     MANIFEST_VERSION,
     NOTICE,
     FeedCoverageEntry,
     FileEntry,
-    FileKind,
     InvalidManifestError,
     Manifest,
     decode,
     encode,
+    file_entry,
 )
+from lamp_publish.stats import FileStats
 from lamp_schemas import Feed, Mode
 
 DAY = date(2026, 12, 12)
@@ -162,3 +165,24 @@ def test_an_event_file_may_have_no_coverage() -> None:
 def test_text_that_is_not_json_is_refused() -> None:
     with pytest.raises(InvalidManifestError, match="the manifest is not valid"):
         decode(b"{not json")
+
+
+def test_a_copied_file_gives_its_entry_with_each_feeds_percent_to_two_places() -> None:
+    copied = CopiedFile(
+        PublishedFile(FileKind.EVENTS, Mode.RAIL, DAY), 400, FileStats(7, "0.0.0"), WRITTEN
+    )
+    coverage = [FeedCoverage(Feed.TRAIN_POSITIONS, 2880, 2879)]
+
+    entry = file_entry(copied, coverage)
+
+    assert entry == FileEntry(
+        "rail/events/2026-12-12.parquet",
+        FileKind.EVENTS,
+        Mode.RAIL,
+        DAY,
+        7,
+        400,
+        "0.0.0",
+        WRITTEN,
+        (FeedCoverageEntry(Feed.TRAIN_POSITIONS, 2880, 2879, 99.97),),
+    )

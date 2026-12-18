@@ -5,14 +5,15 @@ would break a reader raises MANIFEST_VERSION. Each file's coverage counts are
 the record, and its percentage is kept beside them for readers' convenience.
 """
 
+from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from datetime import date, datetime
-from enum import StrEnum
 
 from lamp_schemas import Feed, Mode
 from pydantic import AwareDatetime, TypeAdapter, ValidationError
 
-from .files import public_event_key, public_trip_coverage_key
+from .coverage import FeedCoverage
+from .files import CopiedFile, FileKind, public_key
 
 MANIFEST_VERSION = 1
 NOTICE = (
@@ -24,11 +25,6 @@ DICTIONARY_URL = "https://chicago-lamp.com/docs/data-dictionary"
 
 class InvalidManifestError(Exception):
     """A manifest that can't be read, or that this code can't safely rewrite."""
-
-
-class FileKind(StrEnum):
-    EVENTS = "events"
-    TRIP_COVERAGE = "trip_coverage"
 
 
 @dataclass(frozen=True)
@@ -108,12 +104,31 @@ class _Document:
 _DOCUMENT = TypeAdapter(_Document)
 
 
-def public_key(kind: FileKind, mode: Mode, day: date) -> str:
-    if kind == FileKind.EVENTS:
-        return public_event_key(mode, day)
-    if mode != Mode.BUS:
-        raise ValueError(f"only bus has trip coverage files, got {mode}")
-    return public_trip_coverage_key(mode, day)
+def file_entry(copied: CopiedFile, coverage: Sequence[FeedCoverage] | None) -> FileEntry:
+    """The manifest's entry for a file this run published, with its feeds' coverage if any."""
+    file = copied.file
+    feeds = None
+    if coverage is not None:
+        feeds = tuple(
+            FeedCoverageEntry(
+                each.feed,
+                each.scheduled_polls,
+                each.successful_polls,
+                coverage_percent(each.scheduled_polls, each.successful_polls),
+            )
+            for each in coverage
+        )
+    return FileEntry(
+        file.target,
+        file.kind,
+        file.mode,
+        file.day,
+        copied.stats.rows,
+        copied.size,
+        copied.stats.pipeline_version,
+        copied.written_at,
+        feeds,
+    )
 
 
 def coverage_percent(scheduled_polls: int, successful_polls: int) -> float:

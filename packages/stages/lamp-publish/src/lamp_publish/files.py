@@ -7,8 +7,10 @@ before it is copied, so one publishing can't describe is never published.
 """
 
 import logging
+from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, datetime
+from enum import StrEnum
 
 from lamp_schemas import Mode, event_key, trip_coverage_key
 from lamp_storage import ObjectNotFoundError, StorageError, Store, WebHeaders
@@ -20,21 +22,38 @@ logger = logging.getLogger(__name__)
 PARQUET_HEADERS = WebHeaders("application/vnd.apache.parquet", "public, max-age=3600")
 
 
+class FileKind(StrEnum):
+    EVENTS = "events"
+    TRIP_COVERAGE = "trip_coverage"
+
+
 @dataclass(frozen=True)
 class PublishedFile:
-    """A private file and the public key it is published under."""
+    """A file published for a service date, read from one private key and written to one public."""
 
-    source: str
-    target: str
+    kind: FileKind
+    mode: Mode
+    day: date
+
+    @property
+    def source(self) -> str:
+        if self.kind == FileKind.EVENTS:
+            return event_key(self.mode, self.day)
+        return trip_coverage_key(self.mode, self.day)
+
+    @property
+    def target(self) -> str:
+        return public_key(self.kind, self.mode, self.day)
 
 
 @dataclass(frozen=True)
 class CopiedFile:
-    """A file this run published, with its size in bytes and what it holds."""
+    """A file this run published, with its size in bytes, what it holds and when it was written."""
 
     file: PublishedFile
     size: int
     stats: FileStats
+    written_at: datetime
 
 
 @dataclass(frozen=True)
@@ -48,26 +67,26 @@ class PublishedDate:
 def published_files(day: date) -> list[PublishedFile]:
     """Every file published for the service date."""
     return [
-        PublishedFile(event_key(Mode.BUS, day), public_event_key(Mode.BUS, day)),
-        PublishedFile(event_key(Mode.RAIL, day), public_event_key(Mode.RAIL, day)),
-        PublishedFile(trip_coverage_key(Mode.BUS, day), public_trip_coverage_key(Mode.BUS, day)),
+        PublishedFile(FileKind.EVENTS, Mode.BUS, day),
+        PublishedFile(FileKind.EVENTS, Mode.RAIL, day),
+        PublishedFile(FileKind.TRIP_COVERAGE, Mode.BUS, day),
     ]
 
 
-def public_event_key(mode: Mode, day: date) -> str:
-    return f"{mode.value}/events/{day.isoformat()}.parquet"
-
-
-def public_trip_coverage_key(mode: Mode, day: date) -> str:
-    return f"{mode.value}/trip_coverage/{day.isoformat()}.parquet"
+def public_key(kind: FileKind, mode: Mode, day: date) -> str:
+    """The key a file is published under, at the bucket root by mode. Only bus has trip coverage."""
+    if kind == FileKind.TRIP_COVERAGE and mode != Mode.BUS:
+        raise ValueError(f"only bus has trip coverage files, got {mode}")
+    return f"{mode.value}/{kind.value}/{day.isoformat()}.parquet"
 
 
 class Publisher:
     """Copies a service date's files from the private bucket to the public one."""
 
-    def __init__(self, private: Store, public: Store) -> None:
+    def __init__(self, private: Store, public: Store, clock: Callable[[], datetime]) -> None:
         self._private = private
         self._public = public
+        self._clock = clock
 
     def publish(self, day: date) -> PublishedDate:
         """Copy every file of the date.
@@ -106,4 +125,4 @@ class Publisher:
             stats.rows,
             stats.pipeline_version,
         )
-        return CopiedFile(file, len(data), stats)
+        return CopiedFile(file, len(data), stats, self._clock())
