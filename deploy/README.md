@@ -13,8 +13,9 @@ The service keeps code, data and keys in three places, each with its own owner.
 | `/etc/chicago-lamp/gtfs.env`      | Object storage keys, the GTFS state folder and the batch lock                                  | root, mode 600                       |
 | `/etc/chicago-lamp/compact.env`   | Object storage keys, compaction's work folder, its state file and the batch lock               | root, mode 600                       |
 | `/etc/chicago-lamp/infer.env`     | Object storage keys, inference's work folder, its state file and the batch lock                | root, mode 600                       |
+| `/etc/chicago-lamp/publish.env`   | Keys for both buckets, publishing's state file and the batch lock                              | root, mode 600                       |
 
-Updating the code never touches the data, and each service can read its keys without being able to read the file they come from. The collector never gets the storage keys, and the uploader, the GTFS fetch, compaction and inference never get the CTA keys.
+Updating the code never touches the data, and each service can read its keys without being able to read the file they come from. The collector never gets the storage keys, and the uploader, the GTFS fetch, compaction, inference and publishing never get the CTA keys.
 
 ## 1. Check the clock and time zone data
 
@@ -53,20 +54,22 @@ git clone https://github.com/seankim658/chicago-lamp.git /opt/chicago-lamp
 
 ## 5. Build the environment
 
-This installs the collector, the GTFS fetch, compaction, inference and what they need to run, without the development tools. It uses Ubuntu's own Python 3.12, and copies every file into `.venv`, so nothing in it points into your home folder.
+This installs the collector, the GTFS fetch, compaction, inference, publishing and what they need to run, without the development tools. It uses Ubuntu's own Python 3.12, and copies every file into `.venv`, so nothing in it points into your home folder.
 
 ```bash
 cd /opt/chicago-lamp
 UV_PYTHON_DOWNLOADS=never UV_LINK_MODE=copy \
     uv sync --locked --no-dev --package lamp-collector --package lamp-gtfs \
-    --package lamp-compact --package lamp-infer --no-editable --python /usr/bin/python3.12
+    --package lamp-compact --package lamp-infer --package lamp-publish \
+    --no-editable --python /usr/bin/python3.12
 sudo -u chicago-lamp /opt/chicago-lamp/.venv/bin/lamp-collector --help
 sudo -u chicago-lamp /opt/chicago-lamp/.venv/bin/lamp-gtfs --help
 sudo -u chicago-lamp /opt/chicago-lamp/.venv/bin/lamp-compact --help
 sudo -u chicago-lamp /opt/chicago-lamp/.venv/bin/lamp-infer --help
+sudo -u chicago-lamp /opt/chicago-lamp/.venv/bin/lamp-publish --help
 ```
 
-The last four commands must each print help text. They prove the service user can run all four. Name all four packages on every `uv sync`, since it removes any package not named.
+The last five commands must each print help text. They prove the service user can run all five. Name all five packages on every `uv sync`, since it removes any package not named.
 
 ## 6. Add the keys
 
@@ -118,7 +121,7 @@ These show the buffer's size, the free disk space, and how many call attempts we
 
 ## 10. Turn on alerts
 
-Every 2 minutes, a health check reads the buffer and reports to [Healthchecks.io](https://healthchecks.io), which emails you when something is wrong. The check fails when a feed polled every 5 minutes or more often has had no successful poll for 10 minutes, counting a poll of bus vehicles, train positions or GTFS-Realtime vehicle positions that answers ok but lists no vehicles at all as failed, when over 10 percent of such a feed's calls in the 15 minutes before the newest minute failed on both attempts, when a file is still not uploaded 2 hours after it was due, when less than 10 GB of disk is free, or when no GTFS fetch has succeeded in 24 hours. Once step 13 is done, it also fails when no nightly compaction has succeeded in 26 hours, and once step 14 is done, when no nightly inference has. Until step 11 is done nothing is uploaded, so finish it within 2 hours of starting the collector or expect an alert. Until step 12 is done the GTFS part fails, so do steps 11 and 12 straight after this one. If the reports stop coming, because the server is down or offline, Healthchecks.io emails you too. The free plan is enough.
+Every 2 minutes, a health check reads the buffer and reports to [Healthchecks.io](https://healthchecks.io), which emails you when something is wrong. The check fails when a feed polled every 5 minutes or more often has had no successful poll for 10 minutes, counting a poll of bus vehicles, train positions or GTFS-Realtime vehicle positions that answers ok but lists no vehicles at all as failed, when over 10 percent of such a feed's calls in the 15 minutes before the newest minute failed on both attempts, when a file is still not uploaded 2 hours after it was due, when less than 10 GB of disk is free, or when no GTFS fetch has succeeded in 24 hours. Once step 13 is done, it also fails when no nightly compaction has succeeded in 26 hours, once step 14 is done, when no nightly inference has, and once step 15 is done, when no nightly publishing run has. Until step 11 is done nothing is uploaded, so finish it within 2 hours of starting the collector or expect an alert. Until step 12 is done the GTFS part fails, so do steps 11 and 12 straight after this one. If the reports stop coming, because the server is down or offline, Healthchecks.io emails you too. The free plan is enough.
 
 1. Sign up at Healthchecks.io and add a check named `Chicago LAMP Host`. Set its period to 2 minutes and its grace time to 5 minutes. The Integrations page should list your email address. If it doesn't, add an email integration and turn it on for the check.
 2. Copy the check's ping URL into the settings.
@@ -156,13 +159,13 @@ Every 2 minutes, a health check reads the buffer and reports to [Healthchecks.io
 
    You should get a "down" email within a minute or two, then an "up" email. Never test by stopping the collector, since a gap over 10 minutes is lost data.
 
-6. Optional, but worth doing. Give the GTFS fetch, compaction and inference checks of their own, so a stage that keeps failing can't hide a new problem. Healthchecks.io sends no new email for a check that is already down, so with one check a GTFS failure you haven't fixed yet would hide a gap in polling. On Healthchecks.io, add three checks named `Chicago LAMP GTFS`, `Chicago LAMP Compact` and `Chicago LAMP Infer`, each with a period of 2 minutes and a grace time of 5 minutes, the same as the host's check. Both are told the result every 2 minutes, like the host's check, so their period is not how often the stage runs. Then add their ping URLs to the settings.
+6. Optional, but worth doing. Give the GTFS fetch, compaction, inference and publishing checks of their own, so a stage that keeps failing can't hide a new problem. Healthchecks.io sends no new email for a check that is already down, so with one check a GTFS failure you haven't fixed yet would hide a gap in polling. On Healthchecks.io, add four checks named `Chicago LAMP GTFS`, `Chicago LAMP Compact`, `Chicago LAMP Infer` and `Chicago LAMP Publish`, each with a period of 2 minutes and a grace time of 5 minutes, the same as the host's check. Each is told the result every 2 minutes, like the host's check, so its period is not how often the stage runs. Then add their ping URLs to the settings.
 
    ```bash
    sudoedit /etc/chicago-lamp/collector.env
    ```
 
-   Add the lines `LAMP_GTFS_PING_URL=`, `LAMP_COMPACT_PING_URL=` and `LAMP_INFER_PING_URL=`, each followed by its check's URL, with no quotes. If a URL is not set, that stage's problems go to the host's check, as before. The compaction check hears nothing, and stays marked new on Healthchecks.io, until step 13.6 is done, and the inference check until step 14.7 is done. To test the GTFS check, run step 5's command with `LAMP_GTFS_PING_URL` in place of `LAMP_HEALTH_PING_URL`.
+   Add the lines `LAMP_GTFS_PING_URL=`, `LAMP_COMPACT_PING_URL=`, `LAMP_INFER_PING_URL=` and `LAMP_PUBLISH_PING_URL=`, each followed by its check's URL, with no quotes. If a URL is not set, that stage's problems go to the host's check, as before. The compaction check hears nothing, and stays marked new on Healthchecks.io, until step 13.6 is done, the inference check until step 14.7 is done, and the publishing check until step 15.6 is done. To test the GTFS check, run step 5's command with `LAMP_GTFS_PING_URL` in place of `LAMP_HEALTH_PING_URL`.
 
 ## 11. Upload to object storage
 
@@ -370,7 +373,7 @@ Every night at 03:07 Chicago time, compaction turns each of the 3 most recent fi
 
 ## 14. Infer stop events after each compaction
 
-Each time a nightly compaction succeeds, inference turns the 3 most recent ready service dates into bus stop events and train station events in the private bucket, one file per date under `events/bus/` and `events/rail/`. Beside each bus file it writes the date's trip coverage under `trip_coverage/bus/`, which counts the trips CTA's schedule starts, how many of them a bus journey was matched to and how many CTA's trip updates cancelled, per route, direction and 3-hour block. A date whose trip updates file is missing gets no coverage file, but still gets its events. Beside each rail file it writes the date's arrival windows under `arrival_windows/rail/`, the two train positions either side of each timed arrival, which the station check compares observers' timings with. Neither file is ever published. A service date is ready once the collection date after it has ended, since its trips can run past midnight. Rail inference also reads the collection date before, to tell a train under way at midnight from one that starts then. Inference has no timer of its own. Compaction starts it, so it always reads the files compaction has just written, and a compaction that fails starts nothing. A run succeeds only when it writes every date, and once step 7 is done the health check alerts when no run has succeeded for 26 hours.
+Each time a nightly compaction succeeds, inference turns the 3 most recent ready service dates into bus stop events and train station events in the private bucket, one file per date under `events/bus/` and `events/rail/`. Beside each bus file it writes the date's trip coverage under `trip_coverage/bus/`, which counts the trips CTA's schedule starts, how many of them a bus journey was matched to and how many CTA's trip updates cancelled, per route, direction and 3-hour block. A date whose trip updates file is missing gets no coverage file, but still gets its events. Beside each rail file it writes the date's arrival windows under `arrival_windows/rail/`, the two train positions either side of each timed arrival, which the station check compares observers' timings with. Step 15 publishes the event and trip coverage files, but arrival windows are never published. A service date is ready once the collection date after it has ended, since its trips can run past midnight. Rail inference also reads the collection date before, to tell a train under way at midnight from one that starts then. Inference has no timer of its own. Compaction starts it, so it always reads the files compaction has just written, and a compaction that fails starts nothing. A run succeeds only when it writes every date, and once step 7 is done the health check alerts when no run has succeeded for 26 hours.
 
 This step also turns on the batch lock. The GTFS fetch, compaction and inference each need a large share of this host's memory, so with the lock on, each waits for any other to finish before it starts, and logs how long it waited. The collector and the uploader never wait for it.
 
@@ -441,31 +444,96 @@ This step also turns on the batch lock. The GTFS fetch, compaction and inference
 
 From now on, `journalctl -u chicago-lamp-infer` shows inference's run after each nightly compaction. A run that had to wait for the lock logs `waited … s for the batch lock`.
 
+## 15. Publish after each inference
+
+Each time a nightly inference succeeds, publishing copies the 3 most recent service dates' event and trip coverage files, unchanged, from the private bucket to the root of the public bucket, under `bus/events/`, `rail/events/` and `bus/trip_coverage/`. It reads each file first, and never publishes one it can't read. It then updates the manifest, `index.json`, which lists every published file with its row count, size, pipeline version and when it was written, and each event file's coverage of every feed it was built from. Beside it, it writes `NOTICE.txt`, which says the data is CTA's. Arrival windows are never published. Publishing has no timer of its own. Inference starts it, so it always copies the files inference has just written, and an inference that fails starts nothing. A run succeeds only when it publishes every file, works out every coverage and writes the manifest, and once step 6 is done the health check alerts when no run has succeeded for 26 hours.
+
+Publishing uses two R2 API tokens. One can only read the private bucket, so publishing can never change raw or compacted data. The other can write only the public bucket.
+
+1. In the Cloudflare dashboard, create two R2 API tokens for publishing, each limited to the server's IPv4 address as in step 11.1. Give the first Object Read only on the private bucket only. Give the second Object Read & Write on the public bucket only, which also lets publishing read the manifest back. Keep both pairs of keys.
+2. Add publishing's settings.
+
+   ```bash
+   cd /opt/chicago-lamp
+   sudo install -m 600 -o root -g root deploy/publish.env.example /etc/chicago-lamp/publish.env
+   sudoedit /etc/chicago-lamp/publish.env
+   ```
+
+   Fill in the same endpoint and private bucket as in `uploader.env`, the read-only token's keys as `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`, the public bucket's name, and the second token's keys as `LAMP_PUBLIC_ACCESS_KEY_ID` and `LAMP_PUBLIC_SECRET_ACCESS_KEY`, with no quotes.
+
+3. Check that publishing is installed. A server set up before publishing existed gets it from the `uv sync` under [Updating](#updating), which names it.
+
+   ```bash
+   sudo -u chicago-lamp /opt/chicago-lamp/.venv/bin/lamp-publish --help
+   ```
+
+4. Install publishing, and the inference unit again, since inference now starts publishing.
+
+   ```bash
+   sudo install -m 644 deploy/chicago-lamp-publish.service deploy/chicago-lamp-infer.service \
+       /etc/systemd/system/
+   sudo systemctl daemon-reload
+   ```
+
+   From now on, starting inference by hand with `systemctl`, as in step 14.6, also starts publishing when it succeeds.
+
+5. Run publishing once now, and follow its log. Pressing Ctrl+C stops following, not the run. As in step 14.6, start it more than 15 minutes from a GTFS fetch and outside 03:00 to 04:00 Chicago time.
+
+   ```bash
+   sudo systemctl start --no-block chicago-lamp-publish
+   sudo journalctl -u chicago-lamp-publish -f
+   ```
+
+   Each date logs a `published … bytes, … rows, pipeline version …` line for each of its three files, then each feed's coverage of the date for bus and for rail. The run ends with `wrote index.json, listing … files, and NOTICE.txt`. When the run ends, check how it ended and what it recorded.
+
+   ```bash
+   systemctl status chicago-lamp-publish --no-pager
+   sudo cat /var/lib/chicago-lamp/publish/run-state.json
+   ```
+
+   The status shows `status=0/SUCCESS`, and the state file names the three dates. A line saying `is not in the private bucket` names a file whose date hasn't been inferred, so infer it. A line saying `did not publish` names a private file that can't be read, and why. A line saying `could not work out the … coverage` names a date and mode whose coverage logs can't be read, and that date's event file is listed without coverage. Any of these leaves the file's earlier public copy and manifest entry in place, and the run exits with status 1 and records nothing. A line saying `could not read index.json` means the run published nothing, so rebuild the manifest as in [Rebuilding the manifest](#rebuilding-the-manifest). Exit status 2 means a setting in `/etc/chicago-lamp/publish.env` is wrong, such as a missing key or a public bucket that names the private one. Don't go on to step 6 until a run succeeds.
+
+6. Turn on the health check for publishing. Add this line to the health check's settings.
+
+   ```bash
+   sudoedit /etc/chicago-lamp/collector.env
+   ```
+
+   ```text
+   LAMP_PUBLISH_STATE_FILE=/var/lib/chicago-lamp/publish/run-state.json
+   ```
+
+   Then run the health check once, as in step 10.4. Its log must now end with `… a nightly inference succeeded in the last 26 hours, and a nightly publishing run succeeded in the last 26 hours`. If you did step 10.6, the `Chicago LAMP Publish` check on Healthchecks.io now shows as up. Do this step only after a run has succeeded, since until then the check fails straight away.
+
+From now on, `journalctl -u chicago-lamp-publish` shows publishing's run after each nightly inference. Only the 3 most recent dates are published each night, so publish older dates as in [Redoing older dates](#redoing-older-dates).
+
 ## Updating
 
 ```bash
 sudo systemctl stop chicago-lamp-uploader.timer chicago-lamp-uploader \
     chicago-lamp-gtfs.timer chicago-lamp-gtfs \
-    chicago-lamp-compact.timer chicago-lamp-compact chicago-lamp-infer
+    chicago-lamp-compact.timer chicago-lamp-compact chicago-lamp-infer chicago-lamp-publish
 cd /opt/chicago-lamp
 git pull
 UV_PYTHON_DOWNLOADS=never UV_LINK_MODE=copy \
     uv sync --locked --no-dev --package lamp-collector --package lamp-gtfs \
-    --package lamp-compact --package lamp-infer --no-editable --python /usr/bin/python3.12 \
+    --package lamp-compact --package lamp-infer --package lamp-publish \
+    --no-editable --python /usr/bin/python3.12 \
     --reinstall-package lamp-collector --reinstall-package lamp-gtfs \
     --reinstall-package lamp-compact --reinstall-package lamp-infer \
-    --reinstall-package lamp-duck --reinstall-package lamp-schemas \
-    --reinstall-package lamp-storage --reinstall-package lamp-batch
+    --reinstall-package lamp-publish --reinstall-package lamp-duck \
+    --reinstall-package lamp-schemas --reinstall-package lamp-storage \
+    --reinstall-package lamp-batch
 sudo systemctl start chicago-lamp-uploader.timer chicago-lamp-gtfs.timer \
     chicago-lamp-compact.timer
 sudo systemctl restart chicago-lamp-collector
 ```
 
-The project's own packages keep version 0.0.0, so without `--reinstall-package` uv sees them as already installed and keeps the old code. The `uv sync` output must list all eight packages with a `~` in front.
+The project's own packages keep version 0.0.0, so without `--reinstall-package` uv sees them as already installed and keeps the old code. The `uv sync` output must list all nine packages with a `~` in front, or a `+` for one installed for the first time.
 
-A run keeps the code it started with, and an upload run can go on for hours, so the first line stops the uploader, the GTFS fetch, compaction, inference and their timers until the new code is in place. Inference has no timer, since compaction starts it. Stopping any of them mid-run loses nothing, since the next run carries on where it stopped, or redoes the same dates. Skip the uploader lines until step 11 is done, the GTFS lines until step 12 is done, the compaction lines until step 13 is done, and `chicago-lamp-infer` until step 14 is done.
+A run keeps the code it started with, and an upload run can go on for hours, so the first line stops the uploader, the GTFS fetch, compaction, inference, publishing and their timers until the new code is in place. Inference and publishing have no timers, since the stage before each starts it. Stopping any of them mid-run loses nothing, since the next run carries on where it stopped, or redoes the same dates. Skip the uploader lines until step 11 is done, the GTFS lines until step 12 is done, the compaction lines until step 13 is done, `chicago-lamp-infer` until step 14 is done, and `chicago-lamp-publish` until step 15 is done.
 
-A restart misses a poll or two of each feed, so update only when there is something to ship. If a unit file changed, install it again as in step 7, 10, 11, 12, 13 or 14 and run `sudo systemctl daemon-reload` before restarting. The health check, the uploader, the GTFS fetch, compaction and inference run the new code on their next run, with nothing to restart. When only their code changed, skip restarting the collector.
+A restart misses a poll or two of each feed, so update only when there is something to ship. If a unit file changed, install it again as in step 7, 10, 11, 12, 13, 14 or 15 and run `sudo systemctl daemon-reload` before restarting. The health check, the uploader, the GTFS fetch, compaction, inference and publishing run the new code on their next run, with nothing to restart. When only their code changed, skip restarting the collector.
 
 ### Writing tables for older GTFS versions
 
@@ -502,7 +570,31 @@ sudo systemd-run --quiet --wait --pipe --uid=chicago-lamp --gid=chicago-lamp \
 
 It prints what each date found, then one `inferred … rows into` line for each of `events/bus/…`, `trip_coverage/bus/…`, `events/rail/…` and `arrival_windows/rail/…`. A service date can be inferred once the collection date after it has ended in Chicago. The archive's first collection date has no date before it, so it gets bus files but no rail files. Its run logs `could not gather rail inputs` and exits with status 1, which is expected.
 
-Both run with the same memory cap and priority as the nightly runs, and once step 14 is done they wait for the batch lock like them. Even so, start them when neither a nightly run nor a GTFS fetch is due: not within 15 minutes of 00:17, 06:17, 12:17 or 18:17 UTC, and not between 03:00 and 04:00 Chicago time. Otherwise the nightly run waits for yours. A run with `--date` never records a success, so it can't clear or cause an alert.
+Once step 15 is done, publish each date after inferring it, so the public bucket and its manifest carry the new files.
+
+```bash
+sudo systemd-run --quiet --wait --pipe --uid=chicago-lamp --gid=chicago-lamp \
+    --working-directory=/var/lib/chicago-lamp -p EnvironmentFile=/etc/chicago-lamp/publish.env \
+    -p PrivateTmp=yes -p MemoryMax=800M -p Nice=10 -p IOSchedulingClass=idle \
+    /opt/chicago-lamp/.venv/bin/lamp-publish run --date YYYY-MM-DD
+```
+
+It prints the same lines as step 15.5. The archive's first date has no rail files to publish, so its run logs `is not in the private bucket` for its rail events and exits with status 1, which is expected.
+
+They run with the same memory cap and priority as the nightly runs, and once step 14 is done they wait for the batch lock like them. Even so, start them when neither a nightly run nor a GTFS fetch is due: not within 15 minutes of 00:17, 06:17, 12:17 or 18:17 UTC, and not between 03:00 and 04:00 Chicago time. Otherwise the nightly run waits for yours. A run with `--date` never records a success, so it can't clear or cause an alert.
+
+### Rebuilding the manifest
+
+A publishing run that can't read `index.json`, because it is damaged or was written by a newer version, publishes nothing and logs `could not read index.json`. This command replaces the manifest with one built from every file in the public bucket. It reads each file again for its rows and pipeline version, takes its written time from the bucket, and works out each event file's coverage again, so it takes longer the larger the archive grows.
+
+```bash
+sudo systemd-run --quiet --wait --pipe --uid=chicago-lamp --gid=chicago-lamp \
+    --working-directory=/var/lib/chicago-lamp -p EnvironmentFile=/etc/chicago-lamp/publish.env \
+    -p PrivateTmp=yes -p MemoryMax=800M -p Nice=10 -p IOSchedulingClass=idle \
+    /opt/chicago-lamp/.venv/bin/lamp-publish rebuild-manifest
+```
+
+It ends with `wrote index.json, listing … files, and NOTICE.txt`. A line saying `left … out of the manifest` names a file it couldn't read, or a key in the bucket that isn't a published file. A file it couldn't read, or an event file whose coverage it couldn't work out, makes it exit with status 1. It waits for the batch lock and records no success, so the next nightly run publishes as usual.
 
 ### Checking rail times against observers' timings
 
@@ -529,4 +621,5 @@ It prints how many observations passed, failed, matched no event, matched an unt
 - **An alert says files have waited over 2 hours to upload.** The uploader has stopped or keeps failing. Run `systemctl list-timers chicago-lamp-uploader.timer --no-pager` to check its timer is on, then read the uploader's log as in the next item. The alert names the oldest file waiting. Once the uploader catches up, the next check clears it.
 - **An alert says no GTFS fetch has succeeded.** The fetch has failed for 24 hours, or its timer is off. Run `systemctl list-timers chicago-lamp-gtfs.timer --no-pager` to check the timer, then `sudo journalctl -u chicago-lamp-gtfs -n 20 --no-pager` to see why. `answered HTTP` means CTA's server refused, and `not a zip` or `lacks` means CTA sent something other than a GTFS zip, so nothing was stored. `can't be read as GTFS CSV` means the zip was stored and its sighting recorded, but one of its files couldn't be made into a table, so later stages can't use that version until the code handles the file. `has no tables` means a version stored earlier lacks its tables, and the command in "Writing tables for older GTFS versions" fixes it. A message naming a service and its dates means CTA's calendar has a date the code can't read, and the map keeps its last good version until the code handles it. Exit status 2 means a setting in `/etc/chicago-lamp/gtfs.env` is wrong. Once a fetch succeeds, the next check clears it. CTA keeps only its current zip online, so fix this within days.
 - **An alert says no nightly compaction has succeeded.** Last night's run failed, or the timer is off. Run `systemctl list-timers chicago-lamp-compact.timer --no-pager` to check the timer, then `sudo journalctl -u chicago-lamp-compact --since '-1day' --no-pager` to see why. Each `could not compact` or `could not write` line names the date and file that failed, and why. A missing raw file, or a field CTA sent with an unexpected type, fails that file until it's fixed. Raw files are never changed, so once the cause is fixed, run `sudo systemctl start chicago-lamp-compact` to redo the last 3 dates, and the next check clears the alert. Redoing a date with `--date`, as in "Redoing older dates", never clears the alert. A log line saying the run was killed by the OOM killer means it hit its 800 MB cap, so lower `LAMP_COMPACT_MEMORY_LIMIT_MB` in `/etc/chicago-lamp/compact.env`. A killed run never logs its `held at most` line, so compare the cap with the line from earlier nights.
+- **An alert says no nightly publishing run has succeeded.** Publishing failed, or inference failed and so never started it. Run `sudo journalctl -u chicago-lamp-infer -u chicago-lamp-publish --since '-1day' --no-pager` to see which. Step 15.5 says what each of publishing's error lines means. Once the cause is fixed, run `sudo systemctl start chicago-lamp-publish` to publish the last 3 dates, and the next check clears the alert.
 - **The uploader failed.** `systemctl status chicago-lamp-uploader` shows the last run, and `sudo journalctl -u chicago-lamp-uploader -n 20 --no-pager` says why. Files that failed stay in the buffer, and the next run tries them again. Exit status 2 means a setting in `/etc/chicago-lamp/uploader.env` is wrong. `stopped after 3 failed uploads in a row` means the bucket can't be reached, often because the server's IP address changed and the token no longer allows it. `a different object already exists` means the bucket holds another file under the same name. The uploader never replaces it, so compare the two before deciding what to do. `no longer matches its logged upload` means a buffered copy changed after it was uploaded. The uploader keeps that copy and fails every run until it's dealt with. The bucket holds the copy that was uploaded, so compare the two, and once you're sure the bucket's copy is right, delete the buffered one by hand with `sudo rm`.

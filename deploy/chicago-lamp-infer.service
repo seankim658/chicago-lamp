@@ -8,6 +8,10 @@ Description=Chicago LAMP inference
 Documentation=file:/opt/chicago-lamp/deploy/README.md
 Wants=network-online.target
 After=network-online.target
+# Publishing copies what inference has just written, so it runs straight after
+# each run that succeeds. A failed run starts nothing, so publishing never
+# copies files a run left half done.
+OnSuccess=chicago-lamp-publish.service
 
 [Service]
 Type=oneshot
