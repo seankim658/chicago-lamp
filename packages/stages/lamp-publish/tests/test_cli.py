@@ -1,5 +1,5 @@
 import json
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator, Sequence
 from datetime import UTC, date, datetime
 from pathlib import Path
 
@@ -56,9 +56,12 @@ def storage_settings(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 @pytest.fixture
-def buckets(tmp_path: Path) -> Iterator[None]:
+def buckets(
+    tmp_path: Path, parquet_file: Callable[[Sequence[str | None]], bytes]
+) -> Iterator[None]:
     """Both buckets, with every file of the recent dates inferred privately, and empty logs."""
     log = empty_coverage_log(tmp_path)
+    inferred = parquet_file(["0.0.0"])
     with mock_aws():
         client = boto3.client("s3")
         client.create_bucket(Bucket=PRIVATE)
@@ -69,7 +72,7 @@ def buckets(tmp_path: Path) -> Iterator[None]:
                 event_key(Mode.RAIL, day),
                 trip_coverage_key(Mode.BUS, day),
             ):
-                client.put_object(Bucket=PRIVATE, Key=key, Body=key.encode())
+                client.put_object(Bucket=PRIVATE, Key=key, Body=inferred)
         for day in LOGGED:
             client.put_object(Bucket=PRIVATE, Key=coverage_key(day), Body=log)
         yield

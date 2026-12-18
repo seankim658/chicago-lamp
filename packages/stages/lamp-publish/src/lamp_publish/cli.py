@@ -78,9 +78,9 @@ def _publish(settings: Settings, days: Sequence[date], recent: bool) -> int:
 
 
 def _publish_date(publisher: Publisher, coverage: CoverageReader, day: date) -> bool:
-    copied = publisher.publish(day)
+    published = publisher.publish(day)
     measured = [_log_coverage(coverage, mode, day) for mode in Mode]
-    return copied and all(measured)
+    return published.complete and all(measured)
 
 
 def _log_coverage(coverage: CoverageReader, mode: Mode, day: date) -> bool:

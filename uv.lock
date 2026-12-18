@@ -799,6 +799,7 @@ name = "lamp-publish"
 version = "0.0.0"
 source = { editable = "packages/stages/lamp-publish" }
 dependencies = [
+    { name = "duckdb" },
     { name = "lamp-batch" },
     { name = "lamp-duck" },
     { name = "lamp-schemas" },
@@ -809,6 +810,7 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
+    { name = "duckdb", specifier = ">=2.0.1" },
     { name = "lamp-batch", editable = "packages/shared/lamp-batch" },
     { name = "lamp-duck", editable = "packages/shared/lamp-duck" },
     { name = "lamp-schemas", editable = "packages/shared/lamp-schemas" },

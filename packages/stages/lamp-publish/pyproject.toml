@@ -4,6 +4,7 @@ version = "0.0.0"
 description = "Publishing that copies each service date's event and trip coverage files to the public bucket, with each feed's coverage"
 requires-python = ">=3.12"
 dependencies = [
+    "duckdb>=2.0.1",
     "lamp-batch",
     "lamp-duck",
     "lamp-schemas",
