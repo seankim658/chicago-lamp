@@ -8,6 +8,7 @@ succeeds by the same rule the health check uses, and one with no rows in the
 coverage log counts as failed.
 """
 
+import logging
 import tempfile
 from collections import defaultdict
 from collections.abc import Iterable, Sequence
@@ -27,7 +28,9 @@ from lamp_schemas import (
     coverage_key,
     poll_succeeded,
 )
-from lamp_storage import Store
+from lamp_storage import StorageError, Store
+
+logger = logging.getLogger(__name__)
 
 # The feeds each mode's event files are built from.
 MODE_FEEDS: dict[Mode, tuple[Feed, ...]] = {
@@ -101,6 +104,25 @@ class CoverageReader:
         feeds = MODE_FEEDS[mode]
         polls = _polls(self._read_rows(_collection_dates(start, end), feeds, start, end))
         return [_feed_coverage(feed, start, end, polls) for feed in feeds]
+
+    def measure(self, mode: Mode, day: date) -> list[FeedCoverage] | None:
+        """Log each feed's coverage of the date and return it, or None if it can't be worked out."""
+        try:
+            feeds = self.coverage(mode, day)
+        except StorageError as error:
+            logger.error("could not work out the %s coverage of %s: %s", mode, day, error)
+            return None
+        for feed in feeds:
+            logger.info(
+                "service date %s, %s: %s succeeded in %d of %d scheduled polls, %.2f percent",
+                day,
+                mode,
+                feed.feed,
+                feed.successful_polls,
+                feed.scheduled_polls,
+                feed.percent,
+            )
+        return feeds
 
     def _read_rows(
         self, days: Sequence[date], feeds: Sequence[Feed], start: datetime, end: datetime

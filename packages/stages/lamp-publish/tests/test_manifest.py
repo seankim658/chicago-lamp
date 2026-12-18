@@ -3,7 +3,7 @@ from datetime import UTC, date, datetime
 
 import pytest
 from lamp_publish.coverage import FeedCoverage
-from lamp_publish.files import CopiedFile, FileKind, PublishedFile
+from lamp_publish.files import FileKind, PublicFile, PublishedFile
 from lamp_publish.manifest import (
     DICTIONARY_URL,
     MANIFEST_VERSION,
@@ -168,7 +168,7 @@ def test_text_that_is_not_json_is_refused() -> None:
 
 
 def test_a_copied_file_gives_its_entry_with_each_feeds_percent_to_two_places() -> None:
-    copied = CopiedFile(
+    copied = PublicFile(
         PublishedFile(FileKind.EVENTS, Mode.RAIL, DAY), 400, FileStats(7, "0.0.0"), WRITTEN
     )
     coverage = [FeedCoverage(Feed.TRAIN_POSITIONS, 2880, 2879)]

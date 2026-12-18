@@ -7,6 +7,7 @@ before it is copied, so one publishing can't describe is never published.
 """
 
 import logging
+import re
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import date, datetime
@@ -19,6 +20,7 @@ from .stats import FileStats, UnreadableFileError, file_stats
 
 logger = logging.getLogger(__name__)
 
+_PUBLIC_KEY = re.compile(r"(?P<mode>[a-z]+)/(?P<kind>[a-z_]+)/(?P<day>\d{4}-\d{2}-\d{2})\.parquet")
 PARQUET_HEADERS = WebHeaders("application/vnd.apache.parquet", "public, max-age=3600")
 
 
@@ -45,10 +47,18 @@ class PublishedFile:
     def target(self) -> str:
         return public_key(self.kind, self.mode, self.day)
 
+    @property
+    def has_coverage(self) -> bool:
+        """Whether the manifest gives the file each feed's coverage, as it does an event file's."""
+        return self.kind == FileKind.EVENTS
+
 
 @dataclass(frozen=True)
-class CopiedFile:
-    """A file this run published, with its size in bytes, what it holds and when it was written."""
+class PublicFile:
+    """A file in the public bucket, with its size in bytes, what it holds and when it was written.
+
+    The time is when publishing wrote it, or when the bucket did for a rebuilt manifest.
+    """
 
     file: PublishedFile
     size: int
@@ -60,7 +70,7 @@ class CopiedFile:
 class PublishedDate:
     """The files of a service date this run published, and whether that was all of them."""
 
-    copied: tuple[CopiedFile, ...]
+    copied: tuple[PublicFile, ...]
     complete: bool
 
 
@@ -78,6 +88,22 @@ def public_key(kind: FileKind, mode: Mode, day: date) -> str:
     if kind == FileKind.TRIP_COVERAGE and mode != Mode.BUS:
         raise ValueError(f"only bus has trip coverage files, got {mode}")
     return f"{mode.value}/{kind.value}/{day.isoformat()}.parquet"
+
+
+def parse_public_key(key: str) -> PublishedFile | None:
+    """The published file a public key names, or None for any other key."""
+    match = _PUBLIC_KEY.fullmatch(key)
+    if match is None:
+        return None
+    try:
+        file = PublishedFile(
+            FileKind(match["kind"]), Mode(match["mode"]), date.fromisoformat(match["day"])
+        )
+        # Rail has no trip coverage, and a date can be written more than one way.
+        named = file.target == key
+    except ValueError:
+        return None
+    return file if named else None
 
 
 class Publisher:
@@ -98,7 +124,7 @@ class Publisher:
         copied = [result for file in files if (result := self._copy(file)) is not None]
         return PublishedDate(tuple(copied), len(copied) == len(files))
 
-    def _copy(self, file: PublishedFile) -> CopiedFile | None:
+    def _copy(self, file: PublishedFile) -> PublicFile | None:
         try:
             data = self._private.get(file.source)
         except ObjectNotFoundError:
@@ -125,4 +151,4 @@ class Publisher:
             stats.rows,
             stats.pipeline_version,
         )
-        return CopiedFile(file, len(data), stats, self._clock())
+        return PublicFile(file, len(data), stats, self._clock())

@@ -3,7 +3,7 @@ from datetime import UTC, date, datetime
 from pathlib import Path
 
 import pytest
-from lamp_publish.files import FileKind, Publisher, public_key, published_files
+from lamp_publish.files import FileKind, Publisher, parse_public_key, public_key, published_files
 from lamp_publish.stats import FileStats
 from lamp_schemas import Mode, event_key, rail_arrival_window_key, trip_coverage_key
 from lamp_storage import LocalStore
@@ -150,3 +150,35 @@ def test_each_file_is_read_from_its_private_key() -> None:
 def test_only_bus_has_a_trip_coverage_key() -> None:
     with pytest.raises(ValueError, match="only bus has trip coverage files"):
         public_key(FileKind.TRIP_COVERAGE, Mode.RAIL, DAY)
+
+
+@pytest.mark.parametrize(
+    "key",
+    [
+        "bus/events/2026-12-12.parquet",
+        "rail/events/2026-12-12.parquet",
+        "bus/trip_coverage/2026-12-12.parquet",
+    ],
+)
+def test_a_published_key_names_its_file(key: str) -> None:
+    file = parse_public_key(key)
+
+    assert file is not None
+    assert file.target == key
+
+
+@pytest.mark.parametrize(
+    "key",
+    [
+        "index.json",
+        "NOTICE.txt",
+        "rail/trip_coverage/2026-12-12.parquet",
+        "tram/events/2026-12-12.parquet",
+        "bus/windows/2026-12-12.parquet",
+        "bus/events/2026-02-30.parquet",
+        "bus/events/2026-12-12.parquet.bak",
+        "copy/bus/events/2026-12-12.parquet",
+    ],
+)
+def test_any_other_key_names_no_published_file(key: str) -> None:
+    assert parse_public_key(key) is None

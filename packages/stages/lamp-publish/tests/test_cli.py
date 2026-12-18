@@ -5,7 +5,6 @@ from pathlib import Path
 from typing import Any
 
 import boto3
-import duckdb
 import pytest
 from lamp_publish import cli
 from lamp_publish.cli import EXIT_BAD_INPUT, EXIT_FAILED, main
@@ -25,18 +24,6 @@ NOW = datetime(2026, 12, 17, 3, 0, tzinfo=UTC)
 RECENT = (date(2026, 12, 12), date(2026, 12, 13), date(2026, 12, 14))
 # The collection dates whose coverage logs the recent dates' hours fall in.
 LOGGED = (*RECENT, date(2026, 12, 15))
-
-
-def empty_coverage_log(folder: Path) -> bytes:
-    path = folder / "empty.parquet"
-    connection = duckdb.connect()
-    connection.execute(
-        f"COPY (SELECT NULL::VARCHAR AS feed, NULL::TIMESTAMPTZ AS poll_time_utc, "
-        f"NULL::BIGINT AS call_index, NULL::BIGINT AS attempt, NULL::VARCHAR AS status, "
-        f"NULL::BIGINT AS vehicle_count LIMIT 0) TO '{path}' (FORMAT parquet)"
-    )
-    connection.close()
-    return path.read_bytes()
 
 
 @pytest.fixture(autouse=True)
@@ -61,10 +48,10 @@ def storage_settings(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
 
 @pytest.fixture
 def buckets(
-    tmp_path: Path, parquet_file: Callable[[Sequence[str | None]], bytes]
+    parquet_file: Callable[[Sequence[str | None]], bytes], empty_coverage_log: bytes
 ) -> Iterator[None]:
     """Both buckets, with every file of the recent dates inferred privately, and empty logs."""
-    log = empty_coverage_log(tmp_path)
+    log = empty_coverage_log
     inferred = parquet_file(["0.0.0"])
     with mock_aws():
         client = boto3.client("s3")
@@ -273,7 +260,9 @@ def test_a_manifest_that_cannot_be_read_stops_the_run_and_is_left_alone(
     assert public_keys() == ["index.json"]
     body = boto3.client("s3").get_object(Bucket=PUBLIC, Key="index.json")["Body"].read()
     assert body == b"{damaged"
-    assert "could not read index.json, so nothing was published" in capsys.readouterr().err
+    logged = capsys.readouterr().err
+    assert "could not read index.json, so nothing was published" in logged
+    assert "Run lamp-publish rebuild-manifest to replace it" in logged
 
 
 @pytest.mark.usefixtures("buckets")
@@ -289,3 +278,28 @@ def test_a_run_that_cannot_write_the_manifest_fails_and_records_nothing(
 
     assert not (tmp_path / STATE_FILE).exists()
     assert "could not write index.json or NOTICE.txt" in capsys.readouterr().err
+
+
+@pytest.mark.usefixtures("buckets")
+def test_a_rebuilt_manifest_replaces_a_damaged_one_and_runs_publish_again() -> None:
+    main(["run", "--date", "2026-12-13"])
+    listed = public_manifest()["files"]
+    boto3.client("s3").put_object(Bucket=PUBLIC, Key="index.json", Body=b"{damaged")
+
+    assert main(["rebuild-manifest"]) == 0
+
+    rebuilt = public_manifest()["files"]
+    assert [entry["path"] for entry in rebuilt] == [entry["path"] for entry in listed]
+    for before, after in zip(listed, rebuilt, strict=True):
+        assert {**after, "written_at": None} == {**before, "written_at": None}
+    assert main(["run", "--date", "2026-12-14"]) == 0
+    assert len(listed_paths()) == 6
+
+
+@pytest.mark.usefixtures("buckets")
+def test_a_rebuild_never_records_a_success(tmp_path: Path) -> None:
+    main(["run", "--date", "2026-12-13"])
+
+    assert main(["rebuild-manifest"]) == 0
+
+    assert not (tmp_path / STATE_FILE).exists()

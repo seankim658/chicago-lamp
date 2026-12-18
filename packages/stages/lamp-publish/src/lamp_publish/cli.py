@@ -19,11 +19,12 @@ from lamp_storage import (
 )
 from pydantic import ValidationError
 
-from .coverage import CoverageReader, FeedCoverage
+from .coverage import CoverageReader
 from .dates import RECENT_DATES, recent_dates
-from .files import CopiedFile, FileKind, Publisher
+from .files import Publisher
 from .manifest import FileEntry, InvalidManifestError, Manifest, file_entry
 from .manifest_store import MANIFEST_KEY, NOTICE_KEY, ManifestStore
+from .rebuild import ManifestRebuilder
 from .settings import PublishSettings, SameBucketError, Settings
 
 logger = logging.getLogger(__name__)
@@ -34,6 +35,8 @@ EXIT_BAD_INPUT = 2
 
 def main(argv: Sequence[str] | None = None) -> int:
     arguments = _parser().parse_args(argv)
+    if arguments.command == "rebuild-manifest":
+        return rebuild_manifest()
     return run(arguments.dates)
 
 
@@ -55,6 +58,20 @@ def run(asked: Sequence[date] | None) -> int:
         settings.local.lamp_batch_lock_file,
         lambda: _publish(settings, days, recent=not asked),
         EXIT_BAD_INPUT,
+    )
+
+
+def rebuild_manifest() -> int:
+    """Replace the manifest with one built from every file in the public bucket.
+
+    It holds the batch lock, so it never runs beside a nightly run. It never
+    records a success, since it publishes nothing.
+    """
+    settings = _settings()
+    if settings is None:
+        return EXIT_BAD_INPUT
+    return run_locked(
+        settings.local.lamp_batch_lock_file, lambda: _rebuild(settings), EXIT_BAD_INPUT
     )
 
 
@@ -90,7 +107,12 @@ def _publish(settings: Settings, days: Sequence[date], recent: bool) -> int:
     try:
         manifest = manifests.load() or Manifest(utc_now(), ())
     except (InvalidManifestError, StorageError) as error:
-        logger.error("could not read %s, so nothing was published: %s", MANIFEST_KEY, error)
+        logger.error(
+            "could not read %s, so nothing was published. Run lamp-publish rebuild-manifest "
+            "to replace it: %s",
+            MANIFEST_KEY,
+            error,
+        )
         return EXIT_FAILED
     results = _publish_dates(settings.private_store(), public, days)
     entries = tuple(entry for result in results for entry in result.entries)
@@ -109,37 +131,26 @@ def _publish_dates(private: Store, public: Store, days: Sequence[date]) -> list[
 
 def _publish_date(publisher: Publisher, coverage: CoverageReader, day: date) -> _DateResult:
     published = publisher.publish(day)
-    measured = {mode: _coverage(coverage, mode, day) for mode in Mode}
+    measured = {mode: coverage.measure(mode, day) for mode in Mode}
     entries = tuple(
-        file_entry(copied, measured[copied.file.mode] if _has_coverage(copied) else None)
+        file_entry(copied, measured[copied.file.mode] if copied.file.has_coverage else None)
         for copied in published.copied
     )
     complete = published.complete and all(feeds is not None for feeds in measured.values())
     return _DateResult(entries, complete)
 
 
-def _has_coverage(copied: CopiedFile) -> bool:
-    return copied.file.kind == FileKind.EVENTS
-
-
-def _coverage(coverage: CoverageReader, mode: Mode, day: date) -> list[FeedCoverage] | None:
-    """Each feed's coverage of the date, logged, or None when it can't be worked out."""
+def _rebuild(settings: Settings) -> int:
+    public = settings.public_store()
+    rebuilder = ManifestRebuilder(public, CoverageReader(settings.private_store()))
     try:
-        feeds = coverage.coverage(mode, day)
+        rebuilt = rebuilder.rebuild(utc_now())
     except StorageError as error:
-        logger.error("could not work out the %s coverage of %s: %s", mode, day, error)
-        return None
-    for feed in feeds:
-        logger.info(
-            "service date %s, %s: %s succeeded in %d of %d scheduled polls, %.2f percent",
-            day,
-            mode,
-            feed.feed,
-            feed.successful_polls,
-            feed.scheduled_polls,
-            feed.percent,
-        )
-    return feeds
+        logger.error("could not list the public bucket, so the manifest is unchanged: %s", error)
+        return EXIT_FAILED
+    if not _save_manifest(ManifestStore(public), rebuilt.manifest):
+        return EXIT_FAILED
+    return 0 if rebuilt.complete else EXIT_FAILED
 
 
 def _save_manifest(manifests: ManifestStore, manifest: Manifest) -> bool:
@@ -185,5 +196,11 @@ def _parser() -> argparse.ArgumentParser:
         type=date.fromisoformat,
         metavar="YYYY-MM-DD",
         help="A service date to publish. Give it more than once for several dates.",
+    )
+    commands.add_parser(
+        "rebuild-manifest",
+        help=f"Replace {MANIFEST_KEY} with one built from every file in the public bucket, for "
+        "when a run reports that it can't be read. It reads every published file, so it is "
+        "slow. Exit 1 when a file or a coverage couldn't be described.",
     )
     return parser

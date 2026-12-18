@@ -13,7 +13,7 @@ from lamp_schemas import Feed, Mode
 from pydantic import AwareDatetime, TypeAdapter, ValidationError
 
 from .coverage import FeedCoverage
-from .files import CopiedFile, FileKind, public_key
+from .files import FileKind, PublicFile, public_key
 
 MANIFEST_VERSION = 1
 NOTICE = (
@@ -104,9 +104,9 @@ class _Document:
 _DOCUMENT = TypeAdapter(_Document)
 
 
-def file_entry(copied: CopiedFile, coverage: Sequence[FeedCoverage] | None) -> FileEntry:
-    """The manifest's entry for a file this run published, with its feeds' coverage if any."""
-    file = copied.file
+def file_entry(public_file: PublicFile, coverage: Sequence[FeedCoverage] | None) -> FileEntry:
+    """The manifest's entry for a published file, with its feeds' coverage if any."""
+    file = public_file.file
     feeds = None
     if coverage is not None:
         feeds = tuple(
@@ -123,10 +123,10 @@ def file_entry(copied: CopiedFile, coverage: Sequence[FeedCoverage] | None) -> F
         file.kind,
         file.mode,
         file.day,
-        copied.stats.rows,
-        copied.size,
-        copied.stats.pipeline_version,
-        copied.written_at,
+        public_file.stats.rows,
+        public_file.size,
+        public_file.stats.pipeline_version,
+        public_file.written_at,
         feeds,
     )
 
