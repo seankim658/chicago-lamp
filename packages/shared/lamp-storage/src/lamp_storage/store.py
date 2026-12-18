@@ -1,5 +1,6 @@
 from collections.abc import Iterator
 from dataclasses import dataclass
+from datetime import datetime
 from typing import Protocol
 
 
@@ -40,6 +41,10 @@ class Store(Protocol):
         ...
 
     def exists(self, key: str) -> bool: ...
+
+    def last_modified(self, key: str) -> datetime:
+        """When the object under key was last written, in UTC, or raise ObjectNotFoundError."""
+        ...
 
     def list_keys(self, prefix: str = "") -> Iterator[str]:
         """Yield every key that starts with prefix, in sorted order."""

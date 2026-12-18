@@ -1,6 +1,7 @@
 """Behaviour every Store must share, run against each backend."""
 
 from collections.abc import Iterator
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 import boto3
@@ -122,6 +123,21 @@ def test_delete_removes_the_object(store: Store) -> None:
     assert list(store.list_keys()) == []
 
 
+def test_last_modified_is_when_the_object_was_written_in_utc(store: Store) -> None:
+    store.put("a/b.txt", b"x")
+
+    modified = store.last_modified("a/b.txt")
+
+    assert modified.tzinfo == UTC
+    # S3 keeps whole seconds, so allow for rounding as well as the test's own time.
+    assert abs(datetime.now(UTC) - modified) < timedelta(seconds=5)
+
+
+def test_last_modified_of_a_missing_key_raises_not_found(store: Store) -> None:
+    with pytest.raises(ObjectNotFoundError):
+        store.last_modified("never/written")
+
+
 def test_delete_of_a_missing_key_does_nothing(store: Store) -> None:
     store.delete("never/written")
 
@@ -139,6 +155,8 @@ def test_every_operation_refuses_an_invalid_key(store: Store, key: str) -> None:
         store.get(key)
     with pytest.raises(InvalidKeyError):
         store.exists(key)
+    with pytest.raises(InvalidKeyError):
+        store.last_modified(key)
     with pytest.raises(InvalidKeyError):
         store.delete(key)
 

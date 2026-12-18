@@ -1,5 +1,6 @@
 from collections.abc import Iterator
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
 import boto3
@@ -112,6 +113,11 @@ class S3Store:
         except ObjectNotFoundError:
             return False
         return True
+
+    def last_modified(self, key: str) -> datetime:
+        with self._errors("check", key):
+            response = self._client.head_object(Bucket=self._bucket, Key=self._name(key))
+            return response["LastModified"].astimezone(UTC)
 
     def list_keys(self, prefix: str = "") -> Iterator[str]:
         validate_prefix(prefix)

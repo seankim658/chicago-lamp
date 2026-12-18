@@ -3,6 +3,7 @@ import os
 import tempfile
 import threading
 from collections.abc import Iterator
+from datetime import UTC, datetime
 from pathlib import Path
 
 from .errors import ObjectConflictError, ObjectNotFoundError, StorageError
@@ -95,6 +96,12 @@ class LocalStore:
 
     def exists(self, key: str) -> bool:
         return self._path(key).is_file()
+
+    def last_modified(self, key: str) -> datetime:
+        path = self._path(key)
+        if not path.is_file():
+            raise ObjectNotFoundError(f"no object {key!r} in {self._root}")
+        return datetime.fromtimestamp(path.stat().st_mtime, UTC)
 
     def list_keys(self, prefix: str = "") -> Iterator[str]:
         validate_prefix(prefix)
