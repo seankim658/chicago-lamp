@@ -41,9 +41,11 @@ def no_settings(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         "LAMP_GTFS_PING_URL",
         "LAMP_COMPACT_PING_URL",
         "LAMP_INFER_PING_URL",
+        "LAMP_PUBLISH_PING_URL",
         "LAMP_GTFS_STATE_FILE",
         "LAMP_COMPACT_STATE_FILE",
         "LAMP_INFER_STATE_FILE",
+        "LAMP_PUBLISH_STATE_FILE",
     ):
         monkeypatch.delenv(variable, raising=False)
 
@@ -243,6 +245,40 @@ def test_health_watches_inference_only_once_its_state_file_is_set(
     assert "infer: no nightly run has succeeded, since" in log.getvalue()
 
 
+def test_health_watches_publishing_only_once_its_state_file_is_set(
+    empty_buffer: Path, log: io.StringIO, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    main(["health"])
+    assert "publish:" not in log.getvalue()
+
+    monkeypatch.setenv("LAMP_PUBLISH_STATE_FILE", str(tmp_path / "publish-state.json"))
+    main(["health"])
+    assert "publish: no nightly run has succeeded, since" in log.getvalue()
+
+
+def test_health_sends_publishing_to_its_own_check(
+    empty_buffer: Path, log: io.StringIO, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    sent: dict[str, bytes] = {}
+
+    def switch(request: httpx.Request) -> httpx.Response:
+        sent[str(request.url)] = request.content
+        return httpx.Response(200, text="OK")
+
+    monkeypatch.setenv("LAMP_HEALTH_PING_URL", PING_URL)
+    monkeypatch.setenv("LAMP_PUBLISH_PING_URL", f"{PING_URL}-publish")
+    monkeypatch.setenv("LAMP_PUBLISH_STATE_FILE", str(tmp_path / "publish-state.json"))
+    monkeypatch.setattr(
+        cli, "heartbeat_client", lambda: httpx.Client(transport=httpx.MockTransport(switch))
+    )
+
+    assert main(["health"]) == EXIT_UNHEALTHY
+
+    assert sent.keys() == {f"{PING_URL}/fail", f"{PING_URL}-publish/fail"}
+    assert b"publish:" not in sent[f"{PING_URL}/fail"]
+    assert sent[f"{PING_URL}-publish/fail"].startswith(b"publish: no nightly run")
+
+
 def test_health_sends_inference_to_its_own_check(
     empty_buffer: Path, log: io.StringIO, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -433,7 +469,7 @@ def test_a_healthy_host_names_each_stage_it_watched(
     empty_buffer: Path, log: io.StringIO, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     monkeypatch.setattr(HealthCheck, "problems", lambda _self, _now: [])
-    for stage in ("gtfs", "compact", "infer"):
+    for stage in ("gtfs", "compact", "infer", "publish"):
         state = tmp_path / f"{stage}-state.json"
         state.write_text("{}\n")
         monkeypatch.setenv(f"LAMP_{stage.upper()}_STATE_FILE", str(state))
@@ -443,5 +479,6 @@ def test_a_healthy_host_names_each_stage_it_watched(
     assert (
         "a GTFS fetch succeeded in the last 24 hours, "
         "a nightly compaction succeeded in the last 26 hours, "
-        "and a nightly inference succeeded in the last 26 hours"
+        "a nightly inference succeeded in the last 26 hours, "
+        "and a nightly publishing run succeeded in the last 26 hours"
     ) in log.getvalue()

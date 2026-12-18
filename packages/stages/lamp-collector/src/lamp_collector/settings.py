@@ -60,18 +60,20 @@ class CollectorSettings(Settings):
 class HealthSettings(CollectorSettings):
     """Settings for the health check, which reports to each ping URL that is set.
 
-    The state files are the ones the GTFS fetch, compaction and inference
-    write. Compaction and inference are each watched only once their state
-    file is set.
+    The state files are the ones the GTFS fetch and the nightly stages write.
+    Compaction, inference and publishing are each watched only once their
+    state file is set.
     """
 
     lamp_gtfs_state_file: Path
     lamp_compact_state_file: Path | None = None
     lamp_infer_state_file: Path | None = None
+    lamp_publish_state_file: Path | None = None
     lamp_health_ping_url: SecretStr | None = None
     lamp_gtfs_ping_url: SecretStr | None = None
     lamp_compact_ping_url: SecretStr | None = None
     lamp_infer_ping_url: SecretStr | None = None
+    lamp_publish_ping_url: SecretStr | None = None
 
     @model_validator(mode="after")
     def _ping_urls_are_https(self) -> Self:
@@ -80,6 +82,7 @@ class HealthSettings(CollectorSettings):
             "LAMP_GTFS_PING_URL": self.lamp_gtfs_ping_url,
             "LAMP_COMPACT_PING_URL": self.lamp_compact_ping_url,
             "LAMP_INFER_PING_URL": self.lamp_infer_ping_url,
+            "LAMP_PUBLISH_PING_URL": self.lamp_publish_ping_url,
         }
         for setting, url in urls.items():
             if url is not None and not _is_https(url.get_secret_value()):

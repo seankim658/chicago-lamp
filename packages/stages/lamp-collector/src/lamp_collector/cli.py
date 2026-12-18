@@ -25,7 +25,7 @@ from .poll import PollRunner, Recorder
 from .raw import RawWriter
 from .schedule import Pacer
 from .settings import CollectorSettings, HealthSettings, Settings, UploaderSettings
-from .stage_age import COMPACT_RUN, GTFS_FETCH, INFER_RUN, Stage, stage_problem
+from .stage_age import COMPACT_RUN, GTFS_FETCH, INFER_RUN, PUBLISH_RUN, Stage, stage_problem
 from .upload import Uploader
 from .upload_log import UploadLog
 
@@ -54,11 +54,12 @@ def main(argv: Sequence[str] | None = None) -> int:
         "for a feed that lost over 10 percent of its calls in the 15 minutes before the "
         "newest minute, for a file still not uploaded 2 hours after it was due, and for "
         "under 10 GB of free disk, check that LAMP_GTFS_STATE_FILE shows a GTFS fetch in "
-        "the last 24 hours and, when each is set, that LAMP_COMPACT_STATE_FILE and "
-        "LAMP_INFER_STATE_FILE show a nightly compaction and inference in the last 26 "
-        "hours. Report the GTFS, compaction and inference results to LAMP_GTFS_PING_URL, "
-        "LAMP_COMPACT_PING_URL and LAMP_INFER_PING_URL when they are set, and everything "
-        "else to LAMP_HEALTH_PING_URL when it is set. Exit 1 when a problem is found.",
+        "the last 24 hours and, when each is set, that LAMP_COMPACT_STATE_FILE, "
+        "LAMP_INFER_STATE_FILE and LAMP_PUBLISH_STATE_FILE show a nightly compaction, "
+        "inference and publishing run in the last 26 hours. Report each stage's results to "
+        "its own ping URL, LAMP_GTFS_PING_URL, LAMP_COMPACT_PING_URL, LAMP_INFER_PING_URL "
+        "or LAMP_PUBLISH_PING_URL, when it is set, and everything else to "
+        "LAMP_HEALTH_PING_URL when it is set. Exit 1 when a problem is found.",
     )
     upload_command = commands.add_parser(
         "upload",
@@ -151,6 +152,7 @@ def check_host(settings: HealthSettings) -> Found:
         gtfs=_stage_problems(GTFS_FETCH, settings.lamp_gtfs_state_file, now),
         compact=_watched_problems(COMPACT_RUN, settings.lamp_compact_state_file, now),
         infer=_watched_problems(INFER_RUN, settings.lamp_infer_state_file, now),
+        publish=_watched_problems(PUBLISH_RUN, settings.lamp_publish_state_file, now),
     )
     for problem in found.all():
         logger.warning("%s", problem)
@@ -180,6 +182,8 @@ def _all_well(found: Found) -> str:
         checked.append("a nightly compaction succeeded in the last 26 hours")
     if found.infer is not None:
         checked.append("a nightly inference succeeded in the last 26 hours")
+    if found.publish is not None:
+        checked.append("a nightly publishing run succeeded in the last 26 hours")
     return f"{', '.join(checked[:-1])}, and {checked[-1]}"
 
 
