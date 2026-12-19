@@ -15,6 +15,8 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import IO
 
+from .memory import log_peak_memory
+
 logger = logging.getLogger(__name__)
 
 
@@ -55,10 +57,16 @@ def _acquire(file: IO[str], path: Path, clock: Callable[[], float]) -> None:
 
 
 def run_locked(path: Path | None, run: Callable[[], int], unusable_lock: int) -> int:
-    """Return the exit code of run under the lock, or unusable_lock if the lock can't open."""
+    """Return the exit code of run under the lock, or unusable_lock if the lock can't open.
+
+    A run that returns logs the most memory the process held, whatever its
+    exit code, so a stage's memory cap can be set from its real runs.
+    """
     try:
         with batch_lock(path):
-            return run()
+            code = run()
     except BatchLockError as error:
         logger.error("%s", error)
         return unusable_lock
+    log_peak_memory()
+    return code

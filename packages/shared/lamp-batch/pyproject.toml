@@ -1,7 +1,7 @@
 [project]
 name = "lamp-batch"
 version = "0.0.0"
-description = "What every batch stage needs to share one small host safely: a lock between runs and a record of each nightly success"
+description = "What every batch stage needs to share one small host safely: a lock between runs, a record of each nightly success and each run's peak memory"
 requires-python = ">=3.12"
 dependencies = []
 

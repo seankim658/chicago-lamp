@@ -1,5 +1,6 @@
 import fcntl
 import logging
+import re
 import threading
 from pathlib import Path
 
@@ -109,3 +110,26 @@ def test_a_run_whose_lock_cannot_be_opened_never_starts(
     assert run_locked(path, run, unusable_lock=2) == 2
     assert started == []
     assert f"can't open the batch lock {path}" in caplog.text
+
+
+@pytest.mark.parametrize("code", [0, 1])
+def test_a_locked_run_logs_the_most_memory_it_held_whatever_its_exit_code(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture, code: int
+) -> None:
+    caplog.set_level(logging.INFO)
+
+    assert run_locked(tmp_path / "batch.lock", lambda: code, unusable_lock=2) == code
+
+    peak = re.search(r"held at most (\d+) MB of memory", caplog.text)
+    assert peak is not None
+    assert int(peak.group(1)) > 0
+
+
+def test_a_run_whose_lock_cannot_be_opened_logs_no_memory(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.INFO)
+
+    assert run_locked(tmp_path / "missing" / "batch.lock", lambda: 0, unusable_lock=2) == 2
+
+    assert "held at most" not in caplog.text

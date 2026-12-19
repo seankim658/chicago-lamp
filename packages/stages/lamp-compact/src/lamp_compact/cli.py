@@ -2,7 +2,6 @@
 
 import argparse
 import logging
-import resource
 import sys
 from collections.abc import Sequence
 from datetime import UTC, date, datetime
@@ -73,7 +72,6 @@ def _compact(settings: CompactSettings, days: Sequence[date], recent: bool) -> i
     workspace = Workspace(settings.lamp_compact_work_dir, settings.lamp_compact_memory_limit_mb)
     compactor = DayCompactor(store, workspace, outputs(store))
     results = [compactor.compact(day) for day in days]
-    logger.info("held at most %d MB of memory", _peak_memory_mb())
     if not all(results):
         return EXIT_FAILED
     if not recent:
@@ -89,15 +87,6 @@ def _record_success(settings: CompactSettings, days: Sequence[date]) -> int:
         logger.error("compacted every date, but could not record it in %s: %s", path, error)
         return EXIT_FAILED
     return 0
-
-
-def _peak_memory_mb() -> int:
-    """The most memory the process has held, DuckDB's included, since it runs in the process."""
-    peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
-    # Linux counts in kilobytes and macOS in bytes.
-    if sys.platform == "darwin":
-        return peak // (1024 * 1024)
-    return peak // 1024
 
 
 def outputs(store: Store) -> list[Output]:
