@@ -1,7 +1,7 @@
 # Infers the stop events of the most recent ready service dates, started by
 # chicago-lamp-compact.service each time it succeeds, so inference reads the
 # files that compaction has just written. It has no timer of its own.
-# deploy/README.md says how to install it.
+# deploy/install.sh installs it.
 
 [Unit]
 Description=Chicago LAMP inference

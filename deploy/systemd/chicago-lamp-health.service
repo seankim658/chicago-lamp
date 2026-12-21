@@ -1,5 +1,5 @@
 # The collector's health check, started by chicago-lamp-health.timer.
-# deploy/README.md says how to install it.
+# deploy/install.sh installs it.
 
 [Unit]
 Description=Chicago LAMP health check

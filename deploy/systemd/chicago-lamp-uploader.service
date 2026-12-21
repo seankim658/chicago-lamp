@@ -1,5 +1,5 @@
 # Copies the collector's buffer to object storage, started by
-# chicago-lamp-uploader.timer. deploy/README.md says how to install it.
+# chicago-lamp-uploader.timer. deploy/install.sh installs it.
 
 [Unit]
 Description=Chicago LAMP uploader

@@ -1,5 +1,5 @@
 # Fetches CTA's GTFS schedule into the archive, started by
-# chicago-lamp-gtfs.timer. deploy/README.md says how to install it.
+# chicago-lamp-gtfs.timer. deploy/install.sh installs it.
 
 [Unit]
 Description=Chicago LAMP GTFS fetch

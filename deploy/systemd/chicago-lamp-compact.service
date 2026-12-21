@@ -1,5 +1,5 @@
 # Compacts the most recent finished collection dates into Parquet, started by
-# chicago-lamp-compact.timer. deploy/README.md says how to install it.
+# chicago-lamp-compact.timer. deploy/install.sh installs it.
 
 [Unit]
 Description=Chicago LAMP compaction

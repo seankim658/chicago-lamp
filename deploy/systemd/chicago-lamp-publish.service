@@ -1,7 +1,7 @@
 # Publishes the most recent inferred service dates to the public bucket and
 # updates its manifest, started by chicago-lamp-infer.service each time it
 # succeeds, so publishing copies the files inference has just written. It has
-# no timer of its own. deploy/README.md says how to install it.
+# no timer of its own. deploy/install.sh installs it.
 
 [Unit]
 Description=Chicago LAMP publishing

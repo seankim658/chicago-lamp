@@ -1,4 +1,4 @@
-# The collector as a systemd service. deploy/README.md says how to install it.
+# The collector as a systemd service. deploy/install.sh installs it.
 
 [Unit]
 Description=Chicago LAMP collector
