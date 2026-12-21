@@ -15,13 +15,14 @@
 
 	const WEEKDAYS = ['Mon', '', 'Wed', '', 'Fri', '', 'Sun'];
 
-	const MEANINGS: Record<Exclude<CoverageLevel, 'outside'>, string> = {
+	const MEANINGS: Record<CoverageLevel, string> = {
 		full: '100%',
 		high: `${COVERAGE_WARNING_PERCENT} to 99.99%`,
 		warning: `${COVERAGE_LOW_PERCENT} to ${COVERAGE_WARNING_PERCENT}%`,
 		low: `under ${COVERAGE_LOW_PERCENT}%`,
 		unknown: 'coverage unknown',
-		missing: 'a file missing'
+		missing: 'a file missing',
+		outside: 'outside the archive'
 	};
 	const LEGEND = Object.entries(MEANINGS) as [CoverageLevel, string][];
 
@@ -139,6 +140,10 @@
 	}
 	.missing {
 		border: 1px dashed var(--color-line-strong);
+	}
+	/* Quieter than every published shade, so the archive's dates still stand out. */
+	.outside {
+		background: var(--color-surface-sunken);
 	}
 
 	/* On a dark page the shades brighten as coverage falls, so trouble still stands out. */
