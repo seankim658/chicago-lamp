@@ -6,6 +6,38 @@
 
 Each event file holds one service date of one mode, with one row for each trip at each stop or station it passed. Bus and rail files share the same columns, and a column that belongs to one mode is null in the other's files.
 
+## Files
+
+Every file is at `https://data.chicago-lamp.com/`, one for each service date.
+
+| File                               | One row for each                                         |
+| ---------------------------------- | -------------------------------------------------------- |
+| `bus/events/{date}.parquet`        | Bus trip at each stop it passed                          |
+| `rail/events/{date}.parquet`       | Train trip at each station it passed                     |
+| `bus/trip_coverage/{date}.parquet` | Bus route, direction and 3-hour block of scheduled trips |
+
+`index.json` lists every file with its row count, size and each feed's coverage, and `NOTICE.txt` says whose data it is. The newest 3 dates are rebuilt each night, so their files can change.
+
+DuckDB reads a file straight over HTTPS, but it can't list the files there. To read several dates at once, take their paths from `index.json`.
+
+```sql
+SET VARIABLE files = (
+    SELECT list('https://data.chicago-lamp.com/' || file.path)
+    FROM (
+        SELECT unnest(files) AS file
+        FROM read_json('https://data.chicago-lamp.com/index.json')
+    )
+    WHERE file.kind = 'events'
+      AND file.mode = 'bus'
+      AND file.service_date BETWEEN '2026-12-14' AND '2026-12-18'
+);
+
+SELECT service_date, count(*) AS stops
+FROM read_parquet(getvariable('files'))
+GROUP BY service_date
+ORDER BY service_date;
+```
+
 ## Time methods
 
 Every time is a UTC instant. Read it in `America/Chicago` to get local time. Each time says how it was found.
@@ -53,6 +85,22 @@ A time is null, rather than guessed, when the reports can't support it. How each
 | `pipeline_version`      | string    | Both | The version of the code that wrote the row.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   |
 
 <ColumnList />
+
+## Bus trip coverage
+
+Each row counts, for one GTFS route, direction and 3-hour block, the trips CTA's schedule starts and how many of them the archive saw. Blocks run from 3 a.m. on the service date to 3 a.m. the next day. A block's share seen is `seen_trips` over `scheduled_trips` less `cancelled_trips`, since a trip CTA didn't run isn't a gap in the archive.
+
+| Column             | Type   | Meaning                                                                                                     |
+| ------------------ | ------ | ----------------------------------------------------------------------------------------------------------- |
+| `service_date`     | date   | The service date the block belongs to.                                                                      |
+| `route_id`         | string | The GTFS route.                                                                                             |
+| `direction_id`     | int    | The GTFS direction, 0 or 1.                                                                                 |
+| `block_start_hour` | int    | The hour the block starts, counted from midnight on the service date as GTFS counts it: 3, 6, and so on to 24. |
+| `scheduled_trips`  | int    | The trips the schedule starts in the block.                                                                 |
+| `seen_trips`       | int    | The scheduled trips matched to a bus journey with a time at 5 or more stops.                                |
+| `cancelled_trips`  | int    | The scheduled trips that weren't seen and that CTA's trip updates marked cancelled.                         |
+| `static_version`   | string | The SHA-256 of the GTFS zip mapped to the service date.                                                     |
+| `pipeline_version` | string | The version of the code that wrote the row.                                                                 |
 
 ## Known limits
 
