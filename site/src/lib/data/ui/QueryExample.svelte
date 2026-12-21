@@ -29,7 +29,7 @@
 		<button
 			type="button"
 			onclick={copy}
-			class="min-h-9 rounded-md border border-[#5a5248] px-3.5 text-[0.8125rem] hover:border-[#8a8478]"
+			class="min-h-9 cursor-pointer rounded-md border border-[#5a5248] px-3.5 text-[0.8125rem] hover:border-[#8a8478]"
 		>
 			<span aria-live="polite">{copyLabel}</span>
 		</button>
