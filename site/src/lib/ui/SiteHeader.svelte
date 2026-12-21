@@ -30,6 +30,12 @@
 				>
 					Docs
 				</a>
+				<a
+					href={resolve('/data')}
+					class="text-ink-secondary transition-colors hover:text-ink-primary"
+				>
+					Data
+				</a>
 			</nav>
 			<div class="hidden sm:block">
 				<ThemeToggle />

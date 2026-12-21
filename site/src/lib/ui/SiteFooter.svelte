@@ -27,6 +27,9 @@
 							<a href={resolve('/docs')} class="text-ink-secondary hover:text-accent">Docs</a>
 						</li>
 						<li>
+							<a href={resolve('/data')} class="text-ink-secondary hover:text-accent">Data</a>
+						</li>
+						<li>
 							<a href={resolve('/station-check')} class="text-ink-secondary hover:text-accent">
 								Record
 							</a>
