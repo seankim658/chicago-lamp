@@ -84,7 +84,7 @@ Fill in `CTA_BUS_KEY` and `CTA_TRAIN_KEY`. Leave `CTA_GTFSRT_KEY` empty until yo
 ## 7. Start the service
 
 ```bash
-sudo install -m 644 deploy/chicago-lamp-collector.service /etc/systemd/system/
+sudo install -m 644 deploy/systemd/chicago-lamp-collector.service /etc/systemd/system/
 sudo systemctl daemon-reload
 sudo systemctl enable --now chicago-lamp-collector
 ```
@@ -136,7 +136,7 @@ Every 2 minutes, a health check reads the buffer and reports to [Healthchecks.io
 
    ```bash
    cd /opt/chicago-lamp
-   sudo install -m 644 deploy/chicago-lamp-health.service deploy/chicago-lamp-health.timer /etc/systemd/system/
+   sudo install -m 644 deploy/systemd/chicago-lamp-health.service deploy/systemd/chicago-lamp-health.timer /etc/systemd/system/
    sudo systemctl daemon-reload
    sudo systemctl enable --now chicago-lamp-health.timer
    ```
@@ -187,7 +187,7 @@ These steps use Cloudflare R2. Any S3-compatible service works the same way.
 3. Install the uploader, without starting it.
 
    ```bash
-   sudo install -m 644 deploy/chicago-lamp-uploader.service deploy/chicago-lamp-uploader.timer /etc/systemd/system/
+   sudo install -m 644 deploy/systemd/chicago-lamp-uploader.service deploy/systemd/chicago-lamp-uploader.timer /etc/systemd/system/
    sudo systemctl daemon-reload
    ```
 
@@ -254,7 +254,7 @@ Every 6 hours, the GTFS fetch asks CTA for its schedule zip. A new version is st
 3. Install the fetch, without starting it.
 
    ```bash
-   sudo install -m 644 deploy/chicago-lamp-gtfs.service deploy/chicago-lamp-gtfs.timer /etc/systemd/system/
+   sudo install -m 644 deploy/systemd/chicago-lamp-gtfs.service deploy/systemd/chicago-lamp-gtfs.timer /etc/systemd/system/
    sudo systemctl daemon-reload
    ```
 
@@ -328,7 +328,7 @@ Every night at 03:07 Chicago time, compaction turns each of the 3 most recent fi
 3. Install compaction, without starting its timer.
 
    ```bash
-   sudo install -m 644 deploy/chicago-lamp-compact.service deploy/chicago-lamp-compact.timer /etc/systemd/system/
+   sudo install -m 644 deploy/systemd/chicago-lamp-compact.service deploy/systemd/chicago-lamp-compact.timer /etc/systemd/system/
    sudo systemctl daemon-reload
    ```
 
@@ -409,8 +409,8 @@ This step also turns on the batch lock. The GTFS fetch, compaction and inference
 5. Install inference, and the GTFS fetch and compaction units again, since they now create the lock's folder and compaction now starts inference.
 
    ```bash
-   sudo install -m 644 deploy/chicago-lamp-infer.service deploy/chicago-lamp-gtfs.service \
-       deploy/chicago-lamp-compact.service /etc/systemd/system/
+   sudo install -m 644 deploy/systemd/chicago-lamp-infer.service deploy/systemd/chicago-lamp-gtfs.service \
+       deploy/systemd/chicago-lamp-compact.service /etc/systemd/system/
    sudo systemctl daemon-reload
    ```
 
@@ -470,7 +470,7 @@ Publishing uses two R2 API tokens. One can only read the private bucket, so publ
 4. Install publishing, and the inference unit again, since inference now starts publishing.
 
    ```bash
-   sudo install -m 644 deploy/chicago-lamp-publish.service deploy/chicago-lamp-infer.service \
+   sudo install -m 644 deploy/systemd/chicago-lamp-publish.service deploy/systemd/chicago-lamp-infer.service \
        /etc/systemd/system/
    sudo systemctl daemon-reload
    ```
