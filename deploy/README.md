@@ -35,7 +35,7 @@ These files run Chicago LAMP on Ubuntu 24.04 with systemd. Every service runs as
    sudo bash deploy/install.sh
    ```
 
-4. Fill in each file with `sudoedit`, with no quotes around values. The [README](../README.md#getting-cta-keys) says where to get the CTA keys. Give each service its own R2 API token, limited to the server's IPv4 address.
+4. Fill in each file with `sudoedit`, with no quotes around values. The [README](../README.md#running-it-yourself) says where to get the CTA keys. Give each service its own R2 API token, limited to the server's IPv4 address.
 
    | File            | What it needs                                  | R2 token access                                                       |
    | --------------- | ---------------------------------------------- | --------------------------------------------------------------------- |
