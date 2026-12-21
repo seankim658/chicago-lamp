@@ -85,6 +85,8 @@ select = [
 [tool.ruff.lint.per-file-ignores]
 # pytest reports through assert.
 "**/tests/**" = ["S101"]
+# These tests run the repository's own shell scripts, with arguments they write themselves.
+"scripts/tests/test_deploy_scripts.py" = ["S603"]
 
 [tool.mypy]
 python_version = "3.12"
