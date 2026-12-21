@@ -28,10 +28,10 @@
 				<th scope="col" class="mode w-[16%]">Bus events</th>
 				<th scope="col" class="w-[11%]">Bus Tracker</th>
 				<th scope="col" class="w-[11%]">GTFS-RT</th>
+				<th scope="col" class="w-[10%]">Bus trips</th>
 				<th scope="col" class="mode w-[16%]">Rail events</th>
 				<th scope="col" class="w-[12%]">Train Tracker</th>
 				<th scope="col" class="w-[11%]">GTFS-RT</th>
-				<th scope="col" class="mode w-[10%]">Bus trips</th>
 			</tr>
 		</thead>
 		<tbody>
@@ -51,15 +51,15 @@
 					<td>
 						<CoverageFigure percent={feedPercent(date.busEvents, 'gtfsrt_vehicle_positions')} />
 					</td>
+					<td>
+						<FileLink file={date.busTrips} label="Bus trips for {day}" detailed={false} />
+					</td>
 					<td class="mode">
 						<FileLink file={date.railEvents} label="Rail events for {day}" {detailed} />
 					</td>
 					<td><CoverageFigure percent={feedPercent(date.railEvents, 'train_positions')} /></td>
 					<td>
 						<CoverageFigure percent={feedPercent(date.railEvents, 'gtfsrt_vehicle_positions')} />
-					</td>
-					<td class="mode">
-						<FileLink file={date.busTrips} label="Bus trips for {day}" detailed={false} />
 					</td>
 				</tr>
 			{/each}
