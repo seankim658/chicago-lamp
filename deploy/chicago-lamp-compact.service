@@ -31,9 +31,10 @@ UMask=0077
 # The collector comes first on a one-CPU host.
 Nice=10
 IOSchedulingClass=idle
-# DuckDB keeps under its own limit and spills to disk past it, so this cap
-# only stops a far larger run from crowding out the collector. The host has
-# no swap, and the collector must never be the one the kernel stops.
+# DuckDB keeps under its own limit and spills to disk past it. The cap leaves
+# about a third more than the peak each run logs as "held at most", so only a
+# far larger run reaches it, and it still fits beside the collector. The host
+# has no swap, and the collector must never be the one the kernel stops.
 MemoryMax=800M
 # Three dates take about half an hour. The time also counts any wait for the
 # batch lock. A run cut off here is redone by the next night's run.
