@@ -8,8 +8,9 @@ import pytest
 from lamp_duck import quote
 from lamp_infer.bus_day import BusGathering, GatheredBusDay
 from lamp_infer.bus_events import BusEventOutput
+from lamp_infer.bus_trip_coverage import BusTripCoverageOutput
 from lamp_infer.day import DayInference, ModeWork, Output, Workspace
-from lamp_infer.trip_coverage import MIN_TIMED_STOPS, TripCoverageOutput
+from lamp_infer.trip_coverage import MIN_TIMED_STOPS
 from lamp_schemas import SERVICE_DATES_KEY, Feed, Mode, compacted_key, event_key, trip_coverage_key
 from lamp_storage import LocalStore
 
@@ -184,7 +185,7 @@ def infer(
         put_gtfs(VERSION, **schedule)
         if next_schedule is not None:
             put_gtfs(next_version, **next_schedule)
-        output = TripCoverageOutput(store, "0.0.0")
+        output = BusTripCoverageOutput(store, "0.0.0")
         if not DayInference(Workspace(work_dir), [ModeWork(BusGathering(store), [output])]).infer(
             day
         ):
@@ -493,7 +494,7 @@ def test_a_missing_trip_updates_file_fails_the_coverage_alone(
     put_gtfs(VERSION, **gtfs(("A", "wk", "0", "08:05:00")))
     outputs: list[Output[GatheredBusDay]] = [
         BusEventOutput(store, "0.0.0"),
-        TripCoverageOutput(store, "0.0.0"),
+        BusTripCoverageOutput(store, "0.0.0"),
     ]
 
     inferred = DayInference(Workspace(work_dir), [ModeWork(BusGathering(store), outputs)]).infer(
@@ -554,7 +555,7 @@ def test_a_map_written_before_it_listed_services_fails_the_output(
         f"TO {quote(str(old_map))} (FORMAT parquet)"
     )
     store.put(SERVICE_DATES_KEY, old_map.read_bytes())
-    output = TripCoverageOutput(store, "0.0.0")
+    output = BusTripCoverageOutput(store, "0.0.0")
 
     assert not DayInference(Workspace(work_dir), [ModeWork(BusGathering(store), [output])]).infer(
         DAY

@@ -11,10 +11,10 @@ import pytest
 from lamp_duck import quote
 from lamp_infer.bus_day import BusGathering, GatheredBusDay
 from lamp_infer.bus_events import BusEventOutput
+from lamp_infer.bus_trip_coverage import BusTripCoverageOutput
 from lamp_infer.day import DayInference, ModeWork, Output, Workspace
 from lamp_infer.rail_day import RailGathering
 from lamp_infer.rail_events import RailEventOutput
-from lamp_infer.trip_coverage import TripCoverageOutput
 from lamp_schemas import (
     BUS_PATTERN_TABLE,
     BUS_VEHICLE_TABLE,
@@ -568,7 +568,7 @@ def test_the_recorded_files_infer_the_kept_bus_matched_to_its_trip_and_its_cover
     (tmp_path / "work").mkdir()
     outputs: list[Output[GatheredBusDay]] = [
         BusEventOutput(fixture, "0.0.0"),
-        TripCoverageOutput(fixture, "0.0.0"),
+        BusTripCoverageOutput(fixture, "0.0.0"),
     ]
 
     inferred = DayInference(

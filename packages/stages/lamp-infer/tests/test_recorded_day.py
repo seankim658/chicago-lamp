@@ -22,8 +22,8 @@ import pytest
 from lamp_duck import quote
 from lamp_infer.bus_day import BusGathering, GatheredBusDay
 from lamp_infer.bus_events import BusEventOutput
+from lamp_infer.bus_trip_coverage import BusTripCoverageOutput
 from lamp_infer.day import DayInference, ModeWork, Output, Workspace
-from lamp_infer.trip_coverage import TripCoverageOutput
 from lamp_schemas import Feed, Mode, compacted_key, event_key, trip_coverage_key
 from lamp_storage import LocalStore
 
@@ -134,7 +134,7 @@ def recorded(cta_fixtures: Path, tmp_path_factory: pytest.TempPathFactory) -> It
     store = LocalStore(root / "store")
     outputs: list[Output[GatheredBusDay]] = [
         BusEventOutput(store, "0.0.0"),
-        TripCoverageOutput(store, "0.0.0"),
+        BusTripCoverageOutput(store, "0.0.0"),
     ]
     bus = ModeWork(BusGathering(store), outputs)
     inferred = DayInference(Workspace(root / "work"), [bus]).infer(RECORDED_DAY)
