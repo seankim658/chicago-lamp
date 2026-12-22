@@ -18,10 +18,15 @@ STORAGE_KEY = "gtfs-secret-access-key-0123456789"
 NOW = datetime(2026, 11, 28, 23, 0, tzinfo=UTC)
 
 
+@pytest.fixture(autouse=True)
+def _no_env_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Run from a folder with no .env, so no test reads the developer's own settings."""
+    monkeypatch.chdir(tmp_path)
+
+
 @pytest.fixture
 def bucket(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Path]:
-    """A moto bucket, the storage settings and a state folder, run from a folder with no .env."""
-    monkeypatch.chdir(tmp_path)
+    """A moto bucket, the storage settings and a state folder."""
     state = tmp_path / "state"
     state.mkdir()
     monkeypatch.setenv("LAMP_PRIVATE_BUCKET", BUCKET)
