@@ -66,6 +66,8 @@ class CoverageSource:
     # Where the mode's service date begins and ends, in hours after midnight.
     day_start_hour: int
     journeys: str
+    # A GTFS route of the mode whose trips can't be seen, so they aren't counted.
+    left_out_route: str | None = None
 
 
 @dataclass(frozen=True)
@@ -140,11 +142,13 @@ def _selections(covered: CoverageDay, source: CoverageSource) -> list[_Selection
     """The parts of the service date's and the next date's schedules that fall in the date."""
     following_day = covered.day + timedelta(days=1)
     today = scheduled_day(covered.connection, covered.service_dates, covered.day)
-    following = scheduled_day(covered.connection, covered.service_dates, following_day)
     day_start = source.day_start_hour * HOUR_SECONDS
     selections = []
     if today is not None:
         selections.append(_Selection(today, covered.day, day_start, DAY_SECONDS + day_start, 0))
+    if day_start == 0:
+        return selections
+    following = scheduled_day(covered.connection, covered.service_dates, following_day)
     if following is not None:
         selections.append(_Selection(following, following_day, 0, day_start, DAY_SECONDS))
     return selections
@@ -215,7 +219,34 @@ def _load_date_trips(
         for selection in selections:
             if selection.services.static_version == version:
                 connection.execute(_insert_date_trips(source, selection))
+                _warn_of_late_starts(connection, source, selection)
         connection.execute(f"DROP TABLE {_TRIP_STARTS}")
+
+
+def _warn_of_late_starts(
+    connection: duckdb.DuckDBPyConnection, source: CoverageSource, selection: _Selection
+) -> None:
+    """Log a warning when a trip starts too late for its own service date and any other's.
+
+    Trips of the next date's schedule that start past the selection belong to
+    that date, so only a selection reaching past midnight is checked.
+    """
+    if selection.end_second < DAY_SECONDS:
+        return
+    services = ", ".join(quote(service_id) for service_id in selection.services.service_ids)
+    # Every value is a whole number or a quoted literal, so nothing is injected.
+    row = connection.execute(
+        f"SELECT count(*) FROM {_TRIP_STARTS} "  # noqa: S608
+        f"WHERE service_id IN ({services or 'NULL'}) AND start_seconds >= {selection.end_second}"
+    ).fetchone()
+    if row is not None and row[0]:
+        logger.warning(
+            "service date %s: %d scheduled %s trips start after the service date ends, so they "
+            "count in no file",
+            selection.gtfs_date,
+            row[0],
+            source.mode,
+        )
 
 
 def _load_trip_starts(
@@ -242,6 +273,9 @@ def _load_trip_starts(
         _CREATE_TRIP_STARTS.format(
             services=service_list,
             route_type=quote(source.route_type),
+            left_out_route="NULL"
+            if source.left_out_route is None
+            else quote(source.left_out_route),
             **{name: quote(str(path)) for name, path in sources.items()},
         )
     )
@@ -394,7 +428,7 @@ _CREATE_TRIP_STARTS = (
     "    WHERE (service_id IN ({services})"
     f"        OR trip_id IN (SELECT trip_id FROM {_MATCHED} WHERE seen)) AND route_id IN ("
     "        SELECT route_id FROM read_parquet({routes})"
-    "        WHERE route_type = {route_type})"
+    "        WHERE route_type = {route_type} AND route_id IS DISTINCT FROM {left_out_route})"
     "), "
     "firsts AS ("
     "    SELECT trip_id, arg_min(coalesce(departure_time, arrival_time),"

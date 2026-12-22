@@ -23,6 +23,7 @@ from .inputs import MissingInputError
 from .observations import InvalidObservationsError, read_observations
 from .rail_day import GatheredRailDay, RailGathering
 from .rail_events import RailEventOutput
+from .rail_trip_coverage import RailTripCoverageOutput
 from .rail_windows import RailArrivalWindowOutput
 from .settings import InferSettings
 from .station_check import ArrivalWindow, RailEvent, WindowKey, check_observations
@@ -142,6 +143,7 @@ def modes(store: Store, pipeline_version: str) -> list[ModeRun]:
     rail_outputs: list[Output[GatheredRailDay]] = [
         RailEventOutput(store, pipeline_version),
         RailArrivalWindowOutput(store, pipeline_version),
+        RailTripCoverageOutput(store, pipeline_version),
     ]
     return [
         ModeWork(BusGathering(store), bus_outputs),
