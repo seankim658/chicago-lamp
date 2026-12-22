@@ -21,6 +21,11 @@ for a detoured trip, names it as the affected trip of a trip modification. A
 modification gives no start date, so it counts for the date's trip of that ID
 when it was marked within the hours of the service date. A trip that was seen
 counts as seen whatever marks it, since it ran.
+
+CTA's feed can name trips of another day's timetable when it changes a day's
+service without changing the schedule. Such a trip, seen but not run by the
+date's services, counts as unscheduled in the block it would have started in,
+and never as scheduled or seen, so a share can't pass 100%.
 """
 
 import logging
@@ -88,7 +93,8 @@ class CoverageCounts:
     cancelled_by_modification: int
     marked_cancelled_but_seen: int
     matched_only_by_fragments: int
-    seen_off_the_schedule: int
+    unscheduled_trips: int
+    seen_outside_the_date: int
 
 
 @dataclass(frozen=True)
@@ -118,8 +124,8 @@ class TripCoverageWriter:
         connection, source = covered.connection, self._source
         files = InputFiles(self._store, connection, covered.folder)
         _load_cancel_marks(connection, files, covered.day)
-        _load_scheduled(connection, files, source, _selections(covered, source))
         connection.execute(_matched_query(source))
+        _load_date_trips(connection, files, source, _selections(covered, source))
         connection.execute(_cancelled_query(covered.day, source))
         path = covered.folder / f"{source.mode.value}_trip_coverage.parquet"
         query = _coverage_query(covered, source, self._pipeline_version)
@@ -183,16 +189,19 @@ GROUP BY trip_id, gtfs_date
 """  # noqa: S608
 
 
-def _load_scheduled(
+def _load_date_trips(
     connection: duckdb.DuckDBPyConnection,
     files: InputFiles,
     source: CoverageSource,
     selections: list[_Selection],
 ) -> None:
-    """Create the scheduled trip table, reading each GTFS version once."""
+    """Create the table of the date's scheduled and unscheduled trips.
+
+    Each GTFS version is read once.
+    """
     connection.execute(
-        f"CREATE TABLE {_SCHEDULED} (trip_id VARCHAR, gtfs_date DATE, route_id VARCHAR, "
-        "direction_id INTEGER, start_seconds INTEGER, block INTEGER)"
+        f"CREATE TABLE {_DATE_TRIPS} (trip_id VARCHAR, gtfs_date DATE, route_id VARCHAR, "
+        "direction_id INTEGER, start_seconds INTEGER, block INTEGER, scheduled BOOLEAN)"
     )
     versions = sorted({selection.services.static_version for selection in selections})
     for version in versions:
@@ -205,7 +214,7 @@ def _load_scheduled(
         _load_trip_starts(connection, files, source, version, sorted(services))
         for selection in selections:
             if selection.services.static_version == version:
-                connection.execute(_insert_scheduled(source, selection))
+                connection.execute(_insert_date_trips(source, selection))
         connection.execute(f"DROP TABLE {_TRIP_STARTS}")
 
 
@@ -216,7 +225,7 @@ def _load_trip_starts(
     version: str,
     services: list[str],
 ) -> None:
-    """Create the table of the version's trips of the mode on the services, each with its start."""
+    """Create the table of the mode's trips on the services or seen, each with its start."""
     sources = {
         "routes": files.gtfs_table(version, "routes", ("route_id", "route_type")),
         "trips": files.gtfs_table(
@@ -259,18 +268,26 @@ def _check_trip_starts(connection: duckdb.DuckDBPyConnection, mode: Mode, versio
         )
 
 
-def _insert_scheduled(source: CoverageSource, selection: _Selection) -> str:
+def _insert_date_trips(source: CoverageSource, selection: _Selection) -> str:
+    """A query adding the selection's scheduled trips, and seen ones its services don't run."""
     services = ", ".join(quote(service_id) for service_id in selection.services.service_ids)
+    gtfs_date = f"DATE {quote(selection.gtfs_date.isoformat())}"
     block = _block(source, f"start_seconds + {selection.shift_seconds}")
     # Every value is a whole number or a quoted literal, so nothing is injected.
-    return (
-        f"INSERT INTO {_SCHEDULED} "  # noqa: S608
-        f"SELECT trip_id, DATE {quote(selection.gtfs_date.isoformat())}, route_id, direction_id, "
-        f"start_seconds, {block} "
-        f"FROM {_TRIP_STARTS} WHERE service_id IN ({services or 'NULL'}) "
-        f"AND start_seconds >= {selection.first_second} "
-        f"AND start_seconds < {selection.end_second}"
-    )
+    return f"""
+INSERT INTO {_DATE_TRIPS}
+WITH starting AS (
+    SELECT trip_id, {gtfs_date} AS gtfs_date, route_id, direction_id, start_seconds,
+        {block} AS block, service_id IN ({services or "NULL"}) IS TRUE AS scheduled
+    FROM {_TRIP_STARTS}
+    WHERE start_seconds >= {selection.first_second} AND start_seconds < {selection.end_second}
+)
+SELECT * FROM starting s
+WHERE s.scheduled OR EXISTS (
+    SELECT 1 FROM {_MATCHED} m
+    WHERE m.seen AND m.trip_id = s.trip_id AND m.gtfs_date = s.gtfs_date
+)
+"""  # noqa: S608
 
 
 def _block(source: CoverageSource, seconds: str) -> str:
@@ -289,6 +306,7 @@ def _coverage_query(covered: CoverageDay, source: CoverageSource, pipeline_versi
         "scheduled_trips": "scheduled",
         "seen_trips": "seen",
         "cancelled_trips": "cancelled",
+        "unscheduled_trips": "unscheduled",
         "static_version": "NULL" if version is None else quote(version),
         "pipeline_version": quote(pipeline_version),
     }
@@ -321,12 +339,14 @@ def _log_counts(day: date, mode: Mode, counts: CoverageCounts) -> None:
     )
     logger.info(
         "service date %s: %d scheduled %s trips matched only by journeys with a time at fewer "
-        "than %d stops, and %d trips seen by a journey that the date's schedule doesn't start",
+        "than %d stops, %d trips seen that the date's schedule doesn't run, and %d seen that "
+        "start outside the service date",
         day,
         counts.matched_only_by_fragments,
         mode,
         MIN_TIMED_STOPS,
-        counts.seen_off_the_schedule,
+        counts.unscheduled_trips,
+        counts.seen_outside_the_date,
     )
 
 
@@ -359,19 +379,20 @@ def _log_share(day: date, mode: Mode, counts: CoverageCounts) -> None:
 # Every query below is built from constants, whole numbers and quoted
 # literals, so nothing is injected.
 
-_SCHEDULED = "scheduled_trips"
+_DATE_TRIPS = "date_trips"
 _TRIP_STARTS = "gtfs_trip_starts"
 _MATCHED = "matched_trips"
 _CANCEL_MARKS = "gtfsrt_cancel_marks"
 _CANCELLED = "cancelled_trips"
 
-# Each of the mode's trips on the services, with the time at its lowest stop_sequence in
-# seconds, null when that time can't be read.
+# Each of the mode's trips on the services or seen by a journey, with the time at its
+# lowest stop_sequence in seconds, null when that time can't be read.
 _CREATE_TRIP_STARTS = (
     f"CREATE TABLE {_TRIP_STARTS} AS "  # noqa: S608
     "WITH mode_trips AS ("
     "    SELECT trip_id, route_id, service_id, direction_id FROM read_parquet({trips})"
-    "    WHERE service_id IN ({services}) AND route_id IN ("
+    "    WHERE (service_id IN ({services})"
+    f"        OR trip_id IN (SELECT trip_id FROM {_MATCHED} WHERE seen)) AND route_id IN ("
     "        SELECT route_id FROM read_parquet({routes})"
     "        WHERE route_type = {route_type})"
     "), "
@@ -419,14 +440,15 @@ _CREATE_CANCELLED = f"""
 CREATE TABLE {_CANCELLED} AS
 WITH marked AS (
     SELECT s.trip_id, s.gtfs_date, false AS modified
-    FROM {_SCHEDULED} s
+    FROM {_DATE_TRIPS} s
     JOIN {_CANCEL_MARKS} k ON k.trip_trip_id = s.trip_id
-    WHERE NOT k.modified AND {_MARKED_DATE} = s.gtfs_date
+    WHERE s.scheduled AND NOT k.modified AND {_MARKED_DATE} = s.gtfs_date
     UNION ALL
     SELECT s.trip_id, s.gtfs_date, true AS modified
-    FROM {_SCHEDULED} s
+    FROM {_DATE_TRIPS} s
     JOIN {_CANCEL_MARKS} k ON k.affected_trip_id = s.trip_id
-    WHERE k.modified AND k.timestamp_utc >= {{start}} AND k.timestamp_utc < {{end}}
+    WHERE s.scheduled AND k.modified
+        AND k.timestamp_utc >= {{start}} AND k.timestamp_utc < {{end}}
 )
 SELECT trip_id, gtfs_date, bool_or(NOT modified) AS by_trip_id,
     bool_or(modified) AS by_modification
@@ -434,25 +456,28 @@ FROM marked
 GROUP BY trip_id, gtfs_date
 """  # noqa: S608
 
-# Each scheduled trip, whether it was seen and whether it was cancelled.
+# Each of the date's trips, whether the schedule runs it, and whether it was seen
+# and cancelled. An unscheduled trip is here because it was seen.
 _FATES = f"""
-SELECT s.trip_id, s.gtfs_date, s.route_id, s.direction_id, s.block,
-    coalesce(m.seen, false) AS seen,
+SELECT s.trip_id, s.gtfs_date, s.route_id, s.direction_id, s.block, s.scheduled,
+    s.scheduled AND coalesce(m.seen, false) AS seen,
     c.trip_id IS NOT NULL AND NOT coalesce(m.seen, false) AS cancelled,
     c.trip_id IS NOT NULL AND coalesce(m.seen, false) AS marked_but_seen,
     coalesce(c.by_trip_id, false) AS by_trip_id,
     coalesce(c.by_modification, false) AS by_modification,
     m.trip_id IS NOT NULL AND NOT m.seen AS only_fragments
-FROM {_SCHEDULED} s
+FROM {_DATE_TRIPS} s
 LEFT JOIN {_MATCHED} m ON m.trip_id = s.trip_id AND m.gtfs_date = s.gtfs_date
 LEFT JOIN {_CANCELLED} c ON c.trip_id = s.trip_id AND c.gtfs_date = s.gtfs_date
 """  # noqa: S608
 
 _COUNTED = f"""
 WITH counted AS (
-    SELECT route_id, direction_id, block, count(*) AS scheduled,
+    SELECT route_id, direction_id, block,
+        count(*) FILTER (WHERE scheduled) AS scheduled,
         count(*) FILTER (WHERE seen) AS seen,
-        count(*) FILTER (WHERE cancelled) AS cancelled
+        count(*) FILTER (WHERE cancelled) AS cancelled,
+        count(*) FILTER (WHERE NOT scheduled) AS unscheduled
     FROM ({_FATES})
     GROUP BY route_id, direction_id, block
 )"""  # noqa: S608
@@ -467,6 +492,7 @@ SELECT
     (SELECT count(*) FROM fates WHERE cancelled AND by_modification),
     (SELECT count(*) FROM fates WHERE marked_but_seen),
     (SELECT count(*) FROM fates WHERE only_fragments),
+    (SELECT coalesce(sum(unscheduled_trips), 0) FROM read_parquet({{source}})),
     (SELECT count(*) FROM {_MATCHED} m WHERE m.seen AND NOT EXISTS (
-        SELECT 1 FROM {_SCHEDULED} s WHERE s.trip_id = m.trip_id AND s.gtfs_date = m.gtfs_date))
+        SELECT 1 FROM {_DATE_TRIPS} s WHERE s.trip_id = m.trip_id AND s.gtfs_date = m.gtfs_date))
 """  # noqa: S608

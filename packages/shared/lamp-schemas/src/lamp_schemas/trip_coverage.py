@@ -1,9 +1,10 @@
 """The trip coverage files inference writes, one per mode and service date.
 
 Each row counts, for one route, direction and block of hours, the trips the
-schedule starts, how many of them were seen and how many CTA cancelled. A block's hours count
-from midnight on the service date, as GTFS counts them, so a block can run
-past midnight into the next day.
+schedule starts, how many of them were seen and how many CTA cancelled, and
+the trips seen that the schedule doesn't run on the date. A block's hours count
+from midnight on the service date, as GTFS counts them, so a block can run past
+midnight into the next day.
 """
 
 from datetime import date
@@ -26,6 +27,8 @@ TRIP_COVERAGE_COLUMNS = (
     Column("seen_trips", ColumnType.INTEGER),
     # The scheduled trips a trip update marked cancelled that weren't seen.
     Column("cancelled_trips", ColumnType.INTEGER),
+    # The trips seen that the schedule doesn't run on the date.
+    Column("unscheduled_trips", ColumnType.INTEGER),
     # The SHA-256 of the GTFS zip mapped to the service date.
     Column("static_version", ColumnType.TEXT),
     # The version of the code that wrote the row.
