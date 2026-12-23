@@ -10,7 +10,7 @@ Data used by this project is provided by the Chicago Transit Authority and is su
 
 ## Using the data
 
-Each service date has a bus events file under `bus/events/`, a rail events file under `rail/events/`, and a bus trip coverage file under `bus/trip_coverage/`. [`index.json`](https://data.chicago-lamp.com/index.json) lists every file with its size, row count and coverage. DuckDB reads the files straight over HTTPS.
+Each service date has an events file and a trip coverage file for each mode, under `bus/events/`, `rail/events/`, `bus/trip_coverage/` and `rail/trip_coverage/`. [`index.json`](https://data.chicago-lamp.com/index.json) lists every file with its size, row count and coverage. DuckDB reads the files straight over HTTPS.
 
 ```sql
 SELECT route_id, count(*) AS stops, median(arrival_delay_seconds) AS median_delay_s
@@ -23,7 +23,7 @@ The site's [data page](https://chicago-lamp.com/data) lists every date.
 
 ## How it works
 
-The collector polls CTA's feeds around the clock and keeps every response. Nightly stages turn each day into files, each reading what the one before wrote.
+The collector polls CTA's feeds around the clock and keeps every response. Nightly stages turn each day into files.
 
 | Command          | What it does                                                                      |
 | ---------------- | --------------------------------------------------------------------------------- |
@@ -49,7 +49,7 @@ cp .env.example .env
 
 The collector writes every response to `LAMP_BUFFER_DIR` until it gets Ctrl-C. Run the installed command rather than `uv run`, which doesn't pass the stop signal on. The other stages read and write an S3-compatible bucket, such as Cloudflare R2. `--help` on any command lists its options. To run everything on a server, follow [deploy/README.md](deploy/README.md).
 
-Run every check before sending a change. A full check also builds the site, which needs Node 22 and pnpm.
+Run every check before sending a change. A full check also builds the site, which needs `Node 22` and `pnpm`.
 
 ```bash
 bash scripts/check.sh

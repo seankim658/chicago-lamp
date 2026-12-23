@@ -10,11 +10,12 @@ Each event file holds one service date of one mode, with one row for each trip a
 
 Every file is at `https://data.chicago-lamp.com/`, one for each service date.
 
-| File                               | One row for each                                         |
-| ---------------------------------- | -------------------------------------------------------- |
-| `bus/events/{date}.parquet`        | Bus trip at each stop it passed                          |
-| `rail/events/{date}.parquet`       | Train trip at each station it passed                     |
-| `bus/trip_coverage/{date}.parquet` | Bus route, direction and 3-hour block of scheduled trips |
+| File                                | One row for each                                          |
+| ----------------------------------- | --------------------------------------------------------- |
+| `bus/events/{date}.parquet`         | Bus trip at each stop it passed                           |
+| `rail/events/{date}.parquet`        | Train trip at each station it passed                      |
+| `bus/trip_coverage/{date}.parquet`  | Bus route, direction and 3-hour block of scheduled trips  |
+| `rail/trip_coverage/{date}.parquet` | Rail route, direction and 3-hour block of scheduled trips |
 
 `index.json` lists every file with its row count, size and each feed's coverage, and `NOTICE.txt` says whose data it is. The newest 3 dates are rebuilt each night, so their files can change.
 
@@ -86,24 +87,26 @@ A time is null, rather than guessed, when the reports can't support it. How each
 
 <ColumnList />
 
-## Bus trip coverage
+## Trip coverage
 
-Each row counts, for one GTFS route, direction and 3-hour block, the trips CTA's schedule starts and how many of them the archive saw. Blocks run from 3 a.m. on the service date to 3 a.m. the next day. A block's share seen is `seen_trips` over `scheduled_trips` less `cancelled_trips`, since a trip CTA didn't run isn't a gap in the archive.
+Each row counts, for one GTFS route, direction and 3-hour block, the trips CTA's schedule starts and how many of them the archive saw. Bus and rail files share these columns. Bus blocks run from 3 a.m. on the service date to 3 a.m. the next day, and rail blocks from midnight to midnight. A block's share seen is `seen_trips` over `scheduled_trips` less `cancelled_trips`, since a trip CTA didn't run isn't a gap in the archive.
 
-When CTA changes a day's service without changing its schedule, its feed can name trips of another day's timetable. Those are the `unscheduled_trips`, so a block with many of them had service its schedule doesn't describe, and its share seen says little.
+Rail files leave out the Yellow Line. Train Tracker drops its trains before they arrive, so nearly every one of its trips would count as not seen.
 
-| Column              | Type   | Meaning                                                                                                        |
-| ------------------- | ------ | -------------------------------------------------------------------------------------------------------------- |
-| `service_date`      | date   | The service date the block belongs to.                                                                         |
-| `route_id`          | string | The GTFS route.                                                                                                |
-| `direction_id`      | int    | The GTFS direction, 0 or 1.                                                                                    |
-| `block_start_hour`  | int    | The hour the block starts, counted from midnight on the service date as GTFS counts it: 3, 6, and so on to 24. |
-| `scheduled_trips`   | int    | The trips the schedule starts in the block.                                                                    |
-| `seen_trips`        | int    | The scheduled trips matched to a bus journey with a time at 5 or more stops.                                   |
-| `cancelled_trips`   | int    | The scheduled trips that weren't seen and that CTA's trip updates marked cancelled.                            |
-| `unscheduled_trips` | int    | The trips seen the same way that the schedule doesn't run on the date. They count in no other column.          |
-| `static_version`    | string | The SHA-256 of the GTFS zip mapped to the service date.                                                        |
-| `pipeline_version`  | string | The version of the code that wrote the row.                                                                    |
+When CTA changes a day's service without changing its schedule, as when it reroutes trains, its feed can name trips of another day's timetable. Those are the `unscheduled_trips`, so a block with many of them had service its schedule doesn't describe, and its share seen says little. A train running another line's route often matches no trip at all, so it counts nowhere.
+
+| Column              | Type   | Meaning                                                                                                                                                              |
+| ------------------- | ------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `service_date`      | date   | The service date the block belongs to.                                                                                                                               |
+| `route_id`          | string | The GTFS route.                                                                                                                                                      |
+| `direction_id`      | int    | The GTFS direction, 0 or 1.                                                                                                                                          |
+| `block_start_hour`  | int    | The hour the block starts, counted from midnight on the service date as GTFS counts it. Bus blocks start at 3, 6 and so on to 24, and rail blocks at 0, 3 and so on. |
+| `scheduled_trips`   | int    | The trips the schedule starts in the block.                                                                                                                          |
+| `seen_trips`        | int    | The scheduled trips matched to a bus journey or train trip with a time at 5 or more stops or stations.                                                               |
+| `cancelled_trips`   | int    | The scheduled trips that weren't seen and that CTA's trip updates marked cancelled.                                                                                  |
+| `unscheduled_trips` | int    | The trips seen the same way that the schedule doesn't run on the date. They count in no other column.                                                                |
+| `static_version`    | string | The SHA-256 of the GTFS zip mapped to the service date.                                                                                                              |
+| `pipeline_version`  | string | The version of the code that wrote the row.                                                                                                                          |
 
 ## Known limits
 
