@@ -24,6 +24,7 @@ def private(tmp_path: Path, parquet_file: ParquetMaker) -> LocalStore:
     store.put(event_key(Mode.BUS, DAY), parquet_file(["0.0.0", "0.0.0"]))
     store.put(event_key(Mode.RAIL, DAY), parquet_file(["0.0.0"]))
     store.put(trip_coverage_key(Mode.BUS, DAY), parquet_file(["0.0.0", "0.0.0", "0.0.0"]))
+    store.put(trip_coverage_key(Mode.RAIL, DAY), parquet_file(["0.0.0", "0.0.0", "0.0.0", "0.0.0"]))
     store.put(rail_arrival_window_key(DAY), parquet_file(["0.0.0"]))
     return store
 
@@ -33,7 +34,7 @@ def public(tmp_path: Path) -> LocalStore:
     return LocalStore(tmp_path / "public")
 
 
-def test_a_date_publishes_its_events_and_bus_trip_coverage_unchanged(
+def test_a_date_publishes_its_events_and_trip_coverage_unchanged(
     private: LocalStore, public: LocalStore
 ) -> None:
     assert publisher(private, public).publish(DAY).complete
@@ -62,6 +63,10 @@ def test_each_copied_file_reports_its_size_stats_and_when_it_was_written(
             len(private.get(trip_coverage_key(Mode.BUS, DAY))),
             FileStats(3, "0.0.0"),
         ),
+        "rail/trip_coverage/2026-12-12.parquet": (
+            len(private.get(trip_coverage_key(Mode.RAIL, DAY))),
+            FileStats(4, "0.0.0"),
+        ),
     }
 
 
@@ -72,6 +77,7 @@ def test_arrival_windows_are_never_published(private: LocalStore, public: LocalS
         "bus/events/2026-12-12.parquet",
         "bus/trip_coverage/2026-12-12.parquet",
         "rail/events/2026-12-12.parquet",
+        "rail/trip_coverage/2026-12-12.parquet",
     ]
 
 
@@ -86,6 +92,7 @@ def test_a_missing_file_fails_the_date_but_the_others_are_published(
     assert [copied.file.target for copied in published.copied] == [
         "bus/events/2026-12-12.parquet",
         "bus/trip_coverage/2026-12-12.parquet",
+        "rail/trip_coverage/2026-12-12.parquet",
     ]
     assert "events/rail/2026-12-12.parquet is not in the private bucket" in caplog.text
     assert public.exists("bus/events/2026-12-12.parquet")
@@ -136,6 +143,7 @@ def test_every_published_key_is_at_the_bucket_root_by_mode() -> None:
         "bus/events/2026-12-12.parquet",
         "rail/events/2026-12-12.parquet",
         "bus/trip_coverage/2026-12-12.parquet",
+        "rail/trip_coverage/2026-12-12.parquet",
     ]
 
 
@@ -144,12 +152,14 @@ def test_each_file_is_read_from_its_private_key() -> None:
         "events/bus/2026-12-12.parquet",
         "events/rail/2026-12-12.parquet",
         "trip_coverage/bus/2026-12-12.parquet",
+        "trip_coverage/rail/2026-12-12.parquet",
     ]
 
 
-def test_only_bus_has_a_trip_coverage_key() -> None:
-    with pytest.raises(ValueError, match="only bus has trip coverage files"):
-        public_key(FileKind.TRIP_COVERAGE, Mode.RAIL, DAY)
+def test_a_trip_coverage_file_is_published_beside_its_modes_events() -> None:
+    assert public_key(FileKind.TRIP_COVERAGE, Mode.RAIL, DAY) == (
+        "rail/trip_coverage/2026-12-12.parquet"
+    )
 
 
 @pytest.mark.parametrize(
@@ -158,6 +168,7 @@ def test_only_bus_has_a_trip_coverage_key() -> None:
         "bus/events/2026-12-12.parquet",
         "rail/events/2026-12-12.parquet",
         "bus/trip_coverage/2026-12-12.parquet",
+        "rail/trip_coverage/2026-12-12.parquet",
     ],
 )
 def test_a_published_key_names_its_file(key: str) -> None:
@@ -172,7 +183,6 @@ def test_a_published_key_names_its_file(key: str) -> None:
     [
         "index.json",
         "NOTICE.txt",
-        "rail/trip_coverage/2026-12-12.parquet",
         "tram/events/2026-12-12.parquet",
         "bus/windows/2026-12-12.parquet",
         "bus/events/2026-02-30.parquet",
