@@ -10,8 +10,10 @@ lines it names within their windows, in the train files of the collection dates
 before, of and after the date, so a kept run's trips are the same as in the
 full file. The GTFS-Realtime vehicle positions of the date and the next keep
 those of the same runs and windows, since they name each trip's GTFS trip. The
-GTFS tables keep every rail route with all its trips, stop times and stops,
-since rail inference reads every rail trip of the version.
+trip updates of both dates keep each update naming a rail trip of the version,
+as its own trip or the trip a modification affects, since trip coverage counts
+every rail trip. The GTFS tables keep every rail route with all its trips, stop
+times and stops, since rail inference reads every rail trip of the version.
 
 Bus keeps every ping of the buses the cases file names in the bus files of the
 date and the next, so a kept bus's journeys are the same as in the full file.
@@ -260,11 +262,16 @@ def record_rail(recorder: Recorder, day: date, keep: RailKeep) -> list[Member]:
         "keep_windows", "line VARCHAR, window_start TIMESTAMPTZ, window_end TIMESTAMPTZ", windows
     )
     version = recorder.static_version(day)
+    routes, trips = (
+        recorder.source(gtfs_table_key(version, table)) for table in ("routes", "trips")
+    )
+    recorder.execute(_HOLD_RAIL_TRIPS.format(routes=routes, trips=trips))
     train_dates = (day - timedelta(days=1), *_following(day))
     members = cut_files(recorder, Feed.TRAIN_POSITIONS, train_dates, _KEPT_TRAINS)
     members += cut_files(
         recorder, Feed.GTFSRT_VEHICLE_POSITIONS, _following(day), _KEPT_TRAIN_POSITIONS
     )
+    members += cut_files(recorder, Feed.GTFSRT_TRIP_UPDATES, _following(day), _RAIL_TRIP_UPDATES)
     members += gtfs_members(recorder, version, _RAIL_TABLES)
     return members
 
@@ -400,6 +407,19 @@ _ROUTE_UPDATES = (
 _RAIL_ROUTES = (
     "SELECT route_id FROM read_parquet({routes}) "  # noqa: S608
     f"WHERE route_type = '{RAIL_ROUTE_TYPE}'"
+)
+
+_HOLD_RAIL_TRIPS = (
+    "CREATE TEMP TABLE rail_trips AS SELECT trip_id FROM read_parquet({trips}) "  # noqa: S608
+    f"WHERE route_id IN ({_RAIL_ROUTES})"
+)
+
+# Trip coverage reads a mark by the trip it names, so updates are kept by trip
+# rather than route.
+_RAIL_TRIP_UPDATES = (
+    "SELECT * FROM read_parquet({source}) "
+    "WHERE trip_trip_id IN (SELECT trip_id FROM rail_trips) "
+    "OR trip_modified_trip_affected_trip_id IN (SELECT trip_id FROM rail_trips)"
 )
 
 # Each table's rail rows. A stop is kept when a rail trip stops at it or it is

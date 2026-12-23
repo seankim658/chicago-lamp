@@ -13,8 +13,9 @@ from lamp_infer.bus_day import BusGathering, GatheredBusDay
 from lamp_infer.bus_events import BusEventOutput
 from lamp_infer.bus_trip_coverage import BusTripCoverageOutput
 from lamp_infer.day import DayInference, ModeWork, Output, Workspace
-from lamp_infer.rail_day import RailGathering
+from lamp_infer.rail_day import GatheredRailDay, RailGathering
 from lamp_infer.rail_events import RailEventOutput
+from lamp_infer.rail_trip_coverage import RailTripCoverageOutput
 from lamp_schemas import (
     BUS_PATTERN_TABLE,
     BUS_VEHICLE_TABLE,
@@ -66,6 +67,7 @@ def columns_of(columns: Sequence[Column]) -> Columns:
 
 TRAIN_COLUMNS = columns_of(TRAIN_POSITION_TABLE.columns)
 POSITION_COLUMNS = columns_of(GTFSRT_VEHICLE_POSITION_TABLE.columns)
+UPDATE_COLUMNS = columns_of(GTFSRT_TRIP_UPDATE_TABLE.columns)
 SERVICE_COLUMNS = columns_of(SERVICE_DATE_COLUMNS)
 GTFS: Gtfs = {
     "routes": (("route_id", "route_type"), [("Blue", "1"), ("Org", "1"), ("22", "3")]),
@@ -165,6 +167,40 @@ def put_positions(store: LocalStore, day: date, positions: Sequence[Ping]) -> No
     put_rows(store, compacted_key(Feed.GTFSRT_VEHICLE_POSITIONS, day), POSITION_COLUMNS, positions)
 
 
+def trip_update(route_id: str, trip_id: str) -> Ping:
+    return {
+        "id": trip_id,
+        "trip_trip_id": trip_id,
+        "trip_route_id": route_id,
+        "trip_start_date": "20261128",
+        "trip_schedule_relationship": "CANCELED",
+        "timestamp_utc": MORNING,
+    }
+
+
+def put_updates(store: LocalStore, day: date, updates: Sequence[Ping]) -> None:
+    put_rows(store, compacted_key(Feed.GTFSRT_TRIP_UPDATES, day), UPDATE_COLUMNS, updates)
+
+
+def modification_mark(trip_id: str, affected_trip_id: str) -> Ping:
+    """A CANCELED mark of a detour, naming the trip it affects rather than its own."""
+    return {
+        **trip_update("", trip_id),
+        "trip_route_id": None,
+        "trip_modified_trip_modifications_id": "detour",
+        "trip_modified_trip_affected_trip_id": affected_trip_id,
+    }
+
+
+# The rail trip b1's own mark and a detour's mark of it, beside marks of a bus trip.
+RAIL_UPDATES = [
+    trip_update("Blue", "b1"),
+    modification_mark("m1", "b1"),
+    trip_update("22", "x1"),
+    modification_mark("m2", "x1"),
+]
+
+
 @pytest.fixture
 def bucket(tmp_path: Path) -> LocalStore:
     """A store holding everything rail inference reads for DAY, and trains to leave out."""
@@ -188,6 +224,8 @@ def bucket(tmp_path: Path) -> LocalStore:
     ]
     put_positions(store, DAY, positions)
     put_positions(store, DAY + timedelta(days=1), [position("Blue", "207", tomorrow)])
+    for collection_date in (DAY, DAY + timedelta(days=1)):
+        put_updates(store, collection_date, RAIL_UPDATES)
     services = [(DAY, VERSION, ["s"])]
     store.put(SERVICE_DATES_KEY, parquet(SERVICE_COLUMNS, services))
     put_gtfs(store, VERSION, GTFS)
@@ -278,6 +316,17 @@ def test_the_gtfs_tables_keep_rail_routes_their_trips_and_the_stops_they_use(
     assert ids("stops", "stop_id") == ["30011", "30021", "30031", "40001", "40002", "40003"]
 
 
+def test_the_trip_updates_keep_the_marks_of_rail_trips_on_both_dates(
+    bucket: LocalStore, tmp_path: Path
+) -> None:
+    members = members_of(bucket)
+
+    for collection_date in (DAY, DAY + timedelta(days=1)):
+        key = FOLDER + compacted_key(Feed.GTFSRT_TRIP_UPDATES, collection_date)
+        found = rows(members[key], tmp_path, "SELECT trip_trip_id FROM t ORDER BY ALL")
+        assert found == [("b1",), ("m1",)], key
+
+
 def test_the_service_date_map_and_cases_file_are_kept_unchanged(bucket: LocalStore) -> None:
     text = cases_text()
 
@@ -288,7 +337,7 @@ def test_the_service_date_map_and_cases_file_are_kept_unchanged(bucket: LocalSto
     assert all(name.startswith(FOLDER) for name in members)
 
 
-def test_the_recorded_files_infer_the_kept_runs_rail_events_matched_to_their_trip(
+def test_the_recorded_files_infer_the_kept_runs_rail_events_and_trip_coverage(
     bucket: LocalStore, tmp_path: Path
 ) -> None:
     archive = zipfile.ZipFile(io.BytesIO(zip_bytes(record(bucket, Mode.RAIL, DAY, cases_text()))))
@@ -296,8 +345,12 @@ def test_the_recorded_files_infer_the_kept_runs_rail_events_matched_to_their_tri
     for name in archive.namelist():
         fixture.put(name.removeprefix(FOLDER), archive.read(name))
     (tmp_path / "work").mkdir()
+    outputs: list[Output[GatheredRailDay]] = [
+        RailEventOutput(fixture, "0.0.0"),
+        RailTripCoverageOutput(fixture, "0.0.0"),
+    ]
 
-    rail = ModeWork(RailGathering(fixture), [RailEventOutput(fixture, "0.0.0")])
+    rail = ModeWork(RailGathering(fixture), outputs)
     inferred = DayInference(Workspace(tmp_path / "work"), [rail]).infer(DAY)
 
     assert inferred
@@ -311,6 +364,14 @@ def test_the_recorded_files_infer_the_kept_runs_rail_events_matched_to_their_tri
         ("207", "Blue", "30021", "b1"),
         ("207", "Blue", "30031", "b1"),
     ]
+    # b1 has times at fewer stations than seeing a trip takes, and its marks cancel it.
+    coverage = rows(
+        fixture.get(trip_coverage_key(Mode.RAIL, DAY)),
+        tmp_path,
+        "SELECT route_id, sum(scheduled_trips), sum(seen_trips), sum(cancelled_trips) "
+        "FROM t GROUP BY route_id",
+    )
+    assert coverage == [("Blue", 1, 0, 1)]
 
 
 @pytest.mark.parametrize(
@@ -351,8 +412,9 @@ def test_a_missing_train_file_is_refused_by_its_key(bucket: LocalStore) -> None:
         record(bucket, Mode.RAIL, DAY, cases_text())
 
 
-def test_a_missing_position_file_is_refused_by_its_key(bucket: LocalStore) -> None:
-    key = compacted_key(Feed.GTFSRT_VEHICLE_POSITIONS, DAY + timedelta(days=1))
+@pytest.mark.parametrize("feed", [Feed.GTFSRT_VEHICLE_POSITIONS, Feed.GTFSRT_TRIP_UPDATES])
+def test_a_missing_gtfs_realtime_file_is_refused_by_its_key(bucket: LocalStore, feed: Feed) -> None:
+    key = compacted_key(feed, DAY + timedelta(days=1))
     bucket.delete(key)
 
     with pytest.raises(RecordError, match=f"{key} is not in storage"):
@@ -396,17 +458,6 @@ def bus_position(vid: str, trip_id: str, instant: datetime) -> Ping:
         "trip_start_date": "20261128",
         "trip_start_time": "09:00:00",
         "timestamp_utc": instant,
-    }
-
-
-def trip_update(route_id: str, trip_id: str) -> Ping:
-    return {
-        "id": trip_id,
-        "trip_trip_id": trip_id,
-        "trip_route_id": route_id,
-        "trip_start_date": "20261128",
-        "trip_schedule_relationship": "CANCELED",
-        "timestamp_utc": MORNING,
     }
 
 
@@ -460,7 +511,6 @@ NEXT_GTFS: Gtfs = {
 
 BUS_COLUMNS = columns_of(BUS_VEHICLE_TABLE.columns)
 PATTERN_COLUMNS = columns_of(BUS_PATTERN_TABLE.columns)
-UPDATE_COLUMNS = columns_of(GTFSRT_TRIP_UPDATE_TABLE.columns)
 
 
 @pytest.fixture
