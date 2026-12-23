@@ -1,12 +1,13 @@
 /**
  * How the data page arranges the published dates: the most recent in full,
- * the rest by month, and a year of dates as a calendar shaded by coverage.
+ * the rest by month, and a year of dates as a calendar for each mode, shaded by
+ * coverage.
  *
  * Every span counts back from the newest published date, not from today, so a
  * pause in publishing never empties the page.
  */
 
-import type { PublishedFile, ServiceDate } from './manifest.ts';
+import type { Mode, PublishedFile, ServiceDate } from './manifest.ts';
 
 /** Dates shown in full, the newest date included. */
 export const RECENT_DAYS = 14;
@@ -22,11 +23,22 @@ export const CALENDAR_WEEKS = 53;
 const DAY_MS = 86_400_000;
 
 /**
- * How a calendar date is shaded. `outside` is before the archive began or
- * after its newest date. `missing` is a date without all its files, and
- * `unknown` one whose coverage couldn't be worked out.
+ * How a mode's calendar shades a date. `outside` is before the archive began
+ * or after its newest date. `missing` is a date without the mode's events or
+ * trips file, and `unknown` one whose coverage couldn't be worked out.
  */
 export type CoverageLevel = 'outside' | 'missing' | 'unknown' | 'full' | 'high' | 'warning' | 'low';
+
+/** What each shade means, as the legend and each date's tooltip say it. */
+export const COVERAGE_MEANINGS: Readonly<Record<CoverageLevel, string>> = {
+	full: '100%',
+	high: `${COVERAGE_WARNING_PERCENT} to 99.99%`,
+	warning: `${COVERAGE_LOW_PERCENT} to ${COVERAGE_WARNING_PERCENT}%`,
+	low: `under ${COVERAGE_LOW_PERCENT}%`,
+	unknown: 'coverage unknown',
+	missing: 'events or trips file missing',
+	outside: 'outside the archive'
+};
 
 /** Each feed's lowest percentage in a month, or null when no file reports it. */
 export interface LowestCoverage {
@@ -85,13 +97,13 @@ export function feedPercent(file: PublishedFile | null, feed: string): number | 
 	return entry?.percent ?? null;
 }
 
-/** How a published date is shaded, by its lowest feed coverage across both modes. */
-export function coverageLevel(date: ServiceDate): CoverageLevel {
-	const { busEvents, railEvents, busTrips } = date;
-	if (busEvents === null || railEvents === null || busTrips === null) return 'missing';
-	if (busEvents.coverage === null || railEvents.coverage === null) return 'unknown';
-	const percents = [...busEvents.coverage, ...railEvents.coverage].map((each) => each.percent);
-	const lowest = Math.min(...percents);
+/** How the mode's calendar shades a published date, by the lowest coverage of the mode's feeds. */
+export function coverageLevel(date: ServiceDate, mode: Mode): CoverageLevel {
+	const [events, trips] =
+		mode === 'bus' ? [date.busEvents, date.busTrips] : [date.railEvents, date.railTrips];
+	if (events === null || trips === null) return 'missing';
+	if (events.coverage === null || events.coverage.length === 0) return 'unknown';
+	const lowest = Math.min(...events.coverage.map((each) => each.percent));
 	if (lowest >= 100) return 'full';
 	if (lowest >= COVERAGE_WARNING_PERCENT) return 'high';
 	if (lowest >= COVERAGE_LOW_PERCENT) return 'warning';
@@ -144,36 +156,30 @@ function lowestPercent(files: readonly (PublishedFile | null)[], feed: string): 
 }
 
 function filesOf(date: ServiceDate): PublishedFile[] {
-	return [date.busEvents, date.railEvents, date.busTrips].filter((file) => file !== null);
+	const files = [date.busEvents, date.railEvents, date.busTrips, date.railTrips];
+	return files.filter((file) => file !== null);
 }
 
-/** The calendar's weeks, oldest first, ending with the week of the newest date. */
-export function coverageWeeks(dates: readonly ServiceDate[]): CalendarWeek[] {
+/** The mode's calendar weeks, oldest first, ending with the week of the newest date. */
+export function coverageWeeks(dates: readonly ServiceDate[], mode: Mode): CalendarWeek[] {
 	const newest = dates[0]?.date;
 	const oldest = dates.at(-1)?.date;
 	if (newest === undefined || oldest === undefined) return [];
 	const byDate = new Map(dates.map((each) => [each.date, each]));
+	const dayOf = (date: string): CalendarDay => {
+		if (date < oldest || date > newest) return { date, level: 'outside' };
+		const published = byDate.get(date);
+		return { date, level: published === undefined ? 'missing' : coverageLevel(published, mode) };
+	};
 	const lastSunday = addDays(newest, 7 - weekday(newest));
 	const firstMonday = addDays(lastSunday, 1 - CALENDAR_WEEKS * 7);
 	const weeks: CalendarWeek[] = [];
 	for (let week = 0; week < CALENDAR_WEEKS; week++) {
 		const monday = addDays(firstMonday, week * 7);
 		const days = [0, 1, 2, 3, 4, 5, 6].map((offset) => addDays(monday, offset));
-		const levels = days.map((date) => dayLevel(date, byDate, oldest, newest));
-		weeks.push({ days: levels, month: monthStarting(days) });
+		weeks.push({ days: days.map(dayOf), month: monthStarting(days) });
 	}
 	return weeks;
-}
-
-function dayLevel(
-	date: string,
-	byDate: ReadonlyMap<string, ServiceDate>,
-	oldest: string,
-	newest: string
-): CalendarDay {
-	if (date < oldest || date > newest) return { date, level: 'outside' };
-	const published = byDate.get(date);
-	return { date, level: published === undefined ? 'missing' : coverageLevel(published) };
 }
 
 function monthStarting(days: readonly string[]): number | null {

@@ -45,6 +45,10 @@ function busTrips(day: string): Record<string, unknown> {
 	};
 }
 
+function railTrips(day: string): Record<string, unknown> {
+	return { ...busTrips(day), path: `rail/trip_coverage/${day}.parquet`, mode: 'rail' };
+}
+
 function document(files: unknown[], overrides: Record<string, unknown> = {}): unknown {
 	return {
 		manifest_version: 1,
@@ -206,6 +210,7 @@ describe('serviceDates', () => {
 			busEvents('2026-12-17'),
 			railEvents('2026-12-18'),
 			busTrips('2026-12-17'),
+			railTrips('2026-12-18'),
 			busEvents('2026-12-18')
 		]);
 
@@ -214,6 +219,7 @@ describe('serviceDates', () => {
 		expect(dates.map((day) => day.date)).toEqual(['2026-12-18', '2026-12-17']);
 		expect(dates[0]?.busEvents?.path).toBe('bus/events/2026-12-18.parquet');
 		expect(dates[0]?.railEvents?.path).toBe('rail/events/2026-12-18.parquet');
+		expect(dates[0]?.railTrips?.path).toBe('rail/trip_coverage/2026-12-18.parquet');
 		expect(dates[1]?.busTrips?.path).toBe('bus/trip_coverage/2026-12-17.parquet');
 	});
 
@@ -224,7 +230,8 @@ describe('serviceDates', () => {
 			date: '2026-12-11',
 			busEvents: expect.objectContaining({ mode: 'bus' }),
 			railEvents: null,
-			busTrips: null
+			busTrips: null,
+			railTrips: null
 		});
 	});
 

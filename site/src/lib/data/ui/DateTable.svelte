@@ -21,17 +21,18 @@
 </script>
 
 <div class="relative overflow-x-auto">
-	<table class="dates min-w-[60rem] text-sm">
+	<table class="dates min-w-[66rem] text-sm">
 		<thead>
 			<tr>
-				<th scope="col" class="w-[13%]">Service date</th>
-				<th scope="col" class="mode w-[16%]">Bus events</th>
-				<th scope="col" class="w-[11%]">Bus Tracker</th>
-				<th scope="col" class="w-[11%]">GTFS-RT</th>
+				<th scope="col" class="w-[12%]">Service date</th>
+				<th scope="col" class="mode w-[13%]">Bus events</th>
+				<th scope="col" class="w-[10%]">Bus Tracker</th>
+				<th scope="col" class="w-[10%]">GTFS-RT</th>
 				<th scope="col" class="w-[10%]">Bus trips</th>
-				<th scope="col" class="mode w-[16%]">Rail events</th>
+				<th scope="col" class="mode w-[13%]">Rail events</th>
 				<th scope="col" class="w-[12%]">Train Tracker</th>
-				<th scope="col" class="w-[11%]">GTFS-RT</th>
+				<th scope="col" class="w-[10%]">GTFS-RT</th>
+				<th scope="col" class="w-[10%]">Rail trips</th>
 			</tr>
 		</thead>
 		<tbody>
@@ -60,6 +61,9 @@
 					<td><CoverageFigure percent={feedPercent(date.railEvents, 'train_positions')} /></td>
 					<td>
 						<CoverageFigure percent={feedPercent(date.railEvents, 'gtfsrt_vehicle_positions')} />
+					</td>
+					<td>
+						<FileLink file={date.railTrips} label="Rail trips for {day}" detailed={false} />
 					</td>
 				</tr>
 			{/each}
