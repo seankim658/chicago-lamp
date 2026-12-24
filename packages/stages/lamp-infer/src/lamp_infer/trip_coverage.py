@@ -19,8 +19,10 @@ the date's two collection dates marks it CANCELED. The mark either names the
 trip's own ID with a start date that gives the date the schedule runs it, or,
 for a detoured trip, names it as the affected trip of a trip modification. A
 modification gives no start date, so it counts for the date's trip of that ID
-when it was marked within the hours of the service date. A trip that was seen
-counts as seen whatever marks it, since it ran.
+when it was marked within the hours of the service date. A mark can also give
+the trip's short number, schd_trip_id, which counts when only one of the
+date's scheduled trips has it. A trip that was seen counts as seen whatever
+marks it, since it ran.
 
 CTA's feed can name trips of another day's timetable when it changes a day's
 service without changing the schedule. Such a trip, seen but not run by the
@@ -204,7 +206,8 @@ def _load_date_trips(
     Each GTFS version is read once.
     """
     connection.execute(
-        f"CREATE TABLE {_DATE_TRIPS} (trip_id VARCHAR, gtfs_date DATE, route_id VARCHAR, "
+        f"CREATE TABLE {_DATE_TRIPS} (trip_id VARCHAR, schd_trip_id VARCHAR, gtfs_date DATE, "
+        "route_id VARCHAR, "
         "direction_id INTEGER, start_seconds INTEGER, block INTEGER, scheduled BOOLEAN)"
     )
     versions = sorted({selection.services.static_version for selection in selections})
@@ -260,7 +263,7 @@ def _load_trip_starts(
     sources = {
         "routes": files.gtfs_table(version, "routes", ("route_id", "route_type")),
         "trips": files.gtfs_table(
-            version, "trips", ("trip_id", "route_id", "service_id", "direction_id")
+            version, "trips", ("trip_id", "route_id", "service_id", "direction_id", "schd_trip_id")
         ),
         "stop_times": files.gtfs_table(
             version,
@@ -311,7 +314,7 @@ def _insert_date_trips(source: CoverageSource, selection: _Selection) -> str:
     return f"""
 INSERT INTO {_DATE_TRIPS}
 WITH starting AS (
-    SELECT trip_id, {gtfs_date} AS gtfs_date, route_id, direction_id, start_seconds,
+    SELECT trip_id, schd_trip_id, {gtfs_date} AS gtfs_date, route_id, direction_id, start_seconds,
         {block} AS block, service_id IN ({services or "NULL"}) IS TRUE AS scheduled
     FROM {_TRIP_STARTS}
     WHERE start_seconds >= {selection.first_second} AND start_seconds < {selection.end_second}
@@ -424,7 +427,8 @@ _CANCELLED = "cancelled_trips"
 _CREATE_TRIP_STARTS = (
     f"CREATE TABLE {_TRIP_STARTS} AS "  # noqa: S608
     "WITH mode_trips AS ("
-    "    SELECT trip_id, route_id, service_id, direction_id FROM read_parquet({trips})"
+    "    SELECT trip_id, schd_trip_id, route_id, service_id, direction_id"
+    "    FROM read_parquet({trips})"
     "    WHERE (service_id IN ({services})"
     f"        OR trip_id IN (SELECT trip_id FROM {_MATCHED} WHERE seen)) AND route_id IN ("
     "        SELECT route_id FROM read_parquet({routes})"
@@ -438,7 +442,7 @@ _CREATE_TRIP_STARTS = (
     "        AND TRY_CAST(stop_sequence AS INTEGER) IS NOT NULL"
     "    GROUP BY trip_id"
     ") "
-    "SELECT t.trip_id, t.service_id, t.route_id,"
+    "SELECT t.trip_id, t.schd_trip_id, t.service_id, t.route_id,"
     "    TRY_CAST(t.direction_id AS INTEGER) AS direction_id,"
     "    t.direction_id AS direction_text,"
     f"   {gtfs_seconds('f.first_time')} AS start_seconds "
@@ -467,21 +471,32 @@ _CREATE_CANCEL_MARKS = (
 # The GTFS date a mark of a trip's own ID gives, by the trip's start in the schedule.
 _MARKED_DATE = gtfs_service_date("k.trip_start_date", "k.trip_start_time", "s.start_seconds")
 
-# Each scheduled trip a mark cancels, and which kinds of mark cancel it. A
+# Each scheduled trip a mark cancels, and which kinds of mark cancel it. A mark
+# names a trip by its ID, or by a short number no other trip of its date has. A
 # mark of the trip's own ID must give its GTFS date, and a modification's mark
 # must fall between the start and end of the service date.
 _CREATE_CANCELLED = f"""
 CREATE TABLE {_CANCELLED} AS
-WITH marked AS (
+WITH named AS (
+    SELECT trip_id AS name, trip_id, gtfs_date, start_seconds
+    FROM {_DATE_TRIPS} WHERE scheduled
+    UNION ALL
+    SELECT schd_trip_id, any_value(trip_id), gtfs_date, any_value(start_seconds)
+    FROM {_DATE_TRIPS}
+    WHERE scheduled AND schd_trip_id NOT IN (SELECT trip_id FROM {_DATE_TRIPS})
+    GROUP BY schd_trip_id, gtfs_date
+    HAVING count(*) = 1
+),
+marked AS (
     SELECT s.trip_id, s.gtfs_date, false AS modified
-    FROM {_DATE_TRIPS} s
-    JOIN {_CANCEL_MARKS} k ON k.trip_trip_id = s.trip_id
-    WHERE s.scheduled AND NOT k.modified AND {_MARKED_DATE} = s.gtfs_date
+    FROM named s
+    JOIN {_CANCEL_MARKS} k ON k.trip_trip_id = s.name
+    WHERE NOT k.modified AND {_MARKED_DATE} = s.gtfs_date
     UNION ALL
     SELECT s.trip_id, s.gtfs_date, true AS modified
-    FROM {_DATE_TRIPS} s
-    JOIN {_CANCEL_MARKS} k ON k.affected_trip_id = s.trip_id
-    WHERE s.scheduled AND k.modified
+    FROM named s
+    JOIN {_CANCEL_MARKS} k ON k.affected_trip_id = s.name
+    WHERE k.modified
         AND k.timestamp_utc >= {{start}} AND k.timestamp_utc < {{end}}
 )
 SELECT trip_id, gtfs_date, bool_or(NOT modified) AS by_trip_id,
