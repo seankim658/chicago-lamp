@@ -31,4 +31,5 @@ These come from how Train Tracker reports trains and how CTA's schedule describe
 - **Jarvis is seldom named.** Train Tracker rarely names Jarvis as a Purple Line train's next station, so few trips have a row there.
 - **A run's last station can be missing.** An arrival is seen only when a train's next station moves on. When a run number leaves the feed and doesn't come back in the days read, the station it last named has no row.
 - **A run number can move to another train unseen.** A trip is split only when its run seems to go back over stations it passed. A run number that moves to a train further ahead can't be seen, so one trip can hold two trains.
+- **A delay can be about a day out.** CTA's GTFS-Realtime feed occasionally gives a train's trip the wrong start date. Its arrival times are right, but its `arrival_delay_seconds` is about 24 hours too early or too late.
 - **A headway after an overnight shutdown is null.** On lines that stop overnight, the first train of the morning at each platform has no headway, since the gap is a break in service rather than a wait.
