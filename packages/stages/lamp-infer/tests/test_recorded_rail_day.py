@@ -416,7 +416,10 @@ def test_recorded_rail_cancellations_are_counted_only_among_trips_not_seen(
 
 # A trip's date is the one whose service runs it, or the next when its first
 # time is 24:00 or later, as rail dates run from midnight to midnight. A trip is
-# seen with a time at 5 or more stations.
+# seen with a time at 5 or more stations. The rule reads no start date, so it holds
+# only because the recorded date is a Saturday. The one service it shares with the
+# Friday before starts no trip in the evening. On most weekdays the evening services
+# run the day before too, so a trip of that evening would wrongly count.
 _SEEN_ON_THE_DAY = """
 WITH firsts AS (
     SELECT trip_id,
