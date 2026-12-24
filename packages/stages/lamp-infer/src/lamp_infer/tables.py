@@ -47,3 +47,6 @@ RAIL_HEADWAYS = "rail_headways"
 RAIL_TRIP_MATCHES = "rail_trip_matches"
 # Each stop time of each matched rail trip on its GTFS date, as instants.
 RAIL_TRIP_STOP_TIMES = "rail_trip_stop_times"
+# The same two for the rail trips of the next service date, read with the date's GTFS version.
+NEXT_RAIL_TRIP_MATCHES = "next_rail_trip_matches"
+NEXT_RAIL_TRIP_STOP_TIMES = "next_rail_trip_stop_times"

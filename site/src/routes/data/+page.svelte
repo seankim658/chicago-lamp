@@ -12,9 +12,15 @@
 	import { DATA_URL, loadManifest, MANIFEST_URL, type ManifestResult } from '#lib/data/load.ts';
 	import { serviceDates } from '#lib/data/manifest.ts';
 	import CoverageCalendar from '#lib/data/ui/CoverageCalendar.svelte';
+	import CoverageLegend from '#lib/data/ui/CoverageLegend.svelte';
 	import DateTable from '#lib/data/ui/DateTable.svelte';
 	import MonthList from '#lib/data/ui/MonthList.svelte';
 	import QueryExample from '#lib/data/ui/QueryExample.svelte';
+
+	const CALENDARS = [
+		{ mode: 'bus', label: 'Bus' },
+		{ mode: 'rail', label: 'Rail' }
+	] as const;
 
 	let result = $state<ManifestResult | null>(null);
 
@@ -149,16 +155,32 @@
 				</div>
 				<p class="max-w-[47.5rem] text-[0.8125rem] leading-relaxed text-ink-muted">
 					Bus service dates run from 3 a.m. to 3 a.m. Chicago time, and rail dates from midnight to
-					midnight. A bus trips file counts, for each route, direction and 3-hour block, the trips
-					CTA scheduled and how many were seen or cancelled. Times are UTC in the files and Chicago
-					time on this page.
+					midnight. A trips file counts, for each route, direction and 3-hour block, the trips CTA
+					scheduled and how many were seen or cancelled. Rail trips leave out the Yellow Line. Times
+					are UTC in the files and Chicago time on this page.
 				</p>
 			</section>
 
 			<section class="flex flex-col gap-4">
-				<h2 class="font-serif text-3xl font-semibold">Coverage over the year</h2>
-				<div class="rounded-[10px] border border-line-default bg-surface-raised p-6">
-					<CoverageCalendar weeks={coverageWeeks(dates)} />
+				<div class="flex flex-wrap items-baseline justify-between gap-3">
+					<h2 class="font-serif text-3xl font-semibold">Coverage over the year</h2>
+					<p class="text-sm text-ink-secondary">
+						Each date is shaded by the lowest coverage of the mode's feeds.
+					</p>
+				</div>
+				<div
+					class="flex flex-col gap-8 rounded-[10px] border border-line-default bg-surface-raised p-6"
+				>
+					{#each CALENDARS as calendar (calendar.mode)}
+						<div>
+							<h3 class="mb-3 text-sm font-semibold">{calendar.label}</h3>
+							<CoverageCalendar
+								weeks={coverageWeeks(dates, calendar.mode)}
+								label={calendar.label}
+							/>
+						</div>
+					{/each}
+					<CoverageLegend />
 				</div>
 			</section>
 

@@ -36,8 +36,12 @@ function events(
 	};
 }
 
-function trips(date: string, sizeBytes = 1): PublishedFile {
-	return { ...events('bus', date, null, sizeBytes), path: `bus/trip_coverage/${date}.parquet` };
+function trips(mode: Mode, date: string, sizeBytes = 1): PublishedFile {
+	return {
+		...events(mode, date, null, sizeBytes),
+		path: `${mode}/trip_coverage/${date}.parquet`,
+		kind: 'trip_coverage'
+	};
 }
 
 /** A date with every file, each feed at the percentages given, bus feeds first. */
@@ -46,7 +50,8 @@ function day(date: string, bus = [100, 100], rail = [100, 100]): ServiceDate {
 		date,
 		busEvents: events('bus', date, bus),
 		railEvents: events('rail', date, rail),
-		busTrips: trips(date)
+		busTrips: trips('bus', date),
+		railTrips: trips('rail', date)
 	};
 }
 
@@ -114,24 +119,47 @@ describe('feedPercent', () => {
 
 describe('coverageLevel', () => {
 	it.each([
-		[[100, 100], [100, 100], 'full'],
-		[[100, 99.5], [100, 100], 'high'],
-		[[100, 100], [99.49, 100], 'warning'],
-		[[95, 100], [100, 100], 'warning'],
-		[[100, 100], [100, 94.99], 'low']
-	] as const)('shades a date by its lowest feed, %j and %j', (bus, rail, level) => {
-		expect(coverageLevel(day('2026-12-16', [...bus], [...rail]))).toBe(level);
+		[[100, 100], 'full'],
+		[[100, 99.5], 'high'],
+		[[99.49, 100], 'warning'],
+		[[95, 100], 'warning'],
+		[[100, 94.99], 'low']
+	] as const)("shades a date by the mode's lowest feed, %j", (percents, level) => {
+		expect(coverageLevel(day('2026-12-16', [...percents]), 'bus')).toBe(level);
+		expect(coverageLevel(day('2026-12-16', [100, 100], [...percents]), 'rail')).toBe(level);
 	});
 
-	it('marks a date with a file missing, however full its coverage', () => {
-		expect(coverageLevel({ ...day('2026-12-11'), railEvents: null })).toBe('missing');
-		expect(coverageLevel({ ...day('2026-12-11'), busTrips: null })).toBe('missing');
+	it("leaves one mode's shade out of the other's", () => {
+		const date = day('2026-12-16', [100, 100], [90, 100]);
+
+		expect(coverageLevel(date, 'bus')).toBe('full');
+		expect(coverageLevel(date, 'rail')).toBe('low');
+	});
+
+	it.each([
+		['busEvents', 'bus'],
+		['busTrips', 'bus'],
+		['railEvents', 'rail'],
+		['railTrips', 'rail']
+	] as const)('marks a date without %s missing for %s alone', (file, mode) => {
+		const date = { ...day('2026-12-11'), [file]: null };
+		const other = mode === 'bus' ? 'rail' : 'bus';
+
+		expect(coverageLevel(date, mode)).toBe('missing');
+		expect(coverageLevel(date, other)).toBe('full');
 	});
 
 	it('marks a date whose coverage could not be worked out as unknown', () => {
 		const date = { ...day('2026-12-16'), railEvents: events('rail', '2026-12-16', null) };
 
-		expect(coverageLevel(date)).toBe('unknown');
+		expect(coverageLevel(date, 'rail')).toBe('unknown');
+		expect(coverageLevel(date, 'bus')).toBe('full');
+	});
+
+	it('marks a date whose event file lists no feeds as unknown', () => {
+		const date = { ...day('2026-12-16'), busEvents: events('bus', '2026-12-16', []) };
+
+		expect(coverageLevel(date, 'bus')).toBe('unknown');
 	});
 });
 
@@ -158,7 +186,7 @@ describe('monthSummaries', () => {
 			trainPositions: 99.31,
 			railGtfsrt: 99.38
 		});
-		expect(month?.sizeBytes).toBe(2 * (10 + 10 + 1));
+		expect(month?.sizeBytes).toBe(2 * (10 + 10 + 1 + 1));
 	});
 
 	it('gives null as the lowest for a feed no file of the month reports', () => {
@@ -177,7 +205,7 @@ describe('monthSummaries', () => {
 
 describe('coverageWeeks', () => {
 	const dates = [day('2026-12-18'), { ...day('2026-12-11'), railEvents: null }];
-	const weeks = coverageWeeks(dates);
+	const weeks = coverageWeeks(dates, 'rail');
 	const allDays = weeks.flatMap((week) => week.days);
 
 	function levelOf(date: string): string | undefined {
@@ -193,14 +221,17 @@ describe('coverageWeeks', () => {
 	});
 
 	it('ends with the newest date itself when that date is a Sunday', () => {
-		const sundayWeeks = coverageWeeks([day('2026-12-20')]);
+		const sundayWeeks = coverageWeeks([day('2026-12-20')], 'bus');
 
 		expect(sundayWeeks.at(-1)?.days.at(-1)).toEqual({ date: '2026-12-20', level: 'full' });
 	});
 
-	it('shades each date the archive holds', () => {
+	it("shades each date the archive holds by the mode's files", () => {
+		const busDays = coverageWeeks(dates, 'bus').flatMap((week) => week.days);
+
 		expect(levelOf('2026-12-18')).toBe('full');
 		expect(levelOf('2026-12-11')).toBe('missing');
+		expect(busDays.find((each) => each.date === '2026-12-11')?.level).toBe('full');
 	});
 
 	it('marks a date between the first and newest that the manifest skips as missing', () => {
@@ -222,6 +253,6 @@ describe('coverageWeeks', () => {
 	});
 
 	it('shows no weeks for no dates', () => {
-		expect(coverageWeeks([])).toEqual([]);
+		expect(coverageWeeks([], 'bus')).toEqual([]);
 	});
 });

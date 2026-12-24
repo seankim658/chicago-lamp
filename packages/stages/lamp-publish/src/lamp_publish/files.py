@@ -80,13 +80,12 @@ def published_files(day: date) -> list[PublishedFile]:
         PublishedFile(FileKind.EVENTS, Mode.BUS, day),
         PublishedFile(FileKind.EVENTS, Mode.RAIL, day),
         PublishedFile(FileKind.TRIP_COVERAGE, Mode.BUS, day),
+        PublishedFile(FileKind.TRIP_COVERAGE, Mode.RAIL, day),
     ]
 
 
 def public_key(kind: FileKind, mode: Mode, day: date) -> str:
-    """The key a file is published under, at the bucket root by mode. Only bus has trip coverage."""
-    if kind == FileKind.TRIP_COVERAGE and mode != Mode.BUS:
-        raise ValueError(f"only bus has trip coverage files, got {mode}")
+    """The key a file is published under, at the bucket root by mode."""
     return f"{mode.value}/{kind.value}/{day.isoformat()}.parquet"
 
 
@@ -99,7 +98,7 @@ def parse_public_key(key: str) -> PublishedFile | None:
         file = PublishedFile(
             FileKind(match["kind"]), Mode(match["mode"]), date.fromisoformat(match["day"])
         )
-        # Rail has no trip coverage, and a date can be written more than one way.
+        # A date can be written more than one way, and only one is the file's key.
         named = file.target == key
     except ValueError:
         return None

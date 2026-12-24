@@ -62,6 +62,7 @@ def buckets(
                 event_key(Mode.BUS, day),
                 event_key(Mode.RAIL, day),
                 trip_coverage_key(Mode.BUS, day),
+                trip_coverage_key(Mode.RAIL, day),
             ):
                 client.put_object(Bucket=PRIVATE, Key=key, Body=inferred)
         for day in LOGGED:
@@ -69,7 +70,7 @@ def buckets(
         yield
 
 
-EVENT_AND_COVERAGE_PATHS = ("bus/events", "rail/events", "bus/trip_coverage")
+EVENT_AND_COVERAGE_PATHS = ("bus/events", "rail/events", "bus/trip_coverage", "rail/trip_coverage")
 
 
 def public_manifest() -> dict[str, Any]:
@@ -118,6 +119,7 @@ def test_a_run_of_chosen_dates_publishes_them_and_records_nothing(tmp_path: Path
         "bus/trip_coverage/2026-12-13.parquet",
         "index.json",
         "rail/events/2026-12-13.parquet",
+        "rail/trip_coverage/2026-12-13.parquet",
     ]
     assert not (tmp_path / STATE_FILE).exists()
 
@@ -130,7 +132,7 @@ def test_a_run_with_a_missing_file_fails_and_records_nothing(tmp_path: Path) -> 
 
     assert "rail/events/2026-12-12.parquet" not in public_keys()
     assert "rail/events/2026-12-12.parquet" not in listed_paths()
-    assert len(listed_paths()) == 8
+    assert len(listed_paths()) == 11
     assert not (tmp_path / STATE_FILE).exists()
 
 
@@ -176,7 +178,7 @@ def test_a_run_with_a_missing_coverage_log_fails_and_records_nothing(tmp_path: P
     assert main(["run"]) == EXIT_FAILED
 
     files = {entry["path"]: entry for entry in public_manifest()["files"]}
-    assert len(files) == 9
+    assert len(files) == 12
     # Bus hours of the last date run into the collection date whose log is missing.
     assert files["bus/events/2026-12-14.parquet"]["coverage"] is None
     assert files["rail/events/2026-12-14.parquet"]["coverage"] is not None
@@ -193,8 +195,9 @@ def test_a_run_lists_each_file_it_published_with_its_coverage_in_the_manifest() 
         "bus/events/2026-12-13.parquet",
         "bus/trip_coverage/2026-12-13.parquet",
         "rail/events/2026-12-13.parquet",
+        "rail/trip_coverage/2026-12-13.parquet",
     ]
-    bus_events, trip_coverage, rail_events = manifest["files"]
+    bus_events, bus_trips, rail_events, rail_trips = manifest["files"]
     assert bus_events["rows"] == 1
     assert bus_events["pipeline_version"] == "0.0.0"
     assert bus_events["written_at"] == "2026-12-17T03:00:00Z"
@@ -207,7 +210,8 @@ def test_a_run_lists_each_file_it_published_with_its_coverage_in_the_manifest() 
         "train_positions",
         "gtfsrt_vehicle_positions",
     ]
-    assert trip_coverage["coverage"] is None
+    assert bus_trips["coverage"] is None
+    assert rail_trips["coverage"] is None
 
 
 @pytest.mark.usefixtures("buckets")
@@ -233,6 +237,8 @@ def test_a_later_run_keeps_the_entries_of_dates_it_did_not_publish() -> None:
         "2026-12-13.parquet",
         "2026-12-13.parquet",
         "2026-12-13.parquet",
+        "2026-12-13.parquet",
+        "2026-12-14.parquet",
         "2026-12-14.parquet",
         "2026-12-14.parquet",
         "2026-12-14.parquet",
@@ -293,7 +299,7 @@ def test_a_rebuilt_manifest_replaces_a_damaged_one_and_runs_publish_again() -> N
     for before, after in zip(listed, rebuilt, strict=True):
         assert {**after, "written_at": None} == {**before, "written_at": None}
     assert main(["run", "--date", "2026-12-14"]) == 0
-    assert len(listed_paths()) == 6
+    assert len(listed_paths()) == 8
 
 
 @pytest.mark.usefixtures("buckets")

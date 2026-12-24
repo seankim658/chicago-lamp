@@ -19,6 +19,7 @@ PUBLISHED = (
     "bus/events/2026-12-12.parquet",
     "bus/trip_coverage/2026-12-12.parquet",
     "rail/events/2026-12-12.parquet",
+    "rail/trip_coverage/2026-12-12.parquet",
 )
 
 
@@ -70,7 +71,7 @@ def test_a_rebuild_works_out_each_event_files_coverage_again(
 ) -> None:
     files = rebuilder(private, public).rebuild(NOW).manifest.files
 
-    bus_events, trip_coverage, rail_events = files
+    bus_events, bus_trips, rail_events, rail_trips = files
     assert bus_events.coverage is not None
     assert [feed.feed for feed in bus_events.coverage] == [
         Feed.BUS_VEHICLES,
@@ -79,7 +80,8 @@ def test_a_rebuild_works_out_each_event_files_coverage_again(
     assert bus_events.coverage[0].scheduled_polls == 2880
     assert bus_events.coverage[0].successful_polls == 0
     assert rail_events.coverage is not None
-    assert trip_coverage.coverage is None
+    assert bus_trips.coverage is None
+    assert rail_trips.coverage is None
 
 
 def test_a_key_that_is_not_a_published_file_is_left_out_and_named(
@@ -104,7 +106,8 @@ def test_a_file_that_cannot_be_read_is_left_out_and_the_rebuild_is_incomplete(
     rebuilt = rebuilder(private, public).rebuild(NOW)
 
     assert not rebuilt.complete
-    assert [entry.path for entry in rebuilt.manifest.files] == list(PUBLISHED[:2])
+    assert "rail/events/2026-12-12.parquet" not in [entry.path for entry in rebuilt.manifest.files]
+    assert len(rebuilt.manifest.files) == len(PUBLISHED) - 1
     assert "left rail/events/2026-12-12.parquet out of the manifest, since it can't be" in (
         caplog.text
     )
@@ -119,6 +122,6 @@ def test_an_event_file_whose_coverage_cannot_be_worked_out_is_listed_without_it(
     rebuilt = rebuilder(private, public).rebuild(NOW)
 
     assert not rebuilt.complete
-    bus_events, _, rail_events = rebuilt.manifest.files
+    bus_events, _, rail_events, _ = rebuilt.manifest.files
     assert bus_events.coverage is None
     assert rail_events.coverage is not None

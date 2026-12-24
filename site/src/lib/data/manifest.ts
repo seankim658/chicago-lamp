@@ -50,6 +50,7 @@ export interface ServiceDate {
 	readonly busEvents: PublishedFile | null;
 	readonly railEvents: PublishedFile | null;
 	readonly busTrips: PublishedFile | null;
+	readonly railTrips: PublishedFile | null;
 }
 
 /** A manifest this page can't read, with the field that failed and its value. */
@@ -85,18 +86,17 @@ export function serviceDates(manifest: Manifest): ServiceDate[] {
 		const date = file.serviceDate;
 		let entry = byDate.get(date);
 		if (entry === undefined) {
-			entry = { date, busEvents: null, railEvents: null, busTrips: null };
+			entry = { date, busEvents: null, railEvents: null, busTrips: null, railTrips: null };
 			byDate.set(date, entry);
 		}
-		const slot = slotOf(file);
-		if (slot !== null) entry[slot] = file;
+		entry[slotOf(file)] = file;
 	}
 	return [...byDate.values()].sort((a, b) => b.date.localeCompare(a.date));
 }
 
-function slotOf(file: PublishedFile): 'busEvents' | 'railEvents' | 'busTrips' | null {
+function slotOf(file: PublishedFile): 'busEvents' | 'railEvents' | 'busTrips' | 'railTrips' {
 	if (file.kind === 'events') return file.mode === 'bus' ? 'busEvents' : 'railEvents';
-	return file.mode === 'bus' ? 'busTrips' : null;
+	return file.mode === 'bus' ? 'busTrips' : 'railTrips';
 }
 
 function publishedFiles(value: unknown): PublishedFile[] {

@@ -5,7 +5,8 @@ infer/rail/2026-12-12 in the fixture folder, and these tests skip when it is
 absent. It holds every file rail inference reads, under its usual key, cut down
 by scripts/record_inference_day.py, and a cases.json that names the trip picked
 for each case. A case whose events can't say why it is what it is, such as an
-arrival with no time, is checked against the recorded train pings as well.
+arrival with no time, is checked against the recorded train pings as well. Trip
+coverage is checked against the recorded schedule, which holds every rail trip.
 """
 
 import json
@@ -23,14 +24,18 @@ from lamp_duck import quote
 from lamp_infer.day import DayInference, ModeWork, Output, Workspace
 from lamp_infer.rail_day import GatheredRailDay, RailGathering
 from lamp_infer.rail_events import RailEventOutput
+from lamp_infer.rail_gtfs import RAIL_ROUTE_TYPE
+from lamp_infer.rail_trip_coverage import YELLOW_LINE, RailTripCoverageOutput
 from lamp_infer.rail_windows import RailArrivalWindowOutput
 from lamp_schemas import (
+    SERVICE_DATES_KEY,
     Feed,
     Mode,
     compacted_key,
     event_key,
     gtfs_table_key,
     rail_arrival_window_key,
+    trip_coverage_key,
 )
 from lamp_storage import LocalStore
 
@@ -151,6 +156,7 @@ def recorded(cta_fixtures: Path, tmp_path_factory: pytest.TempPathFactory) -> It
     outputs: list[Output[GatheredRailDay]] = [
         RailEventOutput(store, "0.0.0"),
         RailArrivalWindowOutput(store, "0.0.0"),
+        RailTripCoverageOutput(store, "0.0.0"),
     ]
     rail = ModeWork(RailGathering(store), outputs)
     inferred = DayInference(Workspace(root / "work"), [rail]).infer(RECORDED_DAY)
@@ -170,6 +176,9 @@ def recorded(cta_fixtures: Path, tmp_path_factory: pytest.TempPathFactory) -> It
         windows = root / "store" / rail_arrival_window_key(RECORDED_DAY)
         source = f"read_parquet({quote(str(windows))})"
         connection.execute(f"CREATE TABLE windows AS SELECT * FROM {source}")  # noqa: S608
+        coverage = root / "store" / trip_coverage_key(Mode.RAIL, RECORDED_DAY)
+        source = f"read_parquet({quote(str(coverage))})"
+        connection.execute(f"CREATE TABLE coverage AS SELECT * FROM {source}")  # noqa: S608
     cases = _read_cases(folder / CASES_FILE)
     yield RecordedDay(inferred, root / "store", store, connection, cases)
     connection.close()
@@ -323,11 +332,7 @@ def test_a_trip_with_one_platform_of_the_other_direction_takes_its_majority(
 
 def _gtfs_directions(folder: Path, stop_id: str) -> set[int]:
     """The direction_ids of the recorded GTFS version's trips that stop at the platform."""
-    (version,) = (path.name for path in (folder / "gtfs" / "tables").iterdir())
-    paths = {
-        table: quote(str(folder / gtfs_table_key(version, table)))
-        for table in ("trips", "stop_times")
-    }
+    paths = _gtfs_paths(folder)
     with duckdb.connect() as connection:
         # Paths are quoted literals and the stop a parameter, so nothing is injected.
         rows = connection.execute(
@@ -337,3 +342,99 @@ def _gtfs_directions(folder: Path, stop_id: str) -> set[int]:
             [stop_id],
         ).fetchall()
     return {row[0] for row in rows}
+
+
+def _gtfs_paths(folder: Path) -> dict[str, str]:
+    """The recorded GTFS version's tables, as quoted paths."""
+    (version,) = (path.name for path in (folder / "gtfs" / "tables").iterdir())
+    tables = ("routes", "trips", "stop_times")
+    return {table: quote(str(folder / gtfs_table_key(version, table))) for table in tables}
+
+
+def _row(
+    recorded: RecordedDay, query: str, parameters: list[object] | None = None
+) -> tuple[object, ...]:
+    row = recorded.events.execute(query, parameters or []).fetchone()
+    assert row is not None, f"{query} should return a row"
+    return row
+
+
+def test_a_recorded_rail_day_counts_its_trip_coverage_past_every_invariant(
+    recorded: RecordedDay,
+) -> None:
+    assert recorded.inferred
+    assert recorded.store.exists(trip_coverage_key(Mode.RAIL, RECORDED_DAY))
+
+
+def test_recorded_rail_trip_coverage_counts_every_line_but_the_yellow_in_3_hour_blocks(
+    recorded: RecordedDay,
+) -> None:
+    routes = _gtfs_paths(recorded.folder)["routes"]
+    # The path is a quoted literal, so nothing is injected.
+    rail_routes = recorded.events.execute(
+        f"SELECT route_id FROM read_parquet({routes}) WHERE route_type = ?",  # noqa: S608
+        [RAIL_ROUTE_TYPE],
+    ).fetchall()
+    counted = recorded.events.execute("SELECT DISTINCT route_id FROM coverage").fetchall()
+    blocks = recorded.events.execute("SELECT DISTINCT block_start_hour FROM coverage").fetchall()
+
+    assert {row[0] for row in counted} == {row[0] for row in rail_routes} - {YELLOW_LINE}
+    assert {row[0] for row in blocks} <= set(range(0, 25, 3))
+
+
+def test_each_recorded_train_trip_counts_as_seen_on_the_date_its_schedule_starts_it(
+    recorded: RecordedDay,
+) -> None:
+    paths = _gtfs_paths(recorded.folder)
+    service_dates = quote(str(recorded.folder / SERVICE_DATES_KEY))
+    # Paths are quoted literals and the rest parameters, so nothing is injected.
+    query = _SEEN_ON_THE_DAY.format(
+        trips=paths["trips"], stop_times=paths["stop_times"], service_dates=service_dates
+    )
+    (expected,) = _row(
+        recorded, query, [RECORDED_DAY, RECORDED_DAY - timedelta(days=1), YELLOW_LINE]
+    )
+    seen, unscheduled = _row(
+        recorded, "SELECT sum(seen_trips), sum(unscheduled_trips) FROM coverage"
+    )
+
+    assert expected
+    assert (seen, unscheduled) == (expected, 0)
+
+
+def test_recorded_rail_cancellations_are_counted_only_among_trips_not_seen(
+    recorded: RecordedDay,
+) -> None:
+    (cancelled,) = _row(recorded, "SELECT sum(cancelled_trips) FROM coverage")
+    overcounted = recorded.events.execute(
+        "SELECT * FROM coverage WHERE seen_trips + cancelled_trips > scheduled_trips"
+    ).fetchall()
+
+    assert cancelled
+    assert overcounted == []
+
+
+# A trip's date is the one whose service runs it, or the next when its first
+# time is 24:00 or later, as rail dates run from midnight to midnight. A trip is
+# seen with a time at 5 or more stations. The rule reads no start date, so it holds
+# only because the recorded date is a Saturday. The one service it shares with the
+# Friday before starts no trip in the evening. On most weekdays the evening services
+# run the day before too, so a trip of that evening would wrongly count.
+_SEEN_ON_THE_DAY = """
+WITH firsts AS (
+    SELECT trip_id,
+        CAST(split_part(arg_min(arrival_time, stop_sequence), ':', 1) AS INTEGER) AS hour
+    FROM read_parquet({stop_times}) GROUP BY trip_id
+),
+on_the_day AS (
+    SELECT t.trip_id FROM read_parquet({trips}) t
+    JOIN firsts f USING (trip_id)
+    JOIN read_parquet({service_dates}) d ON list_contains(d.service_ids, t.service_id)
+    WHERE (d.service_date = $1 AND f.hour < 24) OR (d.service_date = $2 AND f.hour >= 24)
+),
+seen AS (
+    SELECT trip_id FROM events WHERE trip_id IS NOT NULL AND route_id <> $3
+    GROUP BY trip_key, trip_id HAVING count(arrival_dt) >= 5
+)
+SELECT count(DISTINCT trip_id) FROM seen WHERE trip_id IN (SELECT trip_id FROM on_the_day)
+"""

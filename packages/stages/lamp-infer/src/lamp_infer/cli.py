@@ -16,18 +16,19 @@ from pydantic import ValidationError
 
 from .bus_day import BusGathering, GatheredBusDay
 from .bus_events import BusEventOutput
+from .bus_trip_coverage import BusTripCoverageOutput
 from .dates import RECENT_DATES, UnreadyDateError, check_ready, recent_ready_dates
 from .day import DayInference, ModeRun, ModeWork, Output, Workspace
 from .inputs import MissingInputError
 from .observations import InvalidObservationsError, read_observations
 from .rail_day import GatheredRailDay, RailGathering
 from .rail_events import RailEventOutput
+from .rail_trip_coverage import RailTripCoverageOutput
 from .rail_windows import RailArrivalWindowOutput
 from .settings import InferSettings
 from .station_check import ArrivalWindow, RailEvent, WindowKey, check_observations
 from .station_check_files import StationCheckFiles, service_dates_to_read
 from .station_report import station_report
-from .trip_coverage import TripCoverageOutput
 
 logger = logging.getLogger(__name__)
 
@@ -137,11 +138,12 @@ def modes(store: Store, pipeline_version: str) -> list[ModeRun]:
     """Every mode inference runs for a service date, with the files each one writes."""
     bus_outputs: list[Output[GatheredBusDay]] = [
         BusEventOutput(store, pipeline_version),
-        TripCoverageOutput(store, pipeline_version),
+        BusTripCoverageOutput(store, pipeline_version),
     ]
     rail_outputs: list[Output[GatheredRailDay]] = [
         RailEventOutput(store, pipeline_version),
         RailArrivalWindowOutput(store, pipeline_version),
+        RailTripCoverageOutput(store, pipeline_version),
     ]
     return [
         ModeWork(BusGathering(store), bus_outputs),

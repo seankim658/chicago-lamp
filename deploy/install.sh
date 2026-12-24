@@ -91,8 +91,9 @@ stop_timers() {
 }
 
 # The environment belongs to the checkout's owner, like the checkout, and uses
-# the system Python, so nothing in it points into a home folder. The packages
-# all have version 0.0.0, so uv would keep the old code without a reinstall.
+# the system Python, so nothing in it points into a home folder. Most changes
+# leave a package's version alone, so uv would keep the old code without a
+# reinstall.
 sync_environment() {
     local owner package
     local reinstall=()

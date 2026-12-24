@@ -55,13 +55,13 @@ def test_dictionary_gives_each_event_column_its_type() -> None:
 
 
 def test_dictionary_documents_every_trip_coverage_column_and_no_other() -> None:
-    documented = set(_table("Bus trip coverage"))
+    documented = set(_table("Trip coverage"))
 
     assert documented == {column.name for column in TRIP_COVERAGE_COLUMNS}
 
 
 def test_dictionary_gives_each_trip_coverage_column_its_type() -> None:
-    documented = _table("Bus trip coverage")
+    documented = _table("Trip coverage")
     expected = _types(TRIP_COVERAGE_COLUMNS)
 
     assert {name: documented.get(name) for name in expected} == expected
