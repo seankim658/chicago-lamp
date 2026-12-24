@@ -101,6 +101,12 @@ def gtfs(*trips: tuple[str, str, str, str]) -> Gtfs:
     }
 
 
+def numbered(schedule: Gtfs, numbers: Mapping[str, str]) -> Gtfs:
+    """The schedule with each trip's schd_trip_id, the short number CTA's feed can name it by."""
+    trips = [(*trip, numbers.get(str(trip[3]))) for trip in schedule["trips"]]
+    return {**schedule, "trips": trips}
+
+
 def naming(
     start: datetime, bus: str, trip_id: str, start_time: str, start_date: date = DAY
 ) -> list[Row]:
@@ -403,6 +409,132 @@ def test_an_unscheduled_trip_after_midnight_counts_in_the_last_block(infer: Infe
     rows = infer(schedule, journey(start, "8001"), positions=naming(start, "8001", "S", "25:30:00"))
 
     assert rows == [("22", 0, 6, 1, 0, 0, 0), ("22", 0, 24, 0, 0, 0, 1)]
+
+
+def test_a_trip_named_by_its_short_number_is_seen(
+    infer: Infer, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.INFO)
+    schedule = numbered(gtfs(("A", "wk", "0", "08:05:00")), {"A": "1010"})
+    start = chicago(DAY, 8)
+    named = naming(start, "8001", "1010", "08:05:00")
+
+    rows = infer(schedule, journey(start, "8001"), positions=named)
+
+    assert rows == [("22", 0, 6, 1, 1, 0, 0)]
+    assert (
+        "1 of 1 bus journeys matched to a GTFS trip from 2 vehicle position files, "
+        "1 of them by a short number"
+    ) in caplog.text
+
+
+def test_a_short_number_means_the_trip_that_runs_on_its_date(infer: Infer) -> None:
+    trips = gtfs(("A", "wk", "0", "08:05:00"), ("Z", "old", "0", "12:05:00"))
+    schedule = numbered(trips, {"A": "1010", "Z": "1010"})
+    start = chicago(DAY, 8)
+    named = naming(start, "8001", "1010", "08:05:00")
+
+    rows = infer(schedule, journey(start, "8001"), positions=named)
+
+    assert rows == [("22", 0, 6, 1, 1, 0, 0)]
+
+
+def test_a_short_number_two_trips_of_the_date_share_names_neither(infer: Infer) -> None:
+    trips = gtfs(("A", "wk", "0", "08:05:00"), ("B", "wk", "0", "08:20:00"))
+    schedule = numbered(trips, {"A": "1010", "B": "1010"})
+    start = chicago(DAY, 8)
+    named = naming(start, "8001", "1010", "08:05:00")
+
+    rows = infer(
+        schedule,
+        journey(start, "8001"),
+        positions=named,
+        updates=[cancelled("1010", "08:05:00")],
+    )
+
+    assert rows == [("22", 0, 6, 2, 0, 0, 0)]
+
+
+def test_a_short_number_of_a_trip_not_running_that_day_names_none(infer: Infer) -> None:
+    trips = gtfs(("A", "wk", "0", "08:05:00"), ("S", "sun", "0", "08:05:00"))
+    schedule = numbered(trips, {"S": "1010"})
+    start = chicago(DAY, 8)
+    named = naming(start, "8001", "1010", "08:05:00")
+
+    rows = infer(schedule, journey(start, "8001"), positions=named)
+
+    assert rows == [("22", 0, 6, 1, 0, 0, 0)]
+
+
+def test_a_short_number_after_midnight_means_the_next_dates_trip(infer: Infer) -> None:
+    trips = gtfs(("A", "wk", "0", "01:30:00"), ("N", "sat", "0", "01:30:00"))
+    schedule = numbered(trips, {"A": "1010", "N": "1010"})
+    start = chicago(NEXT, 1, 25)
+    named = naming(start, "8001", "1010", "25:30:00")
+
+    rows = infer(schedule, journey(start, "8001"), positions=named)
+
+    assert rows == [("22", 0, 24, 1, 1, 0, 0)]
+
+
+def test_a_short_number_is_not_looked_up_on_a_date_of_another_gtfs_version(infer: Infer) -> None:
+    schedule = numbered(gtfs(("N", "sat", "0", "01:30:00")), {"N": "1010"})
+    start = chicago(NEXT, 1, 25)
+    named = naming(start, "8001", "1010", "25:30:00")
+
+    rows = infer(
+        schedule,
+        journey(start, "8001"),
+        positions=named,
+        next_version=OTHER_VERSION,
+        next_schedule=schedule,
+    )
+
+    assert rows == [("22", 0, 24, 1, 0, 0, 0)]
+
+
+def test_a_full_id_is_never_read_as_another_trips_short_number(infer: Infer) -> None:
+    trips = gtfs(("A", "wk", "0", "08:05:00"), ("B", "wk", "0", "12:05:00"))
+    schedule = numbered(trips, {"B": "A"})
+    start = chicago(DAY, 8)
+
+    rows = infer(
+        schedule,
+        journey(start, "8001"),
+        positions=naming(start, "8001", "A", "08:05:00"),
+        updates=[cancelled("A", "08:05:00")],
+    )
+
+    assert rows == [("22", 0, 6, 1, 1, 0, 0), ("22", 0, 12, 1, 0, 0, 0)]
+
+
+def test_a_journey_named_by_both_forms_counts_them_together(infer: Infer) -> None:
+    trips = gtfs(("A", "wk", "0", "08:05:00"), ("B", "wk", "0", "08:20:00"))
+    schedule = numbered(trips, {"A": "1010"})
+    start = chicago(DAY, 8)
+    by_number = naming(start, "8001", "1010", "08:05:00")
+    by_id = naming(start + timedelta(seconds=30), "8001", "A", "08:05:00")
+    before = naming(start, "8001", "B", "08:20:00")
+
+    # Two positions name another trip, two name this one by number and one by ID.
+    rows = infer(
+        schedule,
+        journey(start, "8001"),
+        positions=[*before[:2], *by_number[2:], *by_id[2:3]],
+    )
+
+    assert rows == [("22", 0, 6, 2, 1, 0, 0)]
+
+
+def test_cancellations_by_short_number_count(infer: Infer) -> None:
+    trips = gtfs(("B", "wk", "0", "08:20:00"), ("C", "wk", "0", "09:20:00"))
+    schedule = numbered(trips, {"B": "1010", "C": "2010"})
+
+    rows = infer(
+        schedule, updates=[cancelled("1010", "08:20:00"), modified("2010", chicago(DAY, 8))]
+    )
+
+    assert rows == [("22", 0, 6, 1, 0, 1, 0), ("22", 0, 9, 1, 0, 1, 0)]
 
 
 def test_a_trip_cancelled_under_its_own_id_and_not_seen_is_cancelled(infer: Infer) -> None:

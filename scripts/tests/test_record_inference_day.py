@@ -72,8 +72,8 @@ SERVICE_COLUMNS = columns_of(SERVICE_DATE_COLUMNS)
 GTFS: Gtfs = {
     "routes": (("route_id", "route_type"), [("Blue", "1"), ("Org", "1"), ("22", "3")]),
     "trips": (
-        ("route_id", "direction_id", "trip_id", "service_id"),
-        [("Blue", "0", "b1", "s"), ("22", "0", "x1", "s")],
+        ("route_id", "direction_id", "trip_id", "service_id", "schd_trip_id"),
+        [("Blue", "0", "b1", "s", "1"), ("22", "0", "x1", "s", "2")],
     ),
     "stop_times": (
         ("trip_id", "stop_sequence", "stop_id", "arrival_time", "departure_time"),
@@ -478,11 +478,11 @@ def stop_times(trip_id: str, stop_prefix: str, stops: int) -> list[tuple[str, ..
 BUS_GTFS: Gtfs = {
     "routes": (("route_id", "route_type"), [("22", "3"), ("9", "3"), ("Red", "1")]),
     "trips": (
-        ("route_id", "direction_id", "direction", "trip_id", "service_id"),
+        ("route_id", "direction_id", "direction", "trip_id", "service_id", "schd_trip_id"),
         [
-            ("22", "0", "North", "N1", "wk"),
-            ("22", "0", "North", "N2", "wk"),
-            ("9", "0", "North", "X1", "wk"),
+            ("22", "0", "North", "N1", "wk", "1"),
+            ("22", "0", "North", "N2", "wk", "2"),
+            ("9", "0", "North", "X1", "wk", "3"),
         ],
     ),
     "stop_times": (
@@ -498,8 +498,8 @@ BUS_GTFS: Gtfs = {
 NEXT_GTFS: Gtfs = {
     "routes": (("route_id", "route_type"), [("22", "3"), ("9", "3")]),
     "trips": (
-        ("route_id", "direction_id", "direction", "trip_id", "service_id"),
-        [("22", "0", "North", "M1", "sat"), ("9", "0", "North", "Y1", "sat")],
+        ("route_id", "direction_id", "direction", "trip_id", "service_id", "schd_trip_id"),
+        [("22", "0", "North", "M1", "sat", "4"), ("9", "0", "North", "Y1", "sat", "5")],
     ),
     "stop_times": (
         ("trip_id", "stop_sequence", "stop_id", "arrival_time", "departure_time"),

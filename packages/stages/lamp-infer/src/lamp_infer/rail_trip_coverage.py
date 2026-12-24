@@ -33,7 +33,7 @@ from .tables import (
     RAIL_TRIP_MATCHES,
 )
 from .trip_coverage import MIN_TIMED_STOPS, CoverageDay, CoverageSource, TripCoverageWriter
-from .trip_matches import build_trip_matches, rail_matching
+from .trip_matches import MatchInputs, build_trip_matches, rail_matching
 
 logger = logging.getLogger(__name__)
 
@@ -103,8 +103,11 @@ class RailTripCoverageOutput:
         build_trip_matches(
             gathered.connection,
             InputFiles(self._store, gathered.connection, gathered.folder),
-            gathered.static_version,
-            gathered.rail.position_files,
+            MatchInputs(
+                gathered.static_version,
+                gathered.rail.service_dates,
+                gathered.rail.position_files,
+            ),
             source,
         )
 

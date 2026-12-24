@@ -25,7 +25,7 @@ from .rail_headways import RailHeadwayCounts, build_rail_headways
 from .rail_trips import RailTripPingCounts, build_rail_trip_pings
 from .schedule import static_version
 from .tables import RAIL_PINGS
-from .trip_matches import MatchCounts, build_trip_matches, rail_matching
+from .trip_matches import MatchCounts, MatchInputs, build_trip_matches, rail_matching
 
 logger = logging.getLogger(__name__)
 
@@ -65,7 +65,10 @@ class RailGathering:
         arrivals = build_rail_arrivals(connection, day)
         headways = build_rail_headways(connection, day)
         matches = build_trip_matches(
-            connection, files, version, rail.position_files, rail_matching(day)
+            connection,
+            files,
+            MatchInputs(version, rail.service_dates, rail.position_files),
+            rail_matching(day),
         )
         gathered = GatheredRailDay(
             day,
@@ -185,13 +188,15 @@ def _log_matches(gathered: GatheredRailDay) -> None:
     matches = gathered.matches
     logger.info(
         "service date %s: %d of %d rail trips matched to a GTFS trip from %d vehicle "
-        "position files, %d with no position naming a trip, %d with two trips named "
-        "equally, %d naming a trip the GTFS version lacks, %d naming a trip of "
+        "position files, %d of them by a short number, "
+        "%d with no position naming a trip, %d with two trips named equally, "
+        "%d naming a trip the GTFS version lacks, %d naming a trip of "
         "another route and %d naming a trip that has fewer than half of their timed stops",
         gathered.day,
         matches.matched,
         matches.trips,
         len(gathered.rail.position_files),
+        matches.by_short_number,
         matches.no_position,
         matches.tie,
         matches.not_in_schedule,

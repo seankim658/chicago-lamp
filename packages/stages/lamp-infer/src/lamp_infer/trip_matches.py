@@ -7,9 +7,10 @@ position falls within it, when two GTFS trips are named equally often, when the
 date's GTFS version has no trip with the ID, when that trip runs another route,
 or when fewer than half of the trip's timed stops are stops of that trip. A
 trip matched to one whose stops it mostly didn't use has a wrong ID, such as
-the same run's trip in the other direction. The first positions of a trip
-often still name the trip before, so a majority, not the first position,
-decides.
+the same run's trip in the other direction. A name that is the trip's short
+number counts as its ID, so a trip named both ways isn't split. The first
+positions of a trip often still name the trip before, so a majority, not the
+first position, decides.
 
 A bus's positions are those of its bus number. A train's are those of its run
 number on its line, since run numbers repeat across lines.
@@ -23,6 +24,7 @@ Tracker's service day, while the schedule lists it on the next date.
 from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date
+from pathlib import Path
 
 import duckdb
 from lamp_duck import quote
@@ -40,6 +42,7 @@ from .tables import (
     RAIL_TRIP_MATCHES,
     RAIL_TRIP_STOP_TIMES,
 )
+from .trip_names import TRIP_NAME_COLUMNS, resolve_short_names
 
 # Why a trip has no match, as the match table records it.
 NO_POSITION = "no position"
@@ -51,15 +54,28 @@ FEW_SHARED_STOPS = "few shared stops"
 
 @dataclass(frozen=True)
 class MatchCounts:
-    """How many trips were matched to a GTFS trip, and why the rest were not."""
+    """How many trips were matched to a GTFS trip, and why the rest were not.
+
+    The trips matched by a short number had positions that gave one in place of the trip's ID.
+    """
 
     trips: int
     matched: int
+    by_short_number: int
     no_position: int
     tie: int
     not_in_schedule: int
     other_route: int
     few_shared_stops: int
+
+
+@dataclass(frozen=True)
+class MatchInputs:
+    """The GTFS version trips are matched to, the date map, and the positions that name them."""
+
+    version: str | None
+    service_dates: Path
+    positions: Sequence[CompactedFile]
 
 
 @dataclass(frozen=True)
@@ -134,17 +150,19 @@ WHERE service_date = DATE {quote(day.isoformat())} AND arrival_dt IS NOT NULL
 def build_trip_matches(
     connection: duckdb.DuckDBPyConnection,
     files: InputFiles,
-    version: str | None,
-    positions: Sequence[CompactedFile],
+    inputs: MatchInputs,
     source: MatchSource,
 ) -> MatchCounts:
     """Create the source's match and stop time tables from its spans and the positions."""
-    _create_positions(connection, positions)
+    _create_positions(connection, inputs.positions)
     connection.execute(f"CREATE TABLE {_SPANS} AS {source.spans}")
     connection.execute(f"CREATE TABLE {_TIMED_STOPS} AS {source.timed_stops}")
-    connection.execute(_votes(source))
     # A date collected without positions has nothing to look up in the schedule.
-    _create_schedule(connection, files, version if positions else None)
+    if inputs.version is None or not inputs.positions:
+        connection.execute(_votes(source))
+        _create_empty_schedule(connection)
+    else:
+        _vote_in_schedule(connection, files, inputs.version, inputs.service_dates, source)
     connection.execute(_matches(source))
     connection.execute(_stop_times(source))
     counts = _counts(connection, source)
@@ -160,7 +178,8 @@ def _create_positions(
         connection.execute(
             f"CREATE TABLE {GTFSRT_TRIP_POSITIONS} (vehicle_id VARCHAR, "
             "timestamp_utc TIMESTAMP WITH TIME ZONE, trip_trip_id VARCHAR, "
-            "trip_route_id VARCHAR, trip_start_date VARCHAR, trip_start_time VARCHAR)"
+            "trip_route_id VARCHAR, trip_start_date VARCHAR, trip_start_time VARCHAR, "
+            "by_short_number BOOLEAN)"
         )
         return
     # Paths are quoted literals and names constants, so nothing is injected.
@@ -169,32 +188,38 @@ def _create_positions(
         for file in positions
     )
     connection.execute(
-        f"CREATE TABLE {GTFSRT_TRIP_POSITIONS} AS SELECT DISTINCT * FROM ({sources}) "  # noqa: S608
+        f"CREATE TABLE {GTFSRT_TRIP_POSITIONS} AS "  # noqa: S608
+        f"SELECT DISTINCT *, false AS by_short_number FROM ({sources}) "
         "WHERE trip_trip_id IS NOT NULL AND timestamp_utc IS NOT NULL"
     )
 
 
-def _create_schedule(
-    connection: duckdb.DuckDBPyConnection, files: InputFiles, version: str | None
-) -> None:
-    """Create the GTFS trips and stop times of the trips most named.
+def _create_empty_schedule(connection: duckdb.DuckDBPyConnection) -> None:
+    connection.execute(f"CREATE TABLE {_TRIPS} (trip_id VARCHAR, route_id VARCHAR)")
+    connection.execute(
+        f"CREATE TABLE {_STOP_ROWS} (trip_id VARCHAR, stop_id VARCHAR, "
+        "stop_sequence INTEGER, arrival_seconds INTEGER, departure_seconds INTEGER)"
+    )
 
-    Both are empty when no version is given.
-    """
-    if version is None:
-        connection.execute(f"CREATE TABLE {_TRIPS} (trip_id VARCHAR, route_id VARCHAR)")
-        connection.execute(
-            f"CREATE TABLE {_STOP_ROWS} (trip_id VARCHAR, stop_id VARCHAR, "
-            "stop_sequence INTEGER, arrival_seconds INTEGER, departure_seconds INTEGER)"
-        )
-        return
-    trips = files.gtfs_table(version, "trips", ("trip_id", "route_id"))
-    connection.execute(_CREATE_TRIPS.format(source=quote(str(trips))))
+
+def _vote_in_schedule(
+    connection: duckdb.DuckDBPyConnection,
+    files: InputFiles,
+    version: str,
+    service_dates: Path,
+    source: MatchSource,
+) -> None:
+    """Create the votes, and the GTFS trips and stop times of the trips most named."""
+    trips = files.gtfs_table(version, "trips", ("route_id", *TRIP_NAME_COLUMNS))
     stop_times = files.gtfs_table(
         version,
         "stop_times",
         ("trip_id", "stop_id", "stop_sequence", "arrival_time", "departure_time"),
     )
+    # Short numbers become IDs before the count, so a trip named both ways is counted once.
+    resolve_short_names(connection, version, service_dates, trips, stop_times)
+    connection.execute(_votes(source))
+    connection.execute(_CREATE_TRIPS.format(source=quote(str(trips))))
     connection.execute(_CREATE_STOP_ROWS.format(source=quote(str(stop_times))))
     trips.unlink()
     stop_times.unlink()
@@ -231,7 +256,8 @@ def _votes(source: MatchSource) -> str:
 CREATE TABLE {_VOTES} AS
 WITH counted AS (
     SELECT {keys}, p.trip_trip_id AS trip_id, p.trip_start_date AS start_date,
-        min(p.trip_start_time) AS start_time, count(*) AS positions
+        min(p.trip_start_time) AS start_time, count(*) AS positions,
+        bool_or(p.by_short_number) AS by_short_number
     FROM {_SPANS} s
     JOIN {GTFSRT_TRIP_POSITIONS} p
         ON {source.same_vehicle} AND p.timestamp_utc BETWEEN s.first_time AND s.last_time
@@ -286,7 +312,7 @@ firsts AS (
     GROUP BY trip_id
 ),
 checked AS (
-    SELECT {span_keys}, v.trip_id, v.start_date, v.start_time, f.first_seconds,
+    SELECT {span_keys}, v.trip_id, v.start_date, v.start_time, v.by_short_number, f.first_seconds,
         CASE
             WHEN v.trip_id IS NULL THEN '{NO_POSITION}'
             WHEN v.positions = v.runner_up THEN '{TIE}'
@@ -302,6 +328,7 @@ checked AS (
     LEFT JOIN firsts f ON f.trip_id = v.trip_id
 )
 SELECT {keys}, unmatched_reason,
+    unmatched_reason IS NULL AND by_short_number AS by_short_number,
     CASE WHEN unmatched_reason IS NULL THEN trip_id END AS trip_id,
     CASE WHEN unmatched_reason IS NULL THEN
         {gtfs_service_date("start_date", "start_time", "first_seconds")}
@@ -329,6 +356,7 @@ JOIN {_STOP_ROWS} r USING (trip_id)
 def _count(source: MatchSource) -> str:
     return f"""
 SELECT count(*), count(*) FILTER (WHERE unmatched_reason IS NULL),
+    count(*) FILTER (WHERE by_short_number),
     count(*) FILTER (WHERE unmatched_reason = '{NO_POSITION}'),
     count(*) FILTER (WHERE unmatched_reason = '{TIE}'),
     count(*) FILTER (WHERE unmatched_reason = '{NOT_IN_SCHEDULE}'),

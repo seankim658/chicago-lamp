@@ -24,7 +24,7 @@ from .journeys import JourneyCounts, build_segment_journeys
 from .patterns import PatternCounts, find_segment_patterns
 from .schedule import static_version
 from .tables import BUS_PINGS
-from .trip_matches import BUS_MATCHING, MatchCounts, build_trip_matches
+from .trip_matches import BUS_MATCHING, MatchCounts, MatchInputs, build_trip_matches
 from .trips import TripPingCounts, build_trip_pings
 
 logger = logging.getLogger(__name__)
@@ -69,7 +69,12 @@ class BusGathering:
         journeys = build_segment_journeys(connection)
         crossings = build_stop_crossings(connection)
         headways = build_headways(connection, day)
-        matches = build_trip_matches(connection, files, version, bus.position_files, BUS_MATCHING)
+        matches = build_trip_matches(
+            connection,
+            files,
+            MatchInputs(version, bus.service_dates, bus.position_files),
+            BUS_MATCHING,
+        )
         gathered = GatheredBusDay(
             day,
             area.folder,
@@ -155,13 +160,15 @@ def _log_gathered(gathered: GatheredBusDay) -> None:
     matches = gathered.matches
     logger.info(
         "service date %s: %d of %d bus journeys matched to a GTFS trip from %d vehicle "
-        "position files, %d with no position naming a trip, %d with two trips named "
-        "equally, %d naming a trip the GTFS version lacks, %d naming a trip of "
+        "position files, %d of them by a short number, "
+        "%d with no position naming a trip, %d with two trips named equally, "
+        "%d naming a trip the GTFS version lacks, %d naming a trip of "
         "another route and %d naming a trip that has fewer than half of their timed stops",
         day,
         matches.matched,
         matches.trips,
         len(gathered.bus.position_files),
+        matches.by_short_number,
         matches.no_position,
         matches.tie,
         matches.not_in_schedule,
