@@ -2,6 +2,7 @@ import logging
 from collections.abc import Callable, Mapping, Sequence
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
+from typing import cast
 
 import duckdb
 import pytest
@@ -67,6 +68,12 @@ def naming(
     ]
 
 
+def on_date(rows: Sequence[Row], column: str, day: date) -> list[Row]:
+    """The rows whose instant in the column falls on the Chicago date."""
+    start, end = chicago(day, 0), chicago(day + timedelta(days=1), 0)
+    return [row for row in rows if start <= cast(datetime, row[column]) < end]
+
+
 def cancelled(trip_id: str) -> Row:
     return {
         "trip_trip_id": trip_id,
@@ -104,7 +111,7 @@ def infer(
     put_gtfs: Callable[..., None],
     put_trip_updates: Callable[..., None],
 ) -> Callable[..., list[CoverageRow]]:
-    """Infer DAY and return its coverage rows.
+    """Infer DAY and return its coverage rows, with each ping and position in its own date's file.
 
     Each row is route, direction, block start hour, scheduled trips, seen
     trips, cancelled trips and unscheduled trips.
@@ -118,10 +125,10 @@ def infer(
         services: Mapping[date, Sequence[str]] | None = None,
     ) -> list[CoverageRow]:
         put_trains(BEFORE)
-        put_trains(DAY, *[ping for pings in trains for ping in pings])
-        put_trains(NEXT)
-        put_positions(DAY, *positions)
-        put_positions(NEXT)
+        pings = [ping for train_pings in trains for ping in train_pings]
+        for day in (DAY, NEXT):
+            put_trains(day, *on_date(pings, "prdt_utc", day))
+            put_positions(day, *on_date(positions, "timestamp_utc", day))
         put_trip_updates(DAY, *updates)
         put_trip_updates(NEXT)
         running = {DAY: ["wk"], NEXT: ["sat"]} if services is None else services
@@ -183,6 +190,68 @@ def test_blocks_run_from_midnight_to_midnight_of_the_date_alone(infer: Infer) ->
     rows = infer(schedule)
 
     assert rows == [("Red", 0, 0, 1, 0, 0, 0), ("Red", 0, 21, 1, 0, 0, 0)]
+
+
+def test_an_evening_trip_is_seen_on_a_train_first_seen_after_midnight(
+    infer: Infer, caplog: pytest.LogCaptureFixture
+) -> None:
+    caplog.set_level(logging.INFO)
+    schedule = gtfs(("A", "wk", "Red", "23:50:00"))
+    start = chicago(NEXT, 0, 3)
+
+    rows = infer(schedule, train(start, "801"), positions=naming(start, "801", "A"))
+
+    assert rows == [("Red", 0, 21, 1, 1, 0, 0)]
+    assert "1 of its trips matched to trains first seen after midnight" in caplog.text
+
+
+def test_an_evening_trip_hours_late_is_still_seen_after_midnight(infer: Infer) -> None:
+    schedule = gtfs(("A", "wk", "Red", "21:30:00"))
+    start = chicago(NEXT, 1, 30)
+
+    rows = infer(schedule, train(start, "801"), positions=naming(start, "801", "A"))
+
+    assert rows == [("Red", 0, 21, 1, 1, 0, 0)]
+
+
+def test_a_trip_named_for_a_date_its_service_skips_is_unscheduled_after_midnight(
+    infer: Infer,
+) -> None:
+    schedule = gtfs(("A", "wk", "Red", "00:05:00"), ("S", "sat", "Red", "00:05:00"))
+    start = chicago(NEXT, 0, 5)
+
+    # The train runs the next date's trip, which the feed dates a day early.
+    rows = infer(schedule, train(start, "801"), positions=naming(start, "801", "S"))
+
+    assert rows == [("Red", 0, 0, 1, 0, 0, 1)]
+
+
+def test_a_trip_seen_on_both_sides_of_midnight_counts_once(infer: Infer) -> None:
+    schedule = gtfs(("A", "wk", "Red", "23:40:00"))
+    evening, night = chicago(DAY, 23, 41), chicago(NEXT, 0, 3)
+
+    rows = infer(
+        schedule,
+        train(evening, "801"),
+        train(night, "802"),
+        positions=[*naming(evening, "801", "A"), *naming(night, "802", "A")],
+    )
+
+    assert rows == [("Red", 0, 21, 1, 1, 0, 0)]
+
+
+def test_the_next_dates_run_of_the_same_trip_sees_nothing(infer: Infer) -> None:
+    schedule = gtfs(("A", "wk", "Red", "00:05:00"))
+    start = chicago(NEXT, 0, 5)
+
+    rows = infer(
+        schedule,
+        train(start, "801"),
+        positions=naming(start, "801", "A", start_date=NEXT),
+        services={DAY: ["wk"], NEXT: ["wk"]},
+    )
+
+    assert rows == [("Red", 0, 0, 1, 0, 0, 0)]
 
 
 def test_a_trip_starting_at_24_00_is_left_out_with_a_warning(

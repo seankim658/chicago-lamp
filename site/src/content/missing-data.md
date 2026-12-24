@@ -53,6 +53,6 @@ CTA's trip updates also mark the trips it cancels, by the trip's own ID or, for 
 
 A trip CTA didn't run but never marked cancelled still counts as not seen, since nothing tells it apart from a trip collection missed.
 
-Trains are counted the same way, with two differences. The Yellow Line is left out, since Train Tracker drops its trains before they arrive and nearly every one of its trips would count as not seen. And a trip that starts just after midnight, on a train first seen just before it, belongs to the date before, so it counts as not seen on its own date.
+Trains are counted the same way, with two differences. The Yellow Line is left out, since Train Tracker drops its trains before they arrive and nearly every one of its trips would count as not seen. And a train trip is filed under the date its train was first seen, which near midnight can differ from the date its schedule starts it. A trip due before midnight still counts as seen on its own date when its train is first seen after midnight. A trip due just after midnight, on a train first seen just before it, counts as not seen.
 
 A day when CTA reroutes trains without changing its schedule has a low share seen even when collection worked. CTA's feed can then name trips of another day's timetable, which count as unscheduled rather than seen, and a train running another line's route often matches no trip at all. Before reading a low share as lost data, check the day's `unscheduled_trips`.
