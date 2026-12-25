@@ -3,7 +3,7 @@ from datetime import date
 import duckdb
 import pytest
 from lamp_duck import quote
-from lamp_infer.gtfs_times import gtfs_service_date
+from lamp_infer.gtfs_times import gtfs_service_date, service_date_seconds
 
 ELEVEN_PM = 23 * 3600
 HALF_PAST_MIDNIGHT_NEXT_DAY = 24 * 3600 + 1800
@@ -47,3 +47,21 @@ def test_an_unreadable_start_time_keeps_the_start_date(start_time: str | None) -
 @pytest.mark.parametrize("start_date", [None, "2026-12-11"])
 def test_an_unreadable_start_date_gives_no_date(start_date: str | None) -> None:
     assert service_date(start_date, "08:00:00", 8 * 3600) is None
+
+
+@pytest.mark.parametrize(
+    ("day", "instant", "seconds"),
+    [
+        (date(2026, 12, 11), "2026-12-11 14:00:00+00", 8 * 3600),
+        (date(2026, 12, 11), "2026-12-12 06:02:00+00", 24 * 3600 + 120),
+        (date(2026, 12, 11), "2026-12-11 05:55:00+00", -300),
+        (date(2026, 11, 1), "2026-11-01 18:00:00+00", 12 * 3600),
+    ],
+    ids=["in the morning", "past midnight", "the night before", "noon on a day clocks change"],
+)
+def test_an_instant_counts_from_the_start_of_the_service_date(
+    day: date, instant: str, seconds: int
+) -> None:
+    counted = service_date_seconds(day, f"TIMESTAMPTZ '{instant}'")
+    with duckdb.connect() as connection:
+        assert connection.execute(f"SELECT {counted}").fetchone() == (seconds,)

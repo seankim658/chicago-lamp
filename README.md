@@ -1,6 +1,6 @@
 # Chicago LAMP
 
-An open archive of observed CTA bus and 'L' train stop events, built from CTA's real-time feeds. It is modelled on the MBTA's LAMP, and its files follow LAMP's column names where CTA data allows.
+An open archive of observed CTA bus and 'L' train stop events, built from CTA's real-time feeds. It is modelled on the MBTA's LAMP, and many of its columns share LAMP's names. The [data dictionary](site/src/content/data-dictionary.md) says what each one means here, since CTA's data can't always give what the MBTA's does.
 
 - **Site:** [chicago-lamp.com](https://chicago-lamp.com), with the guide to how the data is made.
 - **Data:** [data.chicago-lamp.com](https://data.chicago-lamp.com/index.json), one set of Parquet files per service date.

@@ -12,11 +12,9 @@ from lamp_storage import Store
 from .bus_day import GatheredBusDay
 from .day import Written
 from .gtfs_ids import BUS_ROUTE_TYPE
+from .schedule import BUS_DAY_START_HOUR
 from .tables import BUS_JOURNEY_TRIPS, BUS_SEGMENT_JOURNEYS, BUS_STOP_CROSSINGS
 from .trip_coverage import CoverageDay, CoverageSource, TripCoverageWriter
-
-# Where Bus Tracker's service date begins and ends, in hours after midnight.
-DAY_START_HOUR = 3
 
 # The table names are constants, so nothing is injected.
 _JOURNEYS = f"""
@@ -36,7 +34,7 @@ WHERE m.trip_id IS NOT NULL
 BUS_COVERAGE = CoverageSource(
     mode=Mode.BUS,
     route_type=BUS_ROUTE_TYPE,
-    day_start_hour=DAY_START_HOUR,
+    day_start_hour=BUS_DAY_START_HOUR,
     journeys=_JOURNEYS,
 )
 

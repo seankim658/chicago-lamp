@@ -24,6 +24,12 @@ from .rail_gtfs import RailGtfsCounts, load_rail_gtfs_ids
 from .rail_headways import RailHeadwayCounts, build_rail_headways
 from .rail_trips import RailTripPingCounts, build_rail_trip_pings
 from .schedule import static_version
+from .scheduled_headways import (
+    RAIL_SCHEDULED,
+    ScheduledHeadwayCounts,
+    add_scheduled_headways,
+    log_scheduled_headways,
+)
 from .tables import RAIL_PINGS
 from .trip_matches import MatchCounts, MatchInputs, build_trip_matches, rail_matching
 
@@ -43,6 +49,7 @@ class GatheredRailDay:
     arrivals: RailArrivalCounts
     headways: RailHeadwayCounts
     matches: MatchCounts
+    scheduled_headways: ScheduledHeadwayCounts
     connection: duckdb.DuckDBPyConnection
 
 
@@ -70,6 +77,9 @@ class RailGathering:
             MatchInputs(version, rail.service_dates, rail.position_files),
             rail_matching(day),
         )
+        scheduled_headways = add_scheduled_headways(
+            connection, files, rail.service_dates, day, RAIL_SCHEDULED
+        )
         gathered = GatheredRailDay(
             day,
             area.folder,
@@ -80,6 +90,7 @@ class RailGathering:
             arrivals,
             headways,
             matches,
+            scheduled_headways,
             connection,
         )
         _log_gathered(gathered)
@@ -93,6 +104,7 @@ def _log_gathered(gathered: GatheredRailDay) -> None:
     _log_arrivals(gathered)
     _log_headways(gathered)
     _log_matches(gathered)
+    log_scheduled_headways(gathered.day, Mode.RAIL, gathered.scheduled_headways)
 
 
 def _log_pings(gathered: GatheredRailDay) -> None:

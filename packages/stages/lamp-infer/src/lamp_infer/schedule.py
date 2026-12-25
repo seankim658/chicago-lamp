@@ -10,6 +10,10 @@ from lamp_schemas import SERVICE_DATE, SERVICE_DATES_KEY, SERVICE_IDS, STATIC_VE
 
 from .inputs import InvalidInputError
 
+# Where Bus Tracker's service date begins and ends, in hours after midnight.
+# The schedule's own dates begin at midnight.
+BUS_DAY_START_HOUR = 3
+
 
 @dataclass(frozen=True)
 class ScheduledDay:

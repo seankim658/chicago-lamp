@@ -72,8 +72,8 @@ def test_a_direction_is_named_as_bus_tracker_names_it(
     counts = load(VERSION)
 
     assert rows(connection, GTFS_BUS_DIRECTIONS) == [
-        ("22", "Northbound", 0),
-        ("22", "Southbound", 1),
+        ("22", "Northbound", 0, "North"),
+        ("22", "Southbound", 1, "South"),
     ]
     assert counts.bus_directions == 2
 
@@ -86,7 +86,7 @@ def test_a_direction_with_both_direction_ids_has_none_and_is_counted(
 
     counts = load(VERSION)
 
-    assert rows(connection, GTFS_BUS_DIRECTIONS) == [("22", "Southbound", 1)]
+    assert rows(connection, GTFS_BUS_DIRECTIONS) == [("22", "Southbound", 1, "South")]
     assert counts.ambiguous_directions == 1
 
 
@@ -98,7 +98,7 @@ def test_trips_without_a_direction_or_its_id_say_nothing(
 
     counts = load(VERSION)
 
-    assert rows(connection, GTFS_BUS_DIRECTIONS) == [("22", "Northbound", 0)]
+    assert rows(connection, GTFS_BUS_DIRECTIONS) == [("22", "Northbound", 0, "North")]
     assert counts.ambiguous_directions == 0
 
 

@@ -69,19 +69,27 @@ TRAIN_COLUMNS = columns_of(TRAIN_POSITION_TABLE.columns)
 POSITION_COLUMNS = columns_of(GTFSRT_VEHICLE_POSITION_TABLE.columns)
 UPDATE_COLUMNS = columns_of(GTFSRT_TRIP_UPDATE_TABLE.columns)
 SERVICE_COLUMNS = columns_of(SERVICE_DATE_COLUMNS)
+STOP_TIME_COLUMNS = (
+    "trip_id",
+    "stop_sequence",
+    "stop_id",
+    "arrival_time",
+    "departure_time",
+    "stop_headsign",
+)
 GTFS: Gtfs = {
     "routes": (("route_id", "route_type"), [("Blue", "1"), ("Org", "1"), ("22", "3")]),
     "trips": (
-        ("route_id", "direction_id", "trip_id", "service_id", "schd_trip_id"),
-        [("Blue", "0", "b1", "s", "1"), ("22", "0", "x1", "s", "2")],
+        ("route_id", "direction_id", "direction", "trip_id", "service_id", "schd_trip_id"),
+        [("Blue", "0", "South", "b1", "s", "1"), ("22", "0", "North", "x1", "s", "2")],
     ),
     "stop_times": (
-        ("trip_id", "stop_sequence", "stop_id", "arrival_time", "departure_time"),
+        STOP_TIME_COLUMNS,
         [
-            ("b1", "1", "30011", "09:00:00", "09:00:00"),
-            ("b1", "2", "30021", "09:01:00", "09:01:00"),
-            ("b1", "3", "30031", "09:02:00", "09:02:00"),
-            ("x1", "1", "1500", "09:00:00", "09:00:00"),
+            ("b1", "1", "30011", "09:00:00", "09:00:00", "Loop"),
+            ("b1", "2", "30021", "09:01:00", "09:01:00", "Loop"),
+            ("b1", "3", "30031", "09:02:00", "09:02:00", "Loop"),
+            ("x1", "1", "1500", "09:00:00", "09:00:00", "Loop"),
         ],
     ),
     "stops": (
@@ -316,6 +324,20 @@ def test_the_gtfs_tables_keep_rail_routes_their_trips_and_the_stops_they_use(
     assert ids("stops", "stop_id") == ["30011", "30021", "30031", "40001", "40002", "40003"]
 
 
+def test_the_gtfs_tables_of_the_dates_either_side_are_kept_too(bucket: LocalStore) -> None:
+    before, after = "e" * 64, "f" * 64
+    dates = [(DAY - timedelta(days=1), before), (DAY, VERSION), (DAY + timedelta(days=1), after)]
+    services = [(day, version, ["s"]) for day, version in dates]
+    bucket.put(SERVICE_DATES_KEY, parquet(SERVICE_COLUMNS, services))
+    for version in (before, after):
+        put_gtfs(bucket, version, GTFS)
+
+    names = members_of(bucket)
+
+    for version in (before, VERSION, after):
+        assert f"{FOLDER}{gtfs_table_key(version, 'stop_times')}" in names
+
+
 def test_the_trip_updates_keep_the_marks_of_rail_trips_on_both_dates(
     bucket: LocalStore, tmp_path: Path
 ) -> None:
@@ -468,7 +490,7 @@ def stop_rows(*stop_ids: str) -> list[tuple[str | None, ...]]:
 
 def stop_times(trip_id: str, stop_prefix: str, stops: int) -> list[tuple[str, ...]]:
     return [
-        (trip_id, str(seq), f"{stop_prefix}{seq}", f"09:0{seq - 1}:00", f"09:0{seq - 1}:00")
+        (trip_id, str(seq), f"{stop_prefix}{seq}", f"09:0{seq - 1}:00", f"09:0{seq - 1}:00", "Loop")
         for seq in range(1, stops + 1)
     ]
 
@@ -486,7 +508,7 @@ BUS_GTFS: Gtfs = {
         ],
     ),
     "stop_times": (
-        ("trip_id", "stop_sequence", "stop_id", "arrival_time", "departure_time"),
+        STOP_TIME_COLUMNS,
         [*stop_times("N1", "S", 5), *stop_times("N2", "S", 1), *stop_times("X1", "P", 6)],
     ),
     "stops": (
@@ -502,8 +524,11 @@ NEXT_GTFS: Gtfs = {
         [("22", "0", "North", "M1", "sat", "4"), ("9", "0", "North", "Y1", "sat", "5")],
     ),
     "stop_times": (
-        ("trip_id", "stop_sequence", "stop_id", "arrival_time", "departure_time"),
-        [("M1", "1", "S1", "00:30:00", "00:30:00"), ("Y1", "1", "P1", "00:30:00", "00:30:00")],
+        STOP_TIME_COLUMNS,
+        [
+            ("M1", "1", "S1", "00:30:00", "00:30:00", "Loop"),
+            ("Y1", "1", "P1", "00:30:00", "00:30:00", "Loop"),
+        ],
     ),
     "stops": (("stop_id", "parent_station"), stop_rows("S1", "P1")),
 }

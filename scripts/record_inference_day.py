@@ -12,8 +12,10 @@ full file. The GTFS-Realtime vehicle positions of the date and the next keep
 those of the same runs and windows, since they name each trip's GTFS trip. The
 trip updates of both dates keep each update naming a rail trip of the version,
 as its own trip or the trip a modification affects, since trip coverage counts
-every rail trip. The GTFS tables keep every rail route with all its trips, stop
-times and stops, since rail inference reads every rail trip of the version.
+every rail trip. The GTFS tables of each version the three dates use keep every
+rail route with all its trips, stop times and stops, since rail inference reads
+every rail trip of the version, and compares trips with those of the dates
+either side.
 
 Bus keeps every ping of the buses the cases file names in the bus files of the
 date and the next, so a kept bus's journeys are the same as in the full file.
@@ -272,24 +274,31 @@ def record_rail(recorder: Recorder, day: date, keep: RailKeep) -> list[Member]:
         recorder, Feed.GTFSRT_VEHICLE_POSITIONS, _following(day), _KEPT_TRAIN_POSITIONS
     )
     members += cut_files(recorder, Feed.GTFSRT_TRIP_UPDATES, _following(day), _RAIL_TRIP_UPDATES)
-    members += gtfs_members(recorder, version, _RAIL_TABLES)
+    for each_version in versions_of(recorder, day, train_dates):
+        members += gtfs_members(recorder, each_version, _RAIL_TABLES)
     return members
 
 
 def record_bus(recorder: Recorder, day: date, buses: list[str]) -> list[Member]:
     """The bus files of the fixture, cut to the kept buses and the routes they ran."""
     recorder.hold("keep_buses", "vid VARCHAR", [[bus] for bus in buses])
-    versions = [recorder.static_version(day)]
-    following_version = recorder.mapped_version(day + timedelta(days=1))
-    if following_version is not None and following_version not in versions:
-        versions.append(following_version)
     members = bus_ping_members(recorder, day)
     members += pattern_members(recorder, day)
     members += cut_files(recorder, Feed.GTFSRT_VEHICLE_POSITIONS, _following(day), _BUS_POSITIONS)
     members += cut_files(recorder, Feed.GTFSRT_TRIP_UPDATES, _following(day), _ROUTE_UPDATES)
-    for version in versions:
+    for version in versions_of(recorder, day, _following(day)):
         members += gtfs_members(recorder, version, _BUS_TABLES)
     return members
+
+
+def versions_of(recorder: Recorder, day: date, dates: Sequence[date]) -> list[str]:
+    """The date's GTFS version, which it must have, then any others the dates use, each once."""
+    versions = [recorder.static_version(day)]
+    for each in dates:
+        version = recorder.mapped_version(each)
+        if version is not None and version not in versions:
+            versions.append(version)
+    return versions
 
 
 def bus_ping_members(recorder: Recorder, day: date) -> list[Member]:
