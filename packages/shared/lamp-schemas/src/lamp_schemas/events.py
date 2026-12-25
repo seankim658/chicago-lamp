@@ -2,6 +2,10 @@
 
 Bus and rail files have the same columns, with a mode's own columns null in
 the other mode's files. Times are UTC instants, to be read in Chicago time.
+The scheduled arrival and start are instead seconds after the start of the
+service date, as MBTA LAMP writes them. That start is noon minus 12 hours in
+Chicago, so a value can pass 86,400, or be negative for a late train filed
+under the date after its schedule's.
 """
 
 from datetime import date
@@ -41,10 +45,18 @@ EVENT_COLUMNS = (
     Column("route_id", _TEXT),
     # The GTFS direction, 0 or 1.
     Column("direction_id", _INTEGER),
+    # The schedule's name for that direction, such as North.
+    Column("direction", _TEXT),
+    # Where the matched GTFS trip ends, as its signs put it.
+    Column("direction_destination", _TEXT),
     # The project's own trip identifier, the same on every rerun.
     Column("trip_key", _TEXT),
     # The matched GTFS trip, or null.
     Column("trip_id", _TEXT),
+    # When the matched GTFS trip is scheduled to start, in seconds after the service date's start.
+    Column("start_time", _INTEGER),
+    # How many stops the observed trip has in the file.
+    Column("stop_count", _INTEGER),
     # The bus number or the train's run number.
     Column("vehicle_label", _TEXT),
     # The bus pattern, null for rail.
@@ -61,6 +73,8 @@ EVENT_COLUMNS = (
     # From the previous stop's departure to this stop's arrival.
     Column("travel_time_seconds", _INTEGER),
     Column("dwell_time_seconds", _INTEGER),
+    # When the matched GTFS trip is scheduled to arrive, in seconds after the service date's start.
+    Column("scheduled_arrival_time", _INTEGER),
     # Seconds between the same two stops in the matched GTFS trip.
     Column("scheduled_travel_time", _INTEGER),
     # Seconds from the scheduled arrival in the matched GTFS trip, positive when late.

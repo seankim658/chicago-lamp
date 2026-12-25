@@ -17,8 +17,11 @@ the same stop, the one nearest the stop's own time when the trip stops there
 more than once. Scheduled travel time runs from the previous stop's scheduled
 departure to this stop's scheduled arrival, and is null when the schedule
 has the two stops the other way round. Arrival delay runs from the
-scheduled arrival to the observed one, positive when late. A file that breaks
-an event rule is not stored, so the date's earlier file stays.
+scheduled arrival to the observed one, positive when late. The scheduled
+arrival and the trip's scheduled start count from the start of the service
+date, so a trip the schedule lists on the next date keeps counting past
+midnight. A file that breaks an event rule is not stored, so the date's
+earlier file stays.
 """
 
 import logging
@@ -32,6 +35,7 @@ from lamp_storage import Store
 
 from .bus_day import GatheredBusDay
 from .day import Written
+from .gtfs_times import service_date_seconds
 from .invariants import check_events
 from .tables import (
     BUS_HEADWAYS,
@@ -115,6 +119,8 @@ def bus_event_query(day: date, static_version: str | None, pipeline_version: str
             f"{quote(day.isoformat())} || ':' || c.tatripid || ':' || c.vid || ':' || "
             "strftime(timezone('UTC', c.journey_start), '%Y%m%dT%H%M%SZ')"
         ),
+        "start_time": service_date_seconds(day, "c.scheduled_start"),
+        "scheduled_arrival_time": service_date_seconds(day, "c.scheduled_arrival"),
         "static_version": "NULL" if static_version is None else quote(static_version),
         "pipeline_version": quote(pipeline_version),
     }
@@ -132,7 +138,10 @@ _EVENT_VALUES = {
     "mode": quote(Mode.BUS.value),
     "route_id": "c.gtfs_route_id",
     "direction_id": "c.gtfs_direction_id",
+    "direction": "c.gtfs_direction",
+    "direction_destination": "c.destination",
     "trip_id": "c.gtfs_trip_id",
+    "stop_count": "c.stop_count",
     "vehicle_label": "c.vid",
     "pattern_id": "CAST(c.pid AS VARCHAR)",
     "stop_id": "c.gtfs_stop_id",
@@ -154,14 +163,15 @@ _EVENT_VALUES = {
     "detoured": "c.detoured",
 }
 
-# Each crossing with its segment's journey, its place in the journey, the
-# previous stop's departure, its headway, the GTFS IDs of its route, stop and
-# direction, its journey's GTFS trip, and that trip's scheduled times here and
-# at the previous stop.
+# Each crossing with its segment's journey, its place in the journey and how
+# many stops the journey has, the previous stop's departure, its headway, the
+# GTFS IDs of its route, stop and direction, its journey's GTFS trip, and that
+# trip's scheduled times here and at the previous stop.
 _MATCHED = f"""
 WITH numbered AS (
     SELECT x.*, u.journey_start,
         row_number() OVER journey_order AS stop_sequence,
+        count(*) OVER (PARTITION BY x.tatripid, x.vid, u.journey_start) AS stop_count,
         lag(x.departure_dt) OVER journey_order AS previous_departure
     FROM {BUS_STOP_CROSSINGS} x
     JOIN {BUS_SEGMENT_JOURNEYS} u USING (tatripid, vid, segment)
@@ -171,7 +181,8 @@ WITH numbered AS (
 ),
 matched AS (
     SELECT n.*, h.headway_seconds, gr.route_id AS gtfs_route_id, gs.stop_id AS gtfs_stop_id,
-        gd.direction_id AS gtfs_direction_id, jt.trip_id AS gtfs_trip_id, jt.gtfs_date
+        gd.direction_id AS gtfs_direction_id, gd.direction AS gtfs_direction,
+        jt.trip_id AS gtfs_trip_id, jt.gtfs_date, jt.scheduled_start, jt.destination
     FROM numbered n
     LEFT JOIN {BUS_HEADWAYS} h USING (tatripid, vid, segment, stop_seq)
     LEFT JOIN {GTFS_BUS_ROUTES} gr ON gr.route_id = n.rt

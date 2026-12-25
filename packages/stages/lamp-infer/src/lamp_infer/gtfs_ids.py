@@ -70,7 +70,7 @@ def _create_empty_tables(connection: duckdb.DuckDBPyConnection) -> None:
     connection.execute(f"CREATE TABLE {GTFS_STOPS} (stop_id VARCHAR)")
     connection.execute(
         f"CREATE TABLE {GTFS_BUS_DIRECTIONS} "
-        "(route_id VARCHAR, rtdir VARCHAR, direction_id INTEGER)"
+        "(route_id VARCHAR, rtdir VARCHAR, direction_id INTEGER, direction VARCHAR)"
     )
     connection.execute(
         f"CREATE TEMP TABLE {_DIRECTION_GROUPS} "
@@ -136,7 +136,7 @@ _INSERT_DIRECTION_GROUPS = (
 
 _INSERT_DIRECTIONS = f"""
 INSERT INTO {GTFS_BUS_DIRECTIONS}
-SELECT route_id, direction || '{RTDIR_SUFFIX}', CAST(direction_ids[1] AS INTEGER)
+SELECT route_id, direction || '{RTDIR_SUFFIX}', CAST(direction_ids[1] AS INTEGER), direction
 FROM {_DIRECTION_GROUPS}
 WHERE len(direction_ids) = 1
 """  # noqa: S608

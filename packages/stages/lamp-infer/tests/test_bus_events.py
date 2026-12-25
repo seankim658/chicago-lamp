@@ -217,10 +217,10 @@ def test_events_carry_their_gtfs_ids_and_versions_and_leave_trip_columns_null(
     columns = (
         "service_date, mode, route_id, direction_id, stop_id, vehicle_label, detoured, "
         "static_version, pipeline_version, trip_id, parent_station, scheduled_travel_time, "
-        "headway_seconds"
+        "headway_seconds, direction_destination, start_time, scheduled_arrival_time"
     )
     first = events.select(columns).fetchall()[0]
-    assert first == (DAY, "bus", "22", 0, "S1", "8001", False, VERSION, "0.0.0", *[None] * 4)
+    assert first == (DAY, "bus", "22", 0, "S1", "8001", False, VERSION, "0.0.0", *[None] * 7)
 
 
 def test_a_route_direction_takes_the_direction_id_of_its_gtfs_direction(infer: Infer) -> None:
@@ -228,7 +228,7 @@ def test_a_route_direction_takes_the_direction_id_of_its_gtfs_direction(infer: I
 
     events = infer(south, ping(0, 0), ping(60, 1000))
 
-    assert events.select("route_id, direction_id").fetchall() == [("22", 1)]
+    assert events.select("route_id, direction_id, direction").fetchall() == [("22", 1, "South")]
 
 
 def test_a_route_gtfs_lacks_has_no_route_or_direction_but_keeps_its_stops(
@@ -265,7 +265,7 @@ def test_a_route_direction_gtfs_doesnt_name_has_no_direction_id(
 
     events = infer(east, ping(0, 0), ping(60, 1000))
 
-    assert events.select("route_id, direction_id").fetchall() == [("22", None)]
+    assert events.select("route_id, direction_id, direction").fetchall() == [("22", None, None)]
     assert "1 with no GTFS direction among 1 route directions" in caplog.text
 
 
@@ -390,9 +390,9 @@ MATCH_GTFS: Gtfs = {
         ("X9", "0", "North", "TX", "WK"),
     ],
     "stop_times": [
-        ("T1", "1", "21:59:00", "21:59:00", "S1"),
-        ("T1", "2", "22:00:30", "22:00:30", "S2"),
-        ("T1", "3", "22:01:30", "22:01:30", "S3"),
+        ("T1", "1", "21:59:00", "21:59:00", "S1", "Howard"),
+        ("T1", "2", "22:00:30", "22:00:30", "S2", "Howard"),
+        ("T1", "3", "22:01:30", "22:01:30", "S3", "Howard"),
         ("T2", "1", "22:29:00", "22:29:00", "S1"),
         ("T3", "1", "00:29:00", "00:29:00", "S1"),
         ("T3", "2", "00:30:30", "00:30:30", "S2"),
@@ -408,6 +408,7 @@ MATCH_GTFS: Gtfs = {
     ],
 }
 SCHEDULE_COLUMNS = "trip_id, scheduled_travel_time, arrival_delay_seconds"
+TRIP_SCHEDULE_COLUMNS = "start_time, direction_destination, scheduled_arrival_time"
 # The test trip against T1: a minute late at S1, then 29 and 30 seconds late.
 ON_T1 = [("T1", None, 60), ("T1", 90, 29), ("T1", 60, 30)]
 UNMATCHED = [(None, None, None)] * 3
@@ -482,6 +483,41 @@ def test_a_bus_after_midnight_is_scheduled_on_the_next_date(infer: Infer) -> Non
         ("T3", 90, 29),
         ("T3", 60, 30),
     ]
+
+
+def test_a_matched_journey_carries_its_trips_start_destination_and_scheduled_arrivals(
+    infer: Infer,
+) -> None:
+    events = infer(STOPS, *TRIP, gtfs=MATCH_GTFS, positions=[position(60, "T1")])
+
+    due = 21 * 3600 + 59 * 60
+    assert events.select(TRIP_SCHEDULE_COLUMNS).fetchall() == [
+        (due, "Howard", due),
+        (due, "Howard", due + 90),
+        (due, "Howard", due + 150),
+    ]
+
+
+def test_scheduled_times_after_midnight_count_on_from_the_service_date(infer: Infer) -> None:
+    # The schedule lists this trip at 00:29 on NEXT, which is 24:29 counted from DAY.
+    later = 2 * 3600 + 30 * 60
+    pings = [ping(later, 0), ping(later + 30, 20), ping(later + 90, 1000)]
+    positions = [position(later + 30, "T3", start_time="24:29:00")]
+
+    events = infer([stop(1, 0.0)], *pings, gtfs=MATCH_GTFS, positions=positions)
+
+    due = 24 * 3600 + 29 * 60
+    assert events.select("start_time, scheduled_arrival_time").fetchall() == [(due, due)]
+
+
+def test_a_journey_has_the_same_stop_count_in_every_row_with_or_without_times(
+    infer: Infer,
+) -> None:
+    # The bus skips S1, so S1 has no time.
+    events = infer(STOPS, ping(0, 200), ping(60, 1000), ping(120, 2000))
+
+    counts = events.aggregate("count(*), min(stop_count), max(stop_count)").fetchall()
+    assert counts == [(events.shape[0],) * 3]
 
 
 def test_a_stop_a_trip_passes_twice_takes_the_stop_time_nearest_its_own(infer: Infer) -> None:

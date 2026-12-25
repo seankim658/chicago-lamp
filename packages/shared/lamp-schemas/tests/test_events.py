@@ -13,8 +13,12 @@ def test_event_files_have_the_published_columns_in_order() -> None:
         "mode",
         "route_id",
         "direction_id",
+        "direction",
+        "direction_destination",
         "trip_key",
         "trip_id",
+        "start_time",
+        "stop_count",
         "vehicle_label",
         "pattern_id",
         "stop_id",
@@ -26,6 +30,7 @@ def test_event_files_have_the_published_columns_in_order() -> None:
         "departure_method",
         "travel_time_seconds",
         "dwell_time_seconds",
+        "scheduled_arrival_time",
         "scheduled_travel_time",
         "arrival_delay_seconds",
         "headway_seconds",
@@ -42,14 +47,16 @@ def test_event_times_are_instants_and_counts_are_whole_seconds() -> None:
     assert types["service_date"] is ColumnType.DATE
     assert {types["arrival_dt"], types["departure_dt"]} == {ColumnType.TIMESTAMP}
     seconds = [
+        "start_time",
+        "scheduled_arrival_time",
         "travel_time_seconds",
         "dwell_time_seconds",
         "scheduled_travel_time",
         "arrival_delay_seconds",
     ]
-    assert {types[name] for name in [*seconds, "headway_seconds", "stop_sequence"]} == {
-        ColumnType.INTEGER
-    }
+    assert {
+        types[name] for name in [*seconds, "headway_seconds", "stop_sequence", "stop_count"]
+    } == {ColumnType.INTEGER}
     assert types["detoured"] is ColumnType.BOOLEAN
 
 

@@ -75,7 +75,7 @@ def platform(station: int, direction: int) -> str:
 def put_gtfs(store: LocalStore) -> None:
     """One line of six stations, with a platform each way, and one trip each way."""
     stop_times: list[tuple[str | None, ...]] = [
-        (trip_id, str(sequence), platform(station, direction), "09:00:00", "09:00:00")
+        (trip_id, str(sequence), platform(station, direction), "09:00:00", "09:00:00", None)
         for trip_id, direction, order in (("out", 0, STATIONS), ("back", 1, STATIONS[::-1]))
         for sequence, station in enumerate(order, start=1)
     ]
@@ -88,11 +88,18 @@ def put_gtfs(store: LocalStore) -> None:
     tables: dict[str, tuple[tuple[str, ...], list[tuple[str | None, ...]]]] = {
         "routes": (("route_id", "route_type"), [("Blue", "1")]),
         "trips": (
-            ("route_id", "direction_id", "trip_id", "service_id"),
-            [("Blue", "0", "out", "s"), ("Blue", "1", "back", "s")],
+            ("route_id", "direction_id", "trip_id", "service_id", "direction"),
+            [("Blue", "0", "out", "s", "South"), ("Blue", "1", "back", "s", "North")],
         ),
         "stop_times": (
-            ("trip_id", "stop_sequence", "stop_id", "arrival_time", "departure_time"),
+            (
+                "trip_id",
+                "stop_sequence",
+                "stop_id",
+                "arrival_time",
+                "departure_time",
+                "stop_headsign",
+            ),
             stop_times,
         ),
         "stops": (("stop_id", "parent_station"), stops),

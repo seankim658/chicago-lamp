@@ -19,6 +19,10 @@ A matched trip's times are read on the date the schedule runs it, its start
 date, or the day after when CTA writes its start as 24:00 or later for a trip
 the schedule starts before midnight. CTA dates a bus after midnight by Bus
 Tracker's service day, while the schedule lists it on the next date.
+
+A matched trip's destination is the last sign its stop times give. The signs
+of a trip round the Loop change on the way, and CTA leaves the last stops of
+some trips without one.
 """
 
 from collections.abc import Sequence
@@ -166,7 +170,15 @@ def build_trip_matches(
     connection.execute(_matches(source))
     connection.execute(_stop_times(source))
     counts = _counts(connection, source)
-    for table in (_SPANS, _TIMED_STOPS, _VOTES, _TRIPS, _STOP_ROWS, GTFSRT_TRIP_POSITIONS):
+    for table in (
+        _SPANS,
+        _TIMED_STOPS,
+        _VOTES,
+        _TRIPS,
+        _STOP_ROWS,
+        _DESTINATIONS,
+        GTFSRT_TRIP_POSITIONS,
+    ):
         connection.execute(f"DROP TABLE {table}")
     return counts
 
@@ -200,6 +212,7 @@ def _create_empty_schedule(connection: duckdb.DuckDBPyConnection) -> None:
         f"CREATE TABLE {_STOP_ROWS} (trip_id VARCHAR, stop_id VARCHAR, "
         "stop_sequence INTEGER, arrival_seconds INTEGER, departure_seconds INTEGER)"
     )
+    connection.execute(f"CREATE TABLE {_DESTINATIONS} (trip_id VARCHAR, destination VARCHAR)")
 
 
 def _vote_in_schedule(
@@ -209,18 +222,26 @@ def _vote_in_schedule(
     service_dates: Path,
     source: MatchSource,
 ) -> None:
-    """Create the votes, and the GTFS trips and stop times of the trips most named."""
+    """Create the votes, and the GTFS trips, stop times and destinations of the trips most named."""
     trips = files.gtfs_table(version, "trips", ("route_id", *TRIP_NAME_COLUMNS))
     stop_times = files.gtfs_table(
         version,
         "stop_times",
-        ("trip_id", "stop_id", "stop_sequence", "arrival_time", "departure_time"),
+        (
+            "trip_id",
+            "stop_id",
+            "stop_sequence",
+            "arrival_time",
+            "departure_time",
+            "stop_headsign",
+        ),
     )
     # Short numbers become IDs before the count, so a trip named both ways is counted once.
     resolve_short_names(connection, version, service_dates, trips, stop_times)
     connection.execute(_votes(source))
     connection.execute(_CREATE_TRIPS.format(source=quote(str(trips))))
     connection.execute(_CREATE_STOP_ROWS.format(source=quote(str(stop_times))))
+    connection.execute(_CREATE_DESTINATIONS.format(source=quote(str(stop_times))))
     trips.unlink()
     stop_times.unlink()
 
@@ -240,6 +261,7 @@ _TIMED_STOPS = "trip_timed_stops"
 _VOTES = "trip_votes"
 _TRIPS = "gtfs_named_trips"
 _STOP_ROWS = "gtfs_named_stop_times"
+_DESTINATIONS = "gtfs_named_destinations"
 
 # Every query below is built from constants, and each source is a quoted
 # literal, so nothing is injected.
@@ -287,9 +309,19 @@ _CREATE_STOP_ROWS = (
     f"WHERE trip_id IN (SELECT trip_id FROM {_TRIPS})"
 )
 
+# The largest stop_sequence is taken among the rows with a sign, since arg_max skips nulls.
+_CREATE_DESTINATIONS = (
+    f"CREATE TABLE {_DESTINATIONS} AS "  # noqa: S608
+    "SELECT trip_id, arg_max(nullif(trim(stop_headsign), ''), "
+    "TRY_CAST(stop_sequence AS INTEGER)) AS destination "
+    "FROM read_parquet({source}) "
+    f"WHERE trip_id IN (SELECT trip_id FROM {_TRIPS}) "
+    "GROUP BY trip_id"
+)
+
 
 def _matches(source: MatchSource) -> str:
-    """Each trip's GTFS trip, the date its schedule runs it, and why it has none."""
+    """Each trip's GTFS trip with its date, scheduled start and destination, or why it has none."""
     keys = ", ".join(source.keys)
     span_keys = ", ".join(f"s.{key}" for key in source.keys)
     stop_keys = ", ".join(f"ts.{key}" for key in source.keys)
@@ -326,14 +358,20 @@ checked AS (
     LEFT JOIN shared h USING ({keys})
     LEFT JOIN {_TRIPS} t ON t.trip_id = v.trip_id
     LEFT JOIN firsts f ON f.trip_id = v.trip_id
+),
+dated AS (
+    SELECT *, CASE WHEN unmatched_reason IS NULL THEN
+        {gtfs_service_date("start_date", "start_time", "first_seconds")}
+    END AS gtfs_date
+    FROM checked
 )
 SELECT {keys}, unmatched_reason,
     unmatched_reason IS NULL AND by_short_number AS by_short_number,
-    CASE WHEN unmatched_reason IS NULL THEN trip_id END AS trip_id,
-    CASE WHEN unmatched_reason IS NULL THEN
-        {gtfs_service_date("start_date", "start_time", "first_seconds")}
-    END AS gtfs_date
-FROM checked
+    CASE WHEN unmatched_reason IS NULL THEN c.trip_id END AS trip_id, gtfs_date,
+    {gtfs_day_start("gtfs_date")} + to_seconds(first_seconds) AS scheduled_start,
+    CASE WHEN unmatched_reason IS NULL THEN e.destination END AS destination
+FROM dated c
+LEFT JOIN {_DESTINATIONS} e ON e.trip_id = c.trip_id
 """  # noqa: S608
 
 

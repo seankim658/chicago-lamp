@@ -156,16 +156,25 @@ def test_events_carry_their_ids_and_versions_and_leave_bus_and_departure_columns
     ).distinct().fetchall() == [(DAY, "rail", "Red", "801", VERSION, "0.0.0")]
     left_null = (
         "trip_id, pattern_id, departure_dt, departure_method, dwell_time_seconds, "
-        "scheduled_travel_time, passenger_load, detoured"
+        "scheduled_travel_time, passenger_load, detoured, direction_destination, start_time, "
+        "scheduled_arrival_time"
     )
-    assert events.select(left_null).distinct().fetchall() == [(None,) * 8]
+    assert events.select(left_null).distinct().fetchall() == [(None,) * 11]
 
 
 def test_a_trip_takes_the_direction_of_its_one_way_platforms(infer: Infer) -> None:
     events = infer(*TRIP)
 
     # C's south platform is used both ways, so only A's and B's count.
-    assert events.select("direction_id").distinct().fetchall() == [(1,)]
+    assert events.select("direction_id, direction").distinct().fetchall() == [(1, "South")]
+
+
+def test_a_direction_the_schedule_only_numbers_has_no_name(infer: Infer) -> None:
+    trips = [("Red", "1", "0", "south"), ("Red", "0", "0", "north")]
+
+    events = infer(*TRIP, gtfs={**GTFS, "trips": trips})
+
+    assert events.select("direction_id, direction").distinct().fetchall() == [(1, None)]
 
 
 def test_a_trip_takes_the_direction_most_of_its_platforms_give(
@@ -305,9 +314,9 @@ MATCH_GTFS = {
     "trips": [*GTFS["trips"], ("Red", "1", "South", "S1")],
     "stop_times": [
         *GTFS["stop_times"],
-        ("S1", "1", "06:00:00", "06:00:00", SOUTH["A"]),
-        ("S1", "2", "06:00:30", "06:00:30", SOUTH["B"]),
-        ("S1", "3", "06:01:00", "06:01:00", SOUTH["C"]),
+        ("S1", "1", "06:00:00", "06:00:00", SOUTH["A"], "Loop"),
+        ("S1", "2", "06:00:30", "06:00:30", SOUTH["B"], "95th/Dan Ryan"),
+        ("S1", "3", "06:01:00", "06:01:00", SOUTH["C"], ""),
     ],
 }
 SCHEDULE_COLUMNS = "trip_id, scheduled_travel_time, arrival_delay_seconds"
@@ -335,6 +344,41 @@ def test_a_trip_takes_the_trip_most_of_its_run_positions_name(infer: Infer) -> N
         ("S1", None, 15),
         ("S1", 30, 20),
         ("S1", 30, 25),
+    ]
+
+
+def test_a_matched_trip_carries_its_start_last_sign_and_scheduled_arrivals(infer: Infer) -> None:
+    events = infer(*TRIP, gtfs=MATCH_GTFS, positions=[position(40)])
+
+    # The trip's sign changes at B, and C has none.
+    start = 6 * 3600
+    columns = "start_time, stop_count, direction_destination, scheduled_arrival_time"
+    assert events.select(columns).fetchall() == [
+        (start, 3, "95th/Dan Ryan", start),
+        (start, 3, "95th/Dan Ryan", start + 30),
+        (start, 3, "95th/Dan Ryan", start + 60),
+    ]
+
+
+def test_a_train_due_before_midnight_and_first_seen_after_it_has_negative_scheduled_times(
+    infer: Infer,
+) -> None:
+    stop_times = [
+        *GTFS["stop_times"],
+        ("S1", "1", "23:55:00", "23:55:00", SOUTH["A"]),
+        ("S1", "2", "23:55:30", "23:55:30", SOUTH["B"]),
+        ("S1", "3", "24:01:00", "24:01:00", SOUTH["C"]),
+    ]
+    midnight = -6 * 3600
+    pings = [ping(midnight + 60 + 30 * place, name) for place, name in enumerate("ABCD")]
+    named = {**position(midnight + 100), "trip_start_date": "20261126"}
+
+    events = infer(*pings, gtfs={**MATCH_GTFS, "stop_times": stop_times}, positions=[named])
+
+    assert events.select("start_time, scheduled_arrival_time").fetchall() == [
+        (-300, -300),
+        (-300, -270),
+        (-300, 60),
     ]
 
 

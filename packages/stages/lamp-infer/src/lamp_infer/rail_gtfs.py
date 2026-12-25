@@ -6,8 +6,10 @@ a rail trip of the version stops at whose parent station is set. A platform
 takes the direction_id of the route's trips that stop at it, and none when
 trips in both directions do, since a platform both ways use says nothing of a
 train's direction. A route's stations are the parent stations its trips stop
-at, so a station a train names that none of them stop at can be told apart. A
-date with no GTFS version matches nothing.
+at, so a station a train names that none of them stop at can be told apart.
+CTA names the directions of some lines, such as North, and gives the rest a
+bare number, which is not a name and is left out. A date with no GTFS version
+matches nothing.
 """
 
 from dataclasses import dataclass
@@ -19,6 +21,7 @@ from lamp_duck import quote
 from .gtfs_ids import check_direction_ids
 from .inputs import InputFiles
 from .tables import (
+    GTFS_RAIL_DIRECTIONS,
     GTFS_RAIL_PLATFORM_DIRECTIONS,
     GTFS_RAIL_PLATFORMS,
     GTFS_RAIL_ROUTE_STATIONS,
@@ -53,7 +56,7 @@ def load_rail_gtfs_ids(
         return RailGtfsCounts(0, 0, 0, 0, 0)
     routes = files.gtfs_table(version, "routes", ("route_id", "route_type"))
     _insert(connection, _INSERT_ROUTES, routes)
-    trips = files.gtfs_table(version, "trips", ("route_id", "trip_id", "direction_id"))
+    trips = files.gtfs_table(version, "trips", ("route_id", "trip_id", "direction_id", "direction"))
     check_direction_ids(connection, version, trips)
     _insert(connection, _INSERT_TRIPS, trips)
     stop_times = files.gtfs_table(version, "stop_times", ("trip_id", "stop_id"))
@@ -78,10 +81,15 @@ def _create_empty_tables(connection: duckdb.DuckDBPyConnection) -> None:
         "(route_id VARCHAR, stop_id VARCHAR, direction_id INTEGER)"
     )
     connection.execute(
+        f"CREATE TABLE {GTFS_RAIL_DIRECTIONS} "
+        "(route_id VARCHAR, direction_id INTEGER, direction VARCHAR)"
+    )
+    connection.execute(
         f"CREATE TABLE {GTFS_RAIL_ROUTE_STATIONS} (route_id VARCHAR, parent_station VARCHAR)"
     )
     connection.execute(
-        f"CREATE TEMP TABLE {_RAIL_TRIPS} (route_id VARCHAR, trip_id VARCHAR, direction_id VARCHAR)"
+        f"CREATE TEMP TABLE {_RAIL_TRIPS} "
+        "(route_id VARCHAR, trip_id VARCHAR, direction_id VARCHAR, direction VARCHAR)"
     )
     connection.execute(f"CREATE TEMP TABLE {_RAIL_STOP_TIMES} (trip_id VARCHAR, stop_id VARCHAR)")
     connection.execute(f"CREATE TEMP TABLE {_TWO_WAY} (route_id VARCHAR, stop_id VARCHAR)")
@@ -117,7 +125,7 @@ _INSERT_ROUTES = (
 
 _INSERT_TRIPS = (
     f"INSERT INTO {_RAIL_TRIPS} "  # noqa: S608
-    "SELECT route_id, trip_id, direction_id FROM read_parquet({source}) "
+    "SELECT route_id, trip_id, direction_id, direction FROM read_parquet({source}) "
     f"WHERE route_id IN (SELECT route_id FROM {GTFS_RAIL_ROUTES}) AND trip_id IS NOT NULL"
 )
 
@@ -154,6 +162,14 @@ _DERIVED = (
     f"""
     INSERT INTO {_TWO_WAY}
     SELECT route_id, stop_id FROM ({_DIRECTIONS}) WHERE len(direction_ids) > 1
+    """,  # noqa: S608
+    f"""
+    INSERT INTO {GTFS_RAIL_DIRECTIONS}
+    SELECT route_id, CAST(direction_id AS INTEGER), any_value(direction)
+    FROM {_RAIL_TRIPS}
+    WHERE direction_id IS NOT NULL AND NOT regexp_full_match(direction, '[0-9]*')
+    GROUP BY route_id, direction_id
+    HAVING count(DISTINCT direction) = 1
     """,  # noqa: S608
     f"""
     INSERT INTO {GTFS_RAIL_ROUTE_STATIONS}

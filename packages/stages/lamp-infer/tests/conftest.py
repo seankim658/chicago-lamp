@@ -137,7 +137,14 @@ GTFS_COLUMNS = {
     "routes": ("route_id", "route_type"),
     "stops": ("stop_id", "parent_station"),
     "trips": ("route_id", "direction_id", "direction", "trip_id", "service_id", "schd_trip_id"),
-    "stop_times": ("trip_id", "stop_sequence", "arrival_time", "departure_time", "stop_id"),
+    "stop_times": (
+        "trip_id",
+        "stop_sequence",
+        "arrival_time",
+        "departure_time",
+        "stop_id",
+        "stop_headsign",
+    ),
 }
 
 

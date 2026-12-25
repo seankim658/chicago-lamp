@@ -7,6 +7,7 @@ import pytest
 from lamp_infer.inputs import InputFiles, InvalidInputError
 from lamp_infer.rail_gtfs import RailGtfsCounts, load_rail_gtfs_ids
 from lamp_infer.tables import (
+    GTFS_RAIL_DIRECTIONS,
     GTFS_RAIL_PLATFORM_DIRECTIONS,
     GTFS_RAIL_PLATFORMS,
     GTFS_RAIL_ROUTE_STATIONS,
@@ -176,6 +177,25 @@ def test_only_the_rail_tables_are_left_and_the_downloads_removed(
         GTFS_RAIL_ROUTES,
         GTFS_RAIL_PLATFORMS,
         GTFS_RAIL_PLATFORM_DIRECTIONS,
+        GTFS_RAIL_DIRECTIONS,
         GTFS_RAIL_ROUTE_STATIONS,
     }
     assert list((tmp_path / "downloads").iterdir()) == []
+
+
+def test_a_direction_has_the_one_name_its_trips_share(
+    load: Load, connection: duckdb.DuckDBPyConnection, put_gtfs: PutGtfs
+) -> None:
+    trips = [
+        ("Red", "0", "South", "south"),
+        ("Red", "1", "North", "north"),
+        ("Brn", "0", "0", "numbered"),
+        ("G", "0", "South", "one name"),
+        ("G", "0", "East", "another name"),
+        ("Y", "1", None, "unnamed"),
+    ]
+    put_gtfs(VERSION, routes=[(route, "1") for route in ("Red", "Brn", "G", "Y")], trips=trips)
+
+    load(VERSION)
+
+    assert rows(connection, GTFS_RAIL_DIRECTIONS) == [("Red", 0, "South"), ("Red", 1, "North")]
