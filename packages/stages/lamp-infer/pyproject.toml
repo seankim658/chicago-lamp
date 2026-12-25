@@ -3,7 +3,7 @@ name = "lamp-infer"
 # Every row inference writes carries this version as its pipeline_version. Raise
 # it with any change to what inference writes, here or in a shared package, so a
 # file shows which code wrote it.
-version = "0.1.0"
+version = "0.2.0"
 description = "Event inference that turns each service date of compacted pings into stop events"
 requires-python = ">=3.12"
 dependencies = [
