@@ -25,8 +25,10 @@ GTFSRT_TRIP_POSITIONS = "gtfsrt_trip_positions"
 # Each journey's GTFS trip, the date the schedule runs it on, its scheduled start and its
 # destination, or why it has none.
 BUS_JOURNEY_TRIPS = "bus_journey_trips"
-# Each stop time of each matched trip on its GTFS date, as instants.
+# Each stop time of each matched trip on its GTFS date, as instants, with its scheduled headway.
 BUS_TRIP_STOP_TIMES = "bus_trip_stop_times"
+# The scheduled times and headway of each stop crossing whose journey's trip stops there.
+BUS_CROSSING_STOP_TIMES = "bus_crossing_stop_times"
 # The rail routes of the date's GTFS version.
 GTFS_RAIL_ROUTES = "gtfs_rail_routes"
 # Each platform a rail trip of the version stops at, with its parent station.
@@ -49,8 +51,10 @@ RAIL_HEADWAYS = "rail_headways"
 # Each rail trip's GTFS trip, the date the schedule runs it on, its scheduled start and its
 # destination, or why it has none.
 RAIL_TRIP_MATCHES = "rail_trip_matches"
-# Each stop time of each matched rail trip on its GTFS date, as instants.
+# Each stop time of each matched rail trip on its GTFS date, as instants, with its scheduled
+# headway.
 RAIL_TRIP_STOP_TIMES = "rail_trip_stop_times"
-# The same two for the rail trips of the next service date, read with the date's GTFS version.
+# The matches and stop times of the rail trips of the next service date, read with the date's
+# GTFS version and without scheduled headways.
 NEXT_RAIL_TRIP_MATCHES = "next_rail_trip_matches"
 NEXT_RAIL_TRIP_STOP_TIMES = "next_rail_trip_stop_times"

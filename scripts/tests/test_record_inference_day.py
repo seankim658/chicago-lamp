@@ -324,6 +324,20 @@ def test_the_gtfs_tables_keep_rail_routes_their_trips_and_the_stops_they_use(
     assert ids("stops", "stop_id") == ["30011", "30021", "30031", "40001", "40002", "40003"]
 
 
+def test_the_gtfs_tables_of_the_dates_either_side_are_kept_too(bucket: LocalStore) -> None:
+    before, after = "e" * 64, "f" * 64
+    dates = [(DAY - timedelta(days=1), before), (DAY, VERSION), (DAY + timedelta(days=1), after)]
+    services = [(day, version, ["s"]) for day, version in dates]
+    bucket.put(SERVICE_DATES_KEY, parquet(SERVICE_COLUMNS, services))
+    for version in (before, after):
+        put_gtfs(bucket, version, GTFS)
+
+    names = members_of(bucket)
+
+    for version in (before, VERSION, after):
+        assert f"{FOLDER}{gtfs_table_key(version, 'stop_times')}" in names
+
+
 def test_the_trip_updates_keep_the_marks_of_rail_trips_on_both_dates(
     bucket: LocalStore, tmp_path: Path
 ) -> None:

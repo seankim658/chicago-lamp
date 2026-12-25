@@ -81,6 +81,8 @@ EVENT_COLUMNS = (
     Column("arrival_delay_seconds", _INTEGER),
     # Departure to departure at this stop, on the same route and direction.
     Column("headway_seconds", _INTEGER),
+    # Seconds the schedule leaves between the trip due here before and the matched GTFS trip.
+    Column("scheduled_headway_seconds", _INTEGER),
     # The bus's passenger load, null for rail.
     Column("passenger_load", _TEXT),
     Column("detoured", ColumnType.BOOLEAN),

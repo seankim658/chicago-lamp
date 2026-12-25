@@ -34,6 +34,7 @@ def test_event_files_have_the_published_columns_in_order() -> None:
         "scheduled_travel_time",
         "arrival_delay_seconds",
         "headway_seconds",
+        "scheduled_headway_seconds",
         "passenger_load",
         "detoured",
         "static_version",
@@ -53,6 +54,7 @@ def test_event_times_are_instants_and_counts_are_whole_seconds() -> None:
         "dwell_time_seconds",
         "scheduled_travel_time",
         "arrival_delay_seconds",
+        "scheduled_headway_seconds",
     ]
     assert {
         types[name] for name in [*seconds, "headway_seconds", "stop_sequence", "stop_count"]

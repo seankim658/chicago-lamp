@@ -161,6 +161,7 @@ _EVENT_VALUES = {
     ),
     "arrival_delay_seconds": "date_diff('second', c.scheduled_arrival, c.arrival_dt)",
     "headway_seconds": "c.headway_seconds",
+    "scheduled_headway_seconds": "c.scheduled_headway_seconds",
     "passenger_load": "NULL",
     "detoured": "NULL",
 }
@@ -171,9 +172,10 @@ def _matched(day: date) -> str:
 
     Each also carries how many directions its trip's events at one-way
     platforms name, how many events its trip has, the time of its trip's
-    previous arrival, its trip's GTFS match, and the scheduled arrival here and
-    at the previous station, under the name scheduled. Arrivals of other dates'
-    trips are left out, since they belong to those dates' files.
+    previous arrival, its trip's GTFS match, the scheduled headway here, and
+    the scheduled arrival here and at the previous station, under the name
+    scheduled. Arrivals of other dates' trips are left out, since they belong
+    to those dates' files.
     """
     # Table names are constants and the date a quoted literal, so nothing is injected.
     return f"""
@@ -215,7 +217,8 @@ matched AS (
 ),
 stop_time_options AS (
     SELECT m.trip_key, m.arrival_seq, m.arrival_dt AS event_time,
-        st.scheduled_arrival AS option_arrival
+        st.scheduled_arrival AS option_arrival,
+        {{'arrival': st.scheduled_arrival, 'headway': st.scheduled_headway_seconds}} AS stop_time
     FROM matched m
     JOIN {RAIL_TRIP_STOP_TIMES} st
         ON st.trip_id = m.gtfs_trip_id AND st.gtfs_date = m.gtfs_date
@@ -224,16 +227,17 @@ stop_time_options AS (
 stop_times AS (
     SELECT trip_key, arrival_seq,
         CASE
-            WHEN count(*) = 1 THEN any_value(option_arrival)
+            WHEN count(*) = 1 THEN any_value(stop_time)
             WHEN any_value(event_time) IS NOT NULL THEN
-                arg_min(option_arrival, abs(epoch(option_arrival) - epoch(event_time)))
-        END AS scheduled_arrival
+                arg_min(stop_time, abs(epoch(option_arrival) - epoch(event_time)))
+        END AS stop_time
     FROM stop_time_options
     GROUP BY trip_key, arrival_seq
 ),
 scheduled AS (
-    SELECT m.*, s.scheduled_arrival,
-        lag(s.scheduled_arrival) OVER (PARTITION BY m.trip_key ORDER BY m.arrival_seq)
+    SELECT m.*, s.stop_time.arrival AS scheduled_arrival,
+        s.stop_time.headway AS scheduled_headway_seconds,
+        lag(s.stop_time.arrival) OVER (PARTITION BY m.trip_key ORDER BY m.arrival_seq)
             AS previous_scheduled_arrival
     FROM matched m
     LEFT JOIN stop_times s USING (trip_key, arrival_seq)

@@ -23,6 +23,12 @@ from .inputs import BusInputs, InputFiles, create_ping_view
 from .journeys import JourneyCounts, build_segment_journeys
 from .patterns import PatternCounts, find_segment_patterns
 from .schedule import static_version
+from .scheduled_headways import (
+    BUS_SCHEDULED,
+    ScheduledHeadwayCounts,
+    add_scheduled_headways,
+    log_scheduled_headways,
+)
 from .tables import BUS_PINGS
 from .trip_matches import BUS_MATCHING, MatchCounts, MatchInputs, build_trip_matches
 from .trips import TripPingCounts, build_trip_pings
@@ -45,6 +51,7 @@ class GatheredBusDay:
     crossings: CrossingCounts
     headways: HeadwayCounts
     matches: MatchCounts
+    scheduled_headways: ScheduledHeadwayCounts
     connection: duckdb.DuckDBPyConnection
 
 
@@ -75,6 +82,9 @@ class BusGathering:
             MatchInputs(version, bus.service_dates, bus.position_files),
             BUS_MATCHING,
         )
+        scheduled_headways = add_scheduled_headways(
+            connection, files, bus.service_dates, day, BUS_SCHEDULED
+        )
         gathered = GatheredBusDay(
             day,
             area.folder,
@@ -87,6 +97,7 @@ class BusGathering:
             crossings,
             headways,
             matches,
+            scheduled_headways,
             connection,
         )
         _log_gathered(gathered)
@@ -175,6 +186,7 @@ def _log_gathered(gathered: GatheredBusDay) -> None:
         matches.other_route,
         matches.few_shared_stops,
     )
+    log_scheduled_headways(day, Mode.BUS, gathered.scheduled_headways)
 
 
 def _log_schedule(gathered: GatheredBusDay) -> None:

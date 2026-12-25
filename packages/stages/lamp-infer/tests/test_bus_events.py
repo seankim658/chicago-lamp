@@ -22,7 +22,7 @@ Row = dict[str, object]
 PutRows = Callable[..., None]
 PutGtfs = Callable[..., None]
 Gtfs = dict[str, list[tuple[str | None, ...]]]
-PutServiceDates = Callable[[Sequence[tuple[date, str]]], None]
+PutServiceDates = Callable[..., None]
 
 # Every ping and stop here stands at the same spot, so distance along the
 # pattern alone decides which stop a ping is at.
@@ -80,13 +80,14 @@ def infer(
         version: str | None = VERSION,
         gtfs: Gtfs = GTFS,
         positions: Sequence[Row] = (),
+        services: Sequence[str] = (),
     ) -> duckdb.DuckDBPyRelation:
         put_pings(DAY, *pings)
         put_pings(NEXT)
         put_positions(DAY, *positions)
         put_positions(NEXT)
         put_patterns(DAY, *stops)
-        put_service_dates([] if version is None else [(DAY, version)])
+        put_service_dates([] if version is None else [(DAY, version)], {DAY: services})
         if version is not None:
             put_gtfs(version, **gtfs)
         output = BusEventOutput(store, "0.0.0")
@@ -539,4 +540,26 @@ def test_stops_the_schedule_has_the_other_way_round_have_no_scheduled_travel_tim
         ("T5", None, 60),
         ("T5", 150, -31),
         ("T5", None, 90),
+    ]
+
+
+def test_a_matched_journeys_stops_carry_their_scheduled_headway(infer: Infer) -> None:
+    # T0 is due 10 minutes before T1 at S1 and 8 minutes before it at S2, and never at S3.
+    before = ("22", "0", "North", "T0", "WK")
+    gtfs = {
+        **MATCH_GTFS,
+        "trips": [before, ("22", "0", "North", "T1", "WK")],
+        "stop_times": [
+            ("T0", "1", "21:49:00", "21:49:00", "S1"),
+            ("T0", "2", "21:52:30", "21:52:30", "S2"),
+            *[row for row in MATCH_GTFS["stop_times"] if row[0] == "T1"],
+        ],
+    }
+
+    events = infer(STOPS, *TRIP, gtfs=gtfs, positions=[position(60, "T1")], services=["WK"])
+
+    assert events.select("stop_id, scheduled_headway_seconds").fetchall() == [
+        ("S1", 600),
+        ("S2", 480),
+        ("S3", None),
     ]

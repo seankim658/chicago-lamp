@@ -22,7 +22,7 @@ TRIP_KEY = "2026-11-27:red:801:20261127T120000Z"
 
 Ping = dict[str, object]
 PutRows = Callable[..., None]
-PutServiceDates = Callable[[Sequence[tuple[date, str]]], None]
+PutServiceDates = Callable[..., None]
 Infer = Callable[..., duckdb.DuckDBPyRelation]
 
 # Stations A to D, as GTFS stop IDs, with each one's south and north platform.
@@ -100,11 +100,12 @@ def infer(
         version: str | None = VERSION,
         gtfs: dict[str, list[tuple[str | None, ...]]] = GTFS,
         positions: Sequence[Ping] = (),
+        services: Sequence[str] = (),
     ) -> duckdb.DuckDBPyRelation:
         put_trains(BEFORE)
         put_trains(DAY, *pings)
         put_trains(NEXT)
-        put_service_dates([] if version is None else [(DAY, version)])
+        put_service_dates([] if version is None else [(DAY, version)], {DAY: services})
         if version is not None:
             put_gtfs(version, **gtfs)
         put_positions(DAY, *positions)
@@ -413,3 +414,27 @@ def test_a_trip_named_for_a_run_that_stops_at_few_of_its_platforms_names_no_trip
     events = infer(*TRIP, gtfs=MATCH_GTFS, positions=positions)
 
     assert events.select(SCHEDULE_COLUMNS).fetchall() == [(None, None, None)] * 3
+
+
+def test_a_matched_trips_stations_carry_their_scheduled_headway(infer: Infer) -> None:
+    gtfs = {
+        **MATCH_GTFS,
+        "trips": [
+            *GTFS["trips"],
+            ("Red", "1", "South", "S0", "WK"),
+            ("Red", "1", "South", "S1", "WK"),
+        ],
+        "stop_times": [
+            *MATCH_GTFS["stop_times"],
+            ("S0", "1", "05:52:00", "05:52:00", SOUTH["A"]),
+            ("S0", "2", "05:53:00", "05:53:00", SOUTH["B"]),
+        ],
+    }
+
+    events = infer(*TRIP, gtfs=gtfs, positions=[position(40)], services=["WK"])
+
+    assert events.select("stop_id, scheduled_headway_seconds").fetchall() == [
+        (SOUTH["A"], 480),
+        (SOUTH["B"], 450),
+        (SOUTH["C"], None),
+    ]
