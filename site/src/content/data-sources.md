@@ -28,9 +28,13 @@ Polls run on the clock, at :00 and :30 of every minute. Bus Tracker answers for 
 
 Each night the GTFS-Realtime vehicle positions and trip updates are packed into daily files, as Bus Tracker's and Train Tracker's answers are. The vehicle positions name the scheduled trip each bus and train is running (see [buses](buses.md#7-match-to-ctas-schedule)). The trip updates name the trips CTA cancelled (see [What can go missing](missing-data.md#how-the-archive-checks-itself)). Trip updates are packed from the polls on the quarter hour only, so the first days, when they were polled every minute, look like the rest.
 
-## Every answer is kept
+## How long answers are kept
 
-Each answer is saved exactly as CTA sent it, before anything reads it, and is never changed afterwards. Every step after collection can be rerun from these saved answers, so a mistake found later can be fixed for every day already collected.
+Each answer is saved exactly as CTA sent it, before anything reads it, and is never changed afterwards. Each night the day's answers are packed into daily files, which are kept for good (see [What compaction keeps](missing-data.md#what-compaction-keeps)).
+
+The answers themselves are deleted after 180 days, since they take up more space than everything built from them. Service alerts are the exception. They aren't packed into daily files, so their answers are all kept.
+
+A mistake in how the answers were packed can be fixed only while they are kept. Every later step reads the daily files, so a mistake in how times are worked out can be fixed for any day already collected.
 
 Every attempt at a call also gets a row in a coverage log, saying when it was asked, when CTA answered, and how it went.
 

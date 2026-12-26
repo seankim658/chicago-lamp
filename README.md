@@ -23,7 +23,7 @@ The site's [data page](https://chicago-lamp.com/data) lists every date.
 
 ## How it works
 
-The collector polls CTA's feeds around the clock and keeps every response. Nightly stages turn each day into files.
+The collector polls CTA's feeds around the clock and saves every response. Nightly stages turn each day into files. The hosted archive keeps the daily files for good, and the responses for 180 days.
 
 | Command          | What it does                                                                      |
 | ---------------- | --------------------------------------------------------------------------------- |
