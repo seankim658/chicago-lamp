@@ -27,7 +27,7 @@ A vehicle CTA's feeds don't report can't be in the data. A bus that Bus Tracker 
 
 Each night, the day's saved answers are packed into one file per feed. Only answers judged ok go in, so an error message can never be read as data. Each feed reports the same position in several polls in a row, and a position is kept once, as its first poll saw it.
 
-A day's file for a feed is not written at all when one of its saved answers is missing from storage, or holds a value of a type CTA doesn't document, since that usually means CTA changed the feed. The day's earlier file is kept, and the day is redone once the cause is fixed. A file built without one of its answers would look complete when it isn't.
+A day's file for a feed is not written at all when one of its saved answers is missing from storage, or holds a value of a type CTA doesn't document, since that usually means CTA changed the feed. The day's earlier file is kept, and the day is redone once the cause is fixed, which must happen before its answers are deleted (see [How long answers are kept](data-sources.md#how-long-answers-are-kept)). A file built without one of its answers would look complete when it isn't.
 
 ## How losses are noticed
 

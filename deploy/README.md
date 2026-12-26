@@ -88,6 +88,27 @@ In the Cloudflare dashboard, open the public bucket's settings.
 
 Publishing sets each file's cache headers itself, so no cache rule is needed.
 
+## Deleting old responses
+
+Raw responses are most of what the private bucket gains each day. Lifecycle rules in the bucket delete them 180 days after upload, once compaction has long since packed them. Without the rules nothing is ever deleted, and everything still works.
+
+Add one rule for each feed that compaction packs. Run this on your own computer, with your private bucket's name in the first line.
+
+```bash
+BUCKET=your-private-bucket
+pnpm dlx wrangler@4.172.1 login
+for feed in bus_vehicles bus_routes bus_patterns train_positions gtfsrt_vehicle_positions gtfsrt_trip_updates; do
+  pnpm dlx wrangler@4.172.1 r2 bucket lifecycle add "$BUCKET" "expire-$feed" "raw/$feed/" --expire-days 180
+done
+pnpm dlx wrangler@4.172.1 r2 bucket lifecycle list "$BUCKET"
+```
+
+Read the list before you leave it. Deleted files can't be brought back, so it should show those six prefixes and no other rule that expires objects.
+
+- **Never add a rule for `raw/` alone.** It would also delete `raw/gtfsrt_service_alerts/`. Service alerts aren't compacted, so those files are the only copy.
+- **Never add a rule for `coverage/` or `coverage/journal/`.** Publishing reads the daily coverage files. Compaction builds a date from the journal files it finds, so compacting a date with part of its journal gone would replace whole files with shorter ones and report success.
+- **Fix a failed compaction before its responses expire.** The rules don't check that a date was compacted.
+
 ## When something fails
 
 - **A service stops and stays stopped.** A setting is missing or malformed. Its log names the setting, never its value. Exit status 2 means a setting is wrong.
@@ -131,7 +152,7 @@ sudo bash deploy/rebuild.sh 2026-12-11..2026-12-20
 sudo bash deploy/rebuild.sh --from infer 2026-12-14 2026-12-18
 ```
 
-`--from infer` or `--from publish` skips the stages before it. The rebuild runs in the background and waits for the nightly runs. It stops at the first stage that fails, and a date that fails keeps its earlier files.
+`--from infer` or `--from publish` skips the stages before it. Use `--from infer` for dates over 180 days old if you [delete old responses](#deleting-old-responses), since compaction can't read them again. The rebuild runs in the background and waits for the nightly runs. It stops at the first stage that fails, and a date that fails keeps its earlier files.
 
 ```bash
 sudo journalctl -u chicago-lamp-rebuild -f

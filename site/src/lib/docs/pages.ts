@@ -25,7 +25,7 @@ export const DOC_PAGES: readonly DocPage[] = [
 	{
 		slug: 'data-sources',
 		title: 'Where the data comes from',
-		description: 'The feeds, how often each is asked, and how every answer is kept.',
+		description: 'The feeds, how often each is asked, and how long the answers are kept.',
 		group: 'Start here',
 		load: () => import('#content/data-sources.md')
 	},
