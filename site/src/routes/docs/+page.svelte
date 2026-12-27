@@ -8,7 +8,7 @@
 <h1
 	class="mt-4 max-w-[51rem] text-4xl leading-[1.08] tracking-tight sm:text-[3.5rem] sm:leading-[1.05]"
 >
-	How the archive is built, and what it can tell you
+	How the archive is built
 </h1>
 <p
 	class="mt-6 max-w-[40rem] font-serif text-lg leading-normal text-ink-secondary sm:text-[1.3125rem]"

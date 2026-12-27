@@ -19,14 +19,14 @@
 		{
 			title: 'Collect',
 			when: 'Every 30 seconds',
-			body: "A collector asks CTA's feeds for the position of every vehicle, around the clock. Each answer is saved exactly as CTA sent it, and is never changed afterwards.",
+			body: "A collector asks CTA's feeds for the position of every vehicle. Each answer is saved exactly as CTA sent it.",
 			pageTitle: 'Where the data comes from',
 			href: resolve('/docs/[slug]', { slug: 'data-sources' })
 		},
 		{
 			title: 'Pack',
 			when: 'Each night',
-			body: "The day's saved answers are packed into one file per feed. Only answers judged ok go in, so an error message can never be read as data.",
+			body: "The day's saved answers are packed into one file per feed. Only answers judged ok are packed, so an error message can never be read as valid data.",
 			pageTitle: 'What can go missing',
 			href: resolve('/docs/[slug]', { slug: 'missing-data' })
 		},
@@ -49,7 +49,7 @@
 	let selected = $state(0);
 </script>
 
-<section aria-labelledby="pipeline-title" class="border-t-2 border-ink-primary pt-6">
+<section aria-labelledby="pipeline-title" class="border-t-2 border-ink-primary pt-2">
 	<div class="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2">
 		<h2 id="pipeline-title" class="text-2xl">From a feed to a file</h2>
 		<p class="text-[0.8125rem] text-ink-muted">Choose a step to see what it does.</p>
