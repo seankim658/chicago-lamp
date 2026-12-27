@@ -18,7 +18,7 @@
 	>
 		<a
 			href={resolve('/')}
-			class="font-serif text-xl whitespace-nowrap text-ink-primary hover:text-accent"
+			class="font-display text-2xl font-extrabold whitespace-nowrap text-ink-primary hover:text-accent"
 		>
 			Chicago LAMP
 		</a>

@@ -23,9 +23,7 @@
 		Overview
 	</a>
 	{#each DOC_GROUPS as group (group)}
-		<h2
-			class="mt-4 mb-1 font-sans! text-[0.6875rem] font-semibold tracking-widest text-ink-muted uppercase lg:mt-7 lg:mb-2.5"
-		>
+		<h2 class="mt-4 mb-1 font-sans text-[0.8125rem] font-semibold text-ink-muted lg:mt-7 lg:mb-2.5">
 			{group}
 		</h2>
 		<ul>

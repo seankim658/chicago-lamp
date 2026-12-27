@@ -53,7 +53,7 @@
 				/>
 				<span class="flex flex-col gap-1">
 					{#if platform.label}
-						<span class="text-[13px] font-semibold tracking-wide text-ink-secondary uppercase">
+						<span class="text-[13px] font-semibold text-ink-secondary">
 							{platform.label}
 						</span>
 					{/if}
@@ -79,7 +79,7 @@
 		type="button"
 		disabled={chosen.length === 0}
 		onclick={() => onChoose(chosen)}
-		class="h-14 bg-accent text-[17px] font-semibold text-accent-ink hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-50"
+		class="h-14 bg-action text-[17px] font-semibold text-action-ink hover:bg-action-hover disabled:cursor-not-allowed disabled:opacity-50"
 	>
 		{buttonText}
 	</button>

@@ -60,9 +60,7 @@
 
 		{#each groups as group (group.name)}
 			<section class="mt-7">
-				<h3
-					class="border-t-2 border-ink-primary pt-2.5 font-sans! text-[0.6875rem] font-semibold tracking-widest uppercase"
-				>
+				<h3 class="border-t-2 border-ink-primary pt-2.5 font-sans text-[0.8125rem] font-semibold">
 					{group.name}
 				</h3>
 				<dl>
@@ -76,7 +74,7 @@
 								{#if column.mode !== 'Both'}
 									<span
 										class={[
-											'rounded-full border px-2 py-0.75 text-[0.6875rem] font-semibold tracking-wider uppercase',
+											'rounded-full border px-2 py-0.75 text-[0.8125rem] font-semibold',
 											column.mode === 'Rail'
 												? 'border-ink-primary bg-ink-primary text-ink-inverse'
 												: 'border-line-default text-ink-secondary'

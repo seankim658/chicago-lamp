@@ -73,12 +73,8 @@
 		stroke-dasharray="3 4"
 		class="stroke-ink-muted"
 	/>
-	<text
-		x={layout.left + 8}
-		y={stopY - 6}
-		class="fill-ink-muted text-[10px] font-semibold tracking-[0.06em]"
-	>
-		STOP
+	<text x={layout.left + 8} y={stopY - 6} class="fill-ink-muted text-[10px] font-semibold">
+		Stop
 	</text>
 	<line
 		x1={layout.left}

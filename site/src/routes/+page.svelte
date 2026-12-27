@@ -43,15 +43,11 @@
 		</div>
 
 		<div class="relative z-20 flex max-w-[35rem] flex-1 flex-col justify-center pt-10 pb-30">
-			<p class="text-xs font-medium tracking-[0.14em] text-ink-muted uppercase">
-				An open archive of CTA stop events
-			</p>
-			<h1
-				class="mt-5 font-serif text-7xl leading-[0.92] font-semibold tracking-[-0.025em] sm:text-8xl lg:text-[7.5rem]"
-			>
+			<p class="text-xs font-medium text-ink-muted">An open archive of CTA stop events</p>
+			<h1 class="mt-5 font-display text-7xl leading-[0.9] sm:text-8xl lg:text-[7.5rem]">
 				Chicago LAMP
 			</h1>
-			<p class="mt-9 font-serif text-2xl leading-snug text-ink-primary italic sm:text-3xl">
+			<p class="mt-9 text-2xl leading-snug font-medium text-ink-primary sm:text-3xl">
 				A daily record of CTA bus and 'L' train arrivals.
 			</p>
 			<p class="mt-6 max-w-[32.5rem] leading-relaxed text-ink-secondary sm:text-lg">

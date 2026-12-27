@@ -54,9 +54,7 @@
 
 	{#if lastStation && query.trim() === ''}
 		<section aria-labelledby="last-used" class="flex flex-col gap-2">
-			<h2 id="last-used" class="font-sans! text-xs tracking-wider text-ink-secondary uppercase">
-				Last used
-			</h2>
+			<h2 id="last-used" class="font-sans text-xs font-medium text-ink-secondary">Last used</h2>
 			<ul class="flex flex-col gap-2.5 lg:grid lg:grid-cols-3">
 				{@render stationButton(lastStation)}
 			</ul>
@@ -64,7 +62,7 @@
 	{/if}
 
 	<section aria-labelledby="station-list" class="flex flex-col gap-2">
-		<h2 id="station-list" class="font-sans! text-xs tracking-wider text-ink-secondary uppercase">
+		<h2 id="station-list" class="font-sans text-xs font-medium text-ink-secondary">
 			{listHeading}
 		</h2>
 		{#if matches.length === 0}

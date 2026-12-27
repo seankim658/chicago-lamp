@@ -69,7 +69,7 @@
 							: 'border-line-default hover:border-line-strong'
 					]}
 				>
-					<span class="block font-serif text-[2rem] leading-none text-accent">{index + 1}</span>
+					<span class="block text-[2rem] leading-none text-accent">{index + 1}</span>
 					<span class="mt-3.5 block font-semibold text-ink-primary">{step.title}</span>
 					<span class="mt-1 block text-[0.8125rem] text-ink-muted">{step.when}</span>
 				</button>
@@ -86,7 +86,7 @@
 				]}
 			>
 				<div class="min-w-0 flex-[1_1_30rem]">
-					<p class="text-xs font-medium tracking-widest text-ink-muted uppercase">
+					<p class="text-xs font-medium text-ink-muted">
 						Step {index + 1} · {step.title}
 					</p>
 					<p class="mt-2.5 max-w-[40rem] text-[1.0625rem] leading-relaxed text-ink-primary">

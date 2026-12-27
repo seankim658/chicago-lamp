@@ -40,7 +40,7 @@
 		type="button"
 		onclick={onDownload}
 		disabled={rows.length === 0}
-		class="flex h-14 items-center justify-center gap-2.5 bg-accent text-[17px] font-semibold text-accent-ink hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-50"
+		class="flex h-14 items-center justify-center gap-2.5 bg-action text-[17px] font-semibold text-action-ink hover:bg-action-hover disabled:cursor-not-allowed disabled:opacity-50"
 	>
 		<svg
 			aria-hidden="true"

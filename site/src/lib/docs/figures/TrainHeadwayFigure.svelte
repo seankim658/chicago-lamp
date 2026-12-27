@@ -21,9 +21,7 @@
 	class="not-prose my-10 border-t border-b border-t-ink-primary border-b-line-subtle pt-5 pb-4 sm:pt-6"
 >
 	<figcaption>
-		<span
-			class="block font-serif text-xl leading-snug font-semibold text-ink-primary sm:text-[1.375rem]"
-		>
+		<span class="block text-xl leading-snug font-semibold text-ink-primary sm:text-[1.375rem]">
 			How long since the train before
 		</span>
 		<span class="mt-1.5 block text-sm leading-normal text-ink-secondary">
@@ -113,7 +111,7 @@
 					<th
 						scope="col"
 						class={[
-							'py-2 text-left text-[0.6875rem] font-semibold tracking-wider text-ink-muted uppercase',
+							'py-2 text-left text-[0.8125rem] font-semibold text-ink-muted',
 							index === 0 && 'w-13 sm:w-20',
 							index === 1 && 'w-26 sm:w-40'
 						]}
@@ -126,13 +124,13 @@
 		<tbody>
 			{#each example.rows as row, index (index)}
 				<tr class="border-b border-line-subtle align-top">
-					<td class="py-2.5 font-serif text-xl leading-7 font-semibold text-ink-primary">
+					<td class="py-2.5 text-xl leading-7 font-semibold text-ink-primary">
 						{row.run}
 					</td>
 					{#if row.arrival === null}
 						<td class="py-2.5 font-mono text-[0.9375rem] leading-7 text-ink-muted">null</td>
 					{:else}
-						<td class="py-2.5 font-serif text-xl leading-7 font-semibold text-ink-primary">
+						<td class="py-2.5 text-xl leading-7 font-semibold text-ink-primary">
 							{timeOfDay(row.arrival)}
 						</td>
 					{/if}
@@ -140,7 +138,7 @@
 						{#if row.headway === null}
 							<span class="font-mono text-[0.9375rem] leading-7 text-ink-muted">null</span>
 						{:else}
-							<span class="font-serif text-xl leading-7 font-semibold text-ink-primary">
+							<span class="text-xl leading-7 font-semibold text-ink-primary">
 								{minutesText(row.headway)}
 							</span>
 						{/if}

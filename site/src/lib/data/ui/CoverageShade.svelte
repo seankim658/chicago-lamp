@@ -20,10 +20,10 @@
 	}
 
 	.full {
-		background: #e3ddd1;
+		background: #dbe6ed;
 	}
 	.high {
-		background: #ebc48d;
+		background: #f0cf94;
 	}
 	.warning {
 		background: #c9862e;
@@ -45,7 +45,7 @@
 
 	/* On a dark page the shades brighten as coverage falls, so trouble still stands out. */
 	:global(:root[data-theme='dark']) .full {
-		background: #3a342c;
+		background: #3d3d3d;
 	}
 	:global(:root[data-theme='dark']) .high {
 		background: #6e5534;

@@ -22,9 +22,7 @@
 	class="not-prose my-10 border-t border-b border-t-ink-primary border-b-line-subtle pt-5 pb-4 sm:pt-6"
 >
 	<figcaption>
-		<span
-			class="block font-serif text-xl leading-snug font-semibold text-ink-primary sm:text-[1.375rem]"
-		>
+		<span class="block text-xl leading-snug font-semibold text-ink-primary sm:text-[1.375rem]">
 			How a train's arrival is timed
 		</span>
 		<span class="mt-1.5 block text-sm leading-normal text-ink-secondary">
@@ -103,10 +101,7 @@
 		<thead>
 			<tr class="border-y border-line-subtle">
 				{#each ['Station', 'Arrival', 'Method'] as heading (heading)}
-					<th
-						scope="col"
-						class="py-2 text-left text-[0.6875rem] font-semibold tracking-wider text-ink-muted uppercase"
-					>
+					<th scope="col" class="py-2 text-left text-[0.8125rem] font-semibold text-ink-muted">
 						{heading}
 					</th>
 				{/each}
@@ -115,14 +110,14 @@
 		<tbody>
 			{#each example.arrivals as arrival (arrival.before)}
 				<tr class="border-b border-line-subtle">
-					<td class="py-2.5 font-serif text-xl font-semibold text-ink-primary">
+					<td class="py-2.5 text-xl font-semibold text-ink-primary">
 						{arrival.station}
 					</td>
 					{#if arrival.time === null}
 						<td class="py-2.5 font-mono text-[0.9375rem] text-ink-muted">null</td>
 						<td class="py-2.5 font-mono text-[0.9375rem] text-ink-muted">null</td>
 					{:else}
-						<td class="py-2.5 font-serif text-xl font-semibold text-ink-primary">
+						<td class="py-2.5 text-xl font-semibold text-ink-primary">
 							{clock(arrival.time)}
 						</td>
 						<td class="py-2.5 font-mono text-[0.9375rem] text-ink-primary">poll_change</td>

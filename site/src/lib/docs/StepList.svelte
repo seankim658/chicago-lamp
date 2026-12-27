@@ -23,7 +23,7 @@
 						href="#{step.id}"
 						class="group flex min-h-11 items-center gap-2 rounded-full border border-line-default px-3.5 whitespace-nowrap text-ink-secondary hover:border-line-strong md:block md:min-h-0 md:rounded-none md:border-0 md:px-0 md:whitespace-normal"
 					>
-						<span class="font-serif text-base font-semibold text-accent md:block md:text-xl">
+						<span class="text-base font-semibold text-accent md:block md:text-xl">
 							{step.number}
 						</span>
 						<span

@@ -22,7 +22,7 @@
 >
 	<div class="flex min-w-0 flex-col gap-0.5">
 		{#if detail === null}
-			<span class="text-xs font-medium tracking-wider text-ink-secondary uppercase">Station</span>
+			<span class="text-xs font-medium text-ink-secondary">Station</span>
 		{/if}
 		<span class="text-[17px] font-semibold break-words">
 			{#each nameParts as part, index (index)}{#if index > 0}/<wbr />{/if}{part}{/each}

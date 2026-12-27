@@ -29,31 +29,34 @@
 .docs-prose h5:not(.not-prose, .not-prose *),
 .docs-prose h6:not(.not-prose, .not-prose *) {
 	color: var(--color-ink-primary);
-	font-family: var(--font-serif);
 	font-weight: 600;
 	line-height: 1.2;
 	overflow-wrap: break-word;
 	scroll-margin-top: 1.5rem; /* leaves a little room above a heading on anchor jumps */
 }
 
+.docs-prose h1:not(.not-prose, .not-prose *),
+.docs-prose h2:not(.not-prose, .not-prose *) {
+	font-weight: 800;
+}
+
 .docs-prose h1:not(.not-prose, .not-prose *) {
-	font-size: 2.25rem;
-	line-height: 1.1;
-	letter-spacing: -0.015em;
+	font-size: 2.75rem;
+	line-height: 1;
 	margin-top: 0.625rem;
 	margin-bottom: 1rem;
 }
 
-/* The paragraph under the title is the page's lede, set larger in the serif. */
+/* The paragraph under the title is the page's lede, set larger. */
 .docs-prose h1 + p:not(.not-prose, .not-prose *) {
 	margin-top: 0;
-	font-family: var(--font-serif);
 	font-size: 1.125rem;
 	line-height: 1.55;
 }
 
 .docs-prose h2:not(.not-prose, .not-prose *) {
-	font-size: 1.625rem;
+	font-size: 2rem;
+	line-height: 1.05;
 	margin-top: 2.75rem;
 	margin-bottom: 1rem;
 	padding-bottom: 0.5rem;
@@ -62,9 +65,8 @@
 
 @media (width >= 40rem) {
 	.docs-prose h1:not(.not-prose, .not-prose *) {
-		font-size: 3rem;
-		line-height: 1.08;
-		letter-spacing: -0.02em;
+		font-size: 4rem;
+		line-height: 0.95;
 		margin-top: 0.75rem;
 		margin-bottom: 1.25rem;
 	}
@@ -74,7 +76,7 @@
 	}
 
 	.docs-prose h2:not(.not-prose, .not-prose *) {
-		font-size: 1.875rem;
+		font-size: 2.375rem;
 		margin-top: 4rem;
 	}
 }

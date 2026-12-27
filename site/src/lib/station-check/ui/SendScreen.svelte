@@ -75,7 +75,7 @@
 		href={FORM_URL}
 		target="_blank"
 		rel="noopener noreferrer"
-		class="flex h-14 items-center justify-center bg-accent text-[17px] font-semibold text-accent-ink hover:bg-accent-hover"
+		class="flex h-14 items-center justify-center bg-action text-[17px] font-semibold text-action-ink hover:bg-action-hover"
 	>
 		Open the GitHub form
 	</a>

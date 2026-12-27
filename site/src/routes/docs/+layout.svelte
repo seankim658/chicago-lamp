@@ -38,7 +38,7 @@
 			</aside>
 
 			<div class="min-w-0">
-				<p class="text-xs font-medium tracking-widest text-accent uppercase">
+				<p class="text-xs font-medium text-accent">
 					{currentPage.group}
 				</p>
 				<div class="docs-prose max-w-[42.5rem]" bind:this={contentEl}>
@@ -54,7 +54,7 @@
 							href={resolve('/docs/[slug]', { slug: neighbours.previous.slug })}
 							class="flex max-w-[15rem] flex-col text-ink-secondary hover:text-ink-primary"
 						>
-							<span class="text-xs tracking-wider text-ink-muted uppercase">Previous</span>
+							<span class="text-xs text-ink-muted">Previous</span>
 							<span class="mt-0.5 font-medium text-ink-primary">{neighbours.previous.title}</span>
 						</a>
 					{:else}
@@ -65,7 +65,7 @@
 							href={resolve('/docs/[slug]', { slug: neighbours.next.slug })}
 							class="flex max-w-[15rem] flex-col text-right text-ink-secondary hover:text-ink-primary"
 						>
-							<span class="text-xs tracking-wider text-ink-muted uppercase">Next</span>
+							<span class="text-xs text-ink-muted">Next</span>
 							<span class="mt-0.5 font-medium text-ink-primary">{neighbours.next.title}</span>
 						</a>
 					{/if}

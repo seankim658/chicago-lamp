@@ -1,13 +1,10 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import '../app.css';
-	import '@fontsource/inter/400.css';
-	import '@fontsource/inter/500.css';
-	import '@fontsource/inter/600.css';
-	import '@fontsource/source-serif-4/400.css';
-	import '@fontsource/source-serif-4/600.css';
-	import '@fontsource/source-serif-4/700.css';
-	import '@fontsource/source-serif-4/400-italic.css';
+	import '@fontsource/big-shoulders-display/800.css';
+	import '@fontsource/libre-franklin/400.css';
+	import '@fontsource/libre-franklin/500.css';
+	import '@fontsource/libre-franklin/600.css';
 	import { page } from '$app/state';
 	import favicon from '#lib/assets/favicon.svg';
 	import SiteHeader from '#lib/ui/SiteHeader.svelte';

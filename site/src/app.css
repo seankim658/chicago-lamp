@@ -6,18 +6,22 @@
  *   surface-*   page and panel backgrounds
  *   ink-*       text and icon colors
  *   line-*      borders, dividers and separators
- *   accent-*    the one editorial accent
+ *   accent-*    links and the value a figure points out
+ *   action-*    a page's main button, apart from the accent and the error red
  *   feedback-*  status messages (error, warning, success)
  *   swatch-ring the outline that keeps a line colour's square visible
  * ------------------------------------------------------------------------- */
 
 @theme {
-	--font-sans: 'Inter', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
-	--font-serif: 'Source Serif 4', ui-serif, Georgia, Cambria, 'Times New Roman', Times, serif;
+	--font-sans:
+		'Libre Franklin', ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+	/* Narrow and heavy, so it is for page and section titles, never for running text. */
+	--font-display: 'Big Shoulders Display', 'Arial Narrow', ui-sans-serif, sans-serif;
 
 	--color-surface-page: var(--surface-page);
 	--color-surface-raised: var(--surface-raised);
 	--color-surface-sunken: var(--surface-sunken);
+	--color-surface-code: var(--surface-code);
 
 	--color-ink-primary: var(--ink-primary);
 	--color-ink-secondary: var(--ink-secondary);
@@ -30,8 +34,11 @@
 
 	--color-accent: var(--accent);
 	--color-accent-hover: var(--accent-hover);
-	--color-accent-active: var(--accent-active);
-	--color-accent-ink: var(--accent-ink);
+
+	--color-action: var(--action);
+	--color-action-hover: var(--action-hover);
+	--color-action-active: var(--action-active);
+	--color-action-ink: var(--action-ink);
 
 	--color-feedback-error: var(--feedback-error);
 	--color-feedback-warning: var(--feedback-warning);
@@ -45,29 +52,33 @@
 	/* The site header's height, which a page that fills the screen leaves room for. */
 	--site-header-height: 4.5rem;
 
-	--surface-page: #faf8f5;
+	--surface-page: #ffffff;
 	--surface-raised: #ffffff;
-	--surface-sunken: #f1ede6;
+	--surface-sunken: #f1f5f8;
+	--surface-code: #12283c;
 
-	--ink-primary: #1c1a17;
-	--ink-secondary: #4a453e;
-	--ink-muted: #807a70;
-	--ink-inverse: #faf8f5;
+	--ink-primary: #12283c;
+	--ink-secondary: #3a4f62;
+	--ink-muted: #5a6c7c;
+	--ink-inverse: #ffffff;
 
-	--line-default: #d9d3c8;
-	--line-subtle: #ebe6dc;
-	--line-strong: #a8a195;
+	--line-default: #c9d5de;
+	--line-subtle: #e1e9ee;
+	--line-strong: #8397a7;
 
-	--accent: #b8541f;
-	--accent-hover: #9d4719;
-	--accent-active: #823a14;
-	--accent-ink: #ffffff;
+	--accent: #a3341f;
+	--accent-hover: #842a19;
+
+	--action: #12283c;
+	--action-hover: #24425c;
+	--action-active: #0a1a28;
+	--action-ink: #ffffff;
 
 	--feedback-error: #a8221c;
-	--feedback-warning: #b8821f;
+	--feedback-warning: #b8741a;
 	--feedback-success: #2e6b3b;
 
-	--swatch-ring: rgb(28 26 23 / 0.25);
+	--swatch-ring: rgb(18 40 60 / 0.25);
 }
 
 /* Dark mode */
@@ -78,30 +89,34 @@
 }
 
 :root[data-theme='dark'] {
-	--surface-page: #1a1815;
-	--surface-raised: #232017;
-	--surface-sunken: #131210;
+	--surface-page: #171717;
+	--surface-raised: #232323;
+	--surface-sunken: #0f0f0f;
+	--surface-code: #232323;
 
-	--ink-primary: #f0ebe2;
-	--ink-secondary: #c2bcb1;
-	--ink-muted: #8a8478;
-	--ink-inverse: #1a1815;
+	--ink-primary: #f1f1ef;
+	--ink-secondary: #c4c4c0;
+	--ink-muted: #9b9b98;
+	--ink-inverse: #171717;
 
-	--line-default: #3a342c;
-	--line-subtle: #2a261f;
-	--line-strong: #5a5247;
+	--line-default: #3d3d3d;
+	--line-subtle: #2b2b2b;
+	--line-strong: #757573;
 
-	--accent: #d96b2c;
-	--accent-hover: #e07b3f;
-	--accent-active: #c25a1f;
-	--accent-ink: #1a1815;
+	--accent: #f0937c;
+	--accent-hover: #f5b09e;
 
-	--feedback-error: #da6259;
-	--feedback-warning: #d4a64a;
-	--feedback-success: #5fa67a;
+	--action: #f1f1ef;
+	--action-hover: #d4d4d0;
+	--action-active: #b5b5b1;
+	--action-ink: #171717;
+
+	--feedback-error: #ee8079;
+	--feedback-warning: #dba945;
+	--feedback-success: #6fb98a;
 
 	/* Brown and Purple almost vanish on the dark ground without a light ring. */
-	--swatch-ring: rgb(240 235 226 / 0.45);
+	--swatch-ring: rgb(241 241 239 / 0.5);
 }
 
 html {
@@ -118,17 +133,22 @@ body {
 	background: var(--surface-page);
 	color: var(--ink-primary);
 	font-family: var(--font-sans);
-	font-feature-settings: 'ss01', 'cv11';
 	-webkit-font-smoothing: antialiased;
 	-moz-osx-font-smoothing: grayscale;
 }
 
-h1,
-h2,
-h3,
-h4 {
-	font-family: var(--font-serif);
-	font-weight: 600;
+/* In the base layer, so a heading's own classes win. */
+@layer base {
+	h1,
+	h2 {
+		font-family: var(--font-display);
+		font-weight: 800;
+	}
+
+	h3,
+	h4 {
+		font-weight: 600;
+	}
 }
 
 /* Keyboard focus in the accent, so it looks like the site and stands off a chosen card's border. */

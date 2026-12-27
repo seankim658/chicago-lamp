@@ -222,9 +222,7 @@
 	class="mx-auto max-w-md px-6 pt-8 pb-6 lg:grid lg:max-w-[82.5rem] lg:grid-cols-[13.75rem_minmax(0,1fr)] lg:gap-14 lg:px-12 lg:pt-12 lg:pb-16"
 >
 	<aside class="hidden flex-col gap-6 lg:flex">
-		<span class="text-xs font-medium tracking-wider text-ink-secondary uppercase">
-			Station check
-		</span>
+		<span class="text-xs font-medium text-ink-secondary">Station check</span>
 		<StepList current={step} />
 		<p class="text-sm text-ink-secondary">
 			Your recordings stay in this browser until you download them.

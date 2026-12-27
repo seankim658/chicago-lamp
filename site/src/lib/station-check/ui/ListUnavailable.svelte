@@ -71,7 +71,7 @@
 		onclick={onRetry}
 		disabled={retrying}
 		aria-busy={retrying}
-		class="h-14 bg-accent text-[17px] font-semibold text-accent-ink hover:bg-accent-hover disabled:cursor-wait disabled:opacity-60"
+		class="h-14 bg-action text-[17px] font-semibold text-action-ink hover:bg-action-hover disabled:cursor-wait disabled:opacity-60"
 	>
 		{retrying ? 'Trying again…' : 'Try again'}
 	</button>

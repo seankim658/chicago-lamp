@@ -22,9 +22,7 @@
 	class="not-prose my-10 border-t border-b border-t-ink-primary border-b-line-subtle pt-5 pb-4 sm:pt-6"
 >
 	<figcaption>
-		<span
-			class="block font-serif text-xl leading-snug font-semibold text-ink-primary sm:text-[1.375rem]"
-		>
+		<span class="block text-xl leading-snug font-semibold text-ink-primary sm:text-[1.375rem]">
 			When Bus Tracker's position is wrong
 		</span>
 		<span class="mt-1.5 block text-sm leading-normal text-ink-secondary">
@@ -100,10 +98,10 @@
 	>
 		{#each cells as cell (cell.label)}
 			<div>
-				<dt class="text-[0.6875rem] font-semibold tracking-wider text-ink-muted uppercase">
+				<dt class="text-[0.8125rem] font-semibold text-ink-muted">
 					{cell.label}
 				</dt>
-				<dd class="mt-1 font-serif text-2xl leading-7 font-semibold text-ink-primary">
+				<dd class="mt-1 text-2xl leading-7 font-semibold text-ink-primary">
 					{cell.value}
 				</dd>
 			</div>

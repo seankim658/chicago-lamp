@@ -23,9 +23,7 @@
 	class="not-prose my-10 border-t border-b border-t-ink-primary border-b-line-subtle pt-5 pb-4 sm:pt-6"
 >
 	<figcaption>
-		<span
-			class="block font-serif text-xl leading-snug font-semibold text-ink-primary sm:text-[1.375rem]"
-		>
+		<span class="block text-xl leading-snug font-semibold text-ink-primary sm:text-[1.375rem]">
 			Two minutes of polls
 		</span>
 		<span class="mt-1.5 block text-sm leading-normal text-ink-secondary">
@@ -85,16 +83,10 @@
 		<caption class="sr-only">What the coverage log holds for each poll</caption>
 		<thead>
 			<tr class="border-y border-line-subtle">
-				<th
-					scope="col"
-					class="w-18 py-2 text-left text-[0.6875rem] font-semibold tracking-wider text-ink-muted uppercase"
-				>
+				<th scope="col" class="w-18 py-2 text-left text-[0.8125rem] font-semibold text-ink-muted">
 					Poll
 				</th>
-				<th
-					scope="col"
-					class="py-2 text-left text-[0.6875rem] font-semibold tracking-wider text-ink-muted uppercase"
-				>
+				<th scope="col" class="py-2 text-left text-[0.8125rem] font-semibold text-ink-muted">
 					Coverage log
 				</th>
 			</tr>

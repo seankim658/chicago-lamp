@@ -79,17 +79,17 @@
 					disabled={blocked}
 					onclick={() => onTap(platform)}
 					class={[
-						'flex flex-col items-center justify-center gap-2 bg-accent px-4 text-accent-ink hover:bg-accent-hover active:bg-accent-active disabled:cursor-not-allowed disabled:opacity-50',
+						'flex flex-col items-center justify-center gap-2 bg-action px-4 text-action-ink hover:bg-action-hover active:bg-action-active disabled:cursor-not-allowed disabled:opacity-50',
 						single ? 'h-64 lg:h-72' : platforms.length === 2 ? 'h-47 lg:h-72' : 'h-32 lg:h-56'
 					]}
 				>
 					<span
-						class="text-center font-serif text-[28px] leading-tight font-semibold text-balance lg:text-2xl"
+						class="text-center text-[28px] leading-tight font-semibold text-balance lg:text-2xl"
 					>
 						{#if !single && only?.line.color}
 							<span
 								aria-hidden="true"
-								class="mr-2.5 inline-block size-4 align-[0.1em] shadow-[0_0_0_2px_var(--color-accent-ink)]"
+								class="mr-2.5 inline-block size-4 align-[0.1em] shadow-[0_0_0_2px_var(--color-action-ink)]"
 								style:background-color={only.line.color}
 							></span>
 						{/if}
@@ -175,7 +175,7 @@
 			<button
 				type="button"
 				onclick={onDownload}
-				class="flex h-12 items-center justify-center gap-2.5 bg-accent font-semibold text-accent-ink hover:bg-accent-hover"
+				class="flex h-12 items-center justify-center gap-2.5 bg-action font-semibold text-action-ink hover:bg-action-hover"
 			>
 				<svg
 					aria-hidden="true"

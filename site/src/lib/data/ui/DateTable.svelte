@@ -90,8 +90,6 @@
 		border-bottom-color: var(--color-line-default);
 		font-size: 0.75rem;
 		font-weight: 500;
-		letter-spacing: 0.04em;
-		text-transform: uppercase;
 		color: var(--color-ink-secondary);
 	}
 

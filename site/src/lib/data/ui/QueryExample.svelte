@@ -23,20 +23,20 @@
 	}
 </script>
 
-<div class="rounded-[10px] bg-[#1c1a17] px-6 py-5 text-[#f0ebe2]">
+<div class="rounded-[10px] bg-surface-code px-6 py-5 text-[#f1f1ef]">
 	<div class="mb-3.5 flex items-center justify-between gap-4">
-		<h2 class="text-sm font-semibold">Query a file in place with DuckDB</h2>
+		<h2 class="font-sans text-sm font-semibold">Query a file in place with DuckDB</h2>
 		<button
 			type="button"
 			onclick={copy}
-			class="min-h-9 cursor-pointer rounded-md border border-[#5a5248] px-3.5 text-[0.8125rem] hover:border-[#8a8478]"
+			class="min-h-9 cursor-pointer rounded-md border border-[#8a8a87] px-3.5 text-[0.8125rem] hover:border-[#c4c4c0]"
 		>
 			<span aria-live="polite">{copyLabel}</span>
 		</button>
 	</div>
 	<pre class="overflow-x-auto font-mono text-[0.8125rem] leading-relaxed">{query}</pre>
-	<p class="mt-3.5 text-[0.8125rem] text-[#c2bcb1]">
+	<p class="mt-3.5 text-[0.8125rem] text-[#c4c4c0]">
 		No sign-in or key. Every file is also listed with its row count and coverage in
-		<a href={MANIFEST_URL} rel="external" class="text-[#f0b48f] hover:underline">index.json</a>.
+		<a href={MANIFEST_URL} rel="external" class="underline hover:no-underline">index.json</a>.
 	</p>
 </div>

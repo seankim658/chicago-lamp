@@ -11,7 +11,10 @@
 	<div class="mx-auto max-w-[82.5rem] px-6 py-6 sm:px-12">
 		<div class="flex flex-col items-baseline gap-8 md:flex-row md:justify-between">
 			<div class="md:max-w-sm">
-				<a href={resolve('/')} class="font-serif text-lg text-ink-primary hover:text-accent">
+				<a
+					href={resolve('/')}
+					class="font-display text-2xl font-extrabold text-ink-primary hover:text-accent"
+				>
 					Chicago LAMP
 				</a>
 				<p class="mt-1 text-sm text-ink-muted">
@@ -21,7 +24,7 @@
 
 			<div class="flex gap-14">
 				<div>
-					<h2 class="text-xs font-medium tracking-wider text-ink-muted uppercase">Project</h2>
+					<h2 class="font-sans text-xs font-medium text-ink-muted">Project</h2>
 					<ul class="mt-3 space-y-1.5 text-sm">
 						<li>
 							<a href={resolve('/docs')} class="text-ink-secondary hover:text-accent">Docs</a>
@@ -37,7 +40,7 @@
 					</ul>
 				</div>
 				<div>
-					<h2 class="text-xs font-medium tracking-wider text-ink-muted uppercase">Source</h2>
+					<h2 class="font-sans text-xs font-medium text-ink-muted">Source</h2>
 					<ul class="mt-3 space-y-1.5 text-sm">
 						<li>
 							<a
@@ -62,7 +65,7 @@
 					</ul>
 				</div>
 				<div>
-					<h2 class="text-xs font-medium tracking-wider text-ink-muted uppercase">CTA</h2>
+					<h2 class="font-sans text-xs font-medium text-ink-muted">CTA</h2>
 					<ul class="mt-3 space-y-1.5 text-sm">
 						<li>
 							<a

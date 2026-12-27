@@ -42,7 +42,7 @@
 		type="button"
 		disabled={!agreed}
 		onclick={onAgree}
-		class="h-14 bg-accent text-[17px] font-semibold text-accent-ink hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-50"
+		class="h-14 bg-action text-[17px] font-semibold text-action-ink hover:bg-action-hover disabled:cursor-not-allowed disabled:opacity-50"
 	>
 		Start
 	</button>

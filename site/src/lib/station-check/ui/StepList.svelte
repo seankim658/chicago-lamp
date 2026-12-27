@@ -27,7 +27,7 @@
 					class={[
 						'flex size-6.5 flex-none items-center justify-center text-[13px]',
 						done && 'bg-surface-sunken text-feedback-success',
-						isCurrent && 'bg-accent font-semibold text-accent-ink',
+						isCurrent && 'bg-action font-semibold text-action-ink',
 						!done && !isCurrent && 'border border-line-strong'
 					]}
 				>
