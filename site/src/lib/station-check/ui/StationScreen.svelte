@@ -1,7 +1,7 @@
 <script lang="ts">
 	import type { Station } from '../platform-list.ts';
 	import { searchStations, stationLines } from '../stations.ts';
-	import LineName from './LineName.svelte';
+	import LineName from '#lib/ui/LineName.svelte';
 
 	let {
 		stations,
@@ -30,7 +30,7 @@
 			<span class="text-[17px] font-semibold">{station.name}</span>
 			<span class="flex flex-wrap gap-x-3 gap-y-1 text-sm text-ink-secondary">
 				{#each stationLines(station) as line (line.routeId)}
-					<LineName {line} />
+					<LineName name={line.name} color={line.color} />
 				{/each}
 			</span>
 		</button>

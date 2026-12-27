@@ -1,7 +1,7 @@
 <script lang="ts">
 	/** Recorded trains, newest first. Deleting one asks once in its row, so a stray tap loses nothing. */
 	import type { RecordingRow } from '../recording-view.ts';
-	import LineName from './LineName.svelte';
+	import LineName from '#lib/ui/LineName.svelte';
 
 	let {
 		rows,
@@ -44,7 +44,9 @@
 					{#if row.lineMissing}
 						<span class="text-[13px] text-ink-secondary">Line not given</span>
 					{:else if row.line}
-						<span class="text-[13px] text-ink-secondary"><LineName line={row.line} /></span>
+						<span class="text-[13px] text-ink-secondary">
+							<LineName name={row.line.name} color={row.line.color} />
+						</span>
 					{/if}
 				</span>
 				<button

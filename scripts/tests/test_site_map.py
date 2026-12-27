@@ -5,7 +5,6 @@ from pathlib import Path
 
 import pytest
 from site_map import (
-    LOOP,
     TRIP_BANDS,
     GtfsError,
     build_map,
@@ -23,13 +22,24 @@ CALENDAR = (
     "WK,1,1,1,1,1,0,0,20000101,20991231\n"
     "SA,0,0,0,0,0,1,0,20000101,20991231\n"
 )
-ROUTES = "route_id,route_type\nred,1\n9,3\n22,3\nmetra,2\n"
+ROUTES = (
+    "route_id,route_long_name,route_type,route_color\n"
+    "red,Red Line,1,c60c30\n"
+    "brn,Brown Line,1,\n"
+    "9,Ashland,3,\n"
+    "22,Clark,3,\n"
+    "metra,Metra,2,\n"
+)
 SHAPES = (
     "shape_id,shape_pt_lat,shape_pt_lon,shape_pt_sequence\n"
     "red_main,41.90,-87.63,2\n"
     "red_main,41.80,-87.63,1\n"
     "red_short,41.85,-87.63,1\n"
     "red_short,41.88,-87.63,2\n"
+    "brn_out,41.96,-87.70,1\n"
+    "brn_out,41.88,-87.63,2\n"
+    "brn_back,41.88,-87.63,1\n"
+    "brn_back,41.96,-87.70,2\n"
     "nine,41.80,-87.66,1\n"
     "nine,41.95,-87.66,2\n"
     "twentytwo,41.90,-87.64,1\n"
@@ -50,6 +60,7 @@ def trips_file(nine_weekday_trips: int) -> str:
     lines = ["route_id,service_id,trip_id,direction_id,shape_id"]
     lines += [f"red,WK,r{i},0,red_main" for i in range(3)]
     lines.append("red,WK,r9,0,red_short")
+    lines += ["brn,WK,b1,0,brn_out", "brn,WK,b2,1,brn_back"]
     lines += [f"9,WK,n{i},0,nine" for i in range(nine_weekday_trips)]
     lines += [f"9,SA,s{i},0,nine" for i in range(200)]
     lines.append("22,WK,t1,1,twentytwo")
@@ -114,7 +125,28 @@ def test_a_busier_route_lands_in_a_wider_band(tmp_path: Path) -> None:
 def test_each_direction_keeps_its_most_used_shape_in_stop_order(tmp_path: Path) -> None:
     _day, route_map = draw(write_gtfs(tmp_path / "gtfs.zip"))
 
-    assert route_map["rail"] == line_path((-87.63, 41.80), (-87.63, 41.90))
+    rail = route_map["rail"]
+    assert isinstance(rail, list)
+    assert rail[1]["path"] == line_path((-87.63, 41.80), (-87.63, 41.90))
+
+
+def test_each_rail_line_is_drawn_apart_with_its_name_and_colour(tmp_path: Path) -> None:
+    _day, route_map = draw(write_gtfs(tmp_path / "gtfs.zip"))
+
+    assert route_map["rail"] == [
+        {
+            "routeId": "brn",
+            "name": "Brown",
+            "color": None,
+            "path": line_path((-87.63, 41.88), (-87.70, 41.96)),
+        },
+        {
+            "routeId": "red",
+            "name": "Red",
+            "color": "#C60C30",
+            "path": line_path((-87.63, 41.80), (-87.63, 41.90)),
+        },
+    ]
 
 
 def test_routes_that_are_neither_rail_nor_bus_are_left_out(tmp_path: Path) -> None:
@@ -174,10 +206,4 @@ def test_main_writes_the_map_as_json(tmp_path: Path) -> None:
     assert main([str(write_gtfs(tmp_path / "gtfs.zip")), str(output)]) == 0
 
     route_map = json.loads(output.read_text(encoding="utf-8"))
-    assert set(route_map) == {"viewBox", "rail", "bus", "stops", "loop"}
-
-
-def test_the_loop_is_placed_where_its_street_corner_projects(tmp_path: Path) -> None:
-    _day, route_map = draw(write_gtfs(tmp_path / "gtfs.zip"))
-
-    assert route_map["loop"] == list(project(LOOP))
+    assert set(route_map) == {"viewBox", "rail", "bus", "stops"}

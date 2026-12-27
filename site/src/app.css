@@ -9,7 +9,8 @@
  *   accent-*    links and the value a figure points out
  *   action-*    a page's main button, apart from the accent and the error red
  *   feedback-*  status messages (error, warning, success)
- *   swatch-ring the outline that keeps a line colour's square visible
+ *   swatch-ring the outline that keeps a line colour visible on the page
+ *   map-lake    the water on the home page map
  * ------------------------------------------------------------------------- */
 
 @theme {
@@ -45,6 +46,7 @@
 	--color-feedback-success: var(--feedback-success);
 
 	--color-swatch-ring: var(--swatch-ring);
+	--color-map-lake: var(--map-lake);
 }
 
 /* Light mode, the default */
@@ -79,6 +81,7 @@
 	--feedback-success: #2e6b3b;
 
 	--swatch-ring: rgb(18 40 60 / 0.25);
+	--map-lake: #cfdfe8;
 }
 
 /* Dark mode */
@@ -117,6 +120,7 @@
 
 	/* Brown and Purple almost vanish on the dark ground without a light ring. */
 	--swatch-ring: rgb(241 241 239 / 0.5);
+	--map-lake: #1f2d35;
 }
 
 html {

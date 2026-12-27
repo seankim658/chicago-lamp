@@ -12,7 +12,6 @@
 
 	let { children }: { children: Snippet } = $props();
 
-	// The home page places the header over its map itself.
 	const isHome = $derived(page.route.id === '/');
 </script>
 
@@ -21,9 +20,7 @@
 </svelte:head>
 
 <div class="flex min-h-dvh flex-col">
-	{#if !isHome}
-		<SiteHeader />
-	{/if}
+	<SiteHeader ruled={!isHome} />
 
 	<main class="flex-1">
 		{@render children()}

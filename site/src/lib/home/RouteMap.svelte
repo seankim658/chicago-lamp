@@ -1,147 +1,113 @@
 <script lang="ts">
 	/**
-	 * The home page's backdrop of every 'L' line, bus route and bus stop.
+	 * Every 'L' line, bus route and bus stop, beside Lake Michigan.
 	 *
-	 * The map is fetched once the page loads, since the build draws it from
-	 * CTA's schedule and may have none. Without one, nothing is shown. The view
-	 * is zoomed in on the network and framed by whatever box holds it, with the
-	 * Loop at the same place in the box at every size. The map draws past the
-	 * box, so whatever holds it decides where it is cut off.
+	 * The lake draws past the map's own box to fill whatever holds it, so the
+	 * holder decides where the water is cut off.
 	 */
-	import { onMount } from 'svelte';
-	import { framedViewBox, parseRouteMap, type Framing, type RouteMap } from './route-map.ts';
+	import LineName from '#lib/ui/LineName.svelte';
+	import { LAKE_MICHIGAN } from './lake-michigan.ts';
+	import { namePoint, nudge, type RailLine, type RouteMap } from './route-map.ts';
 
-	// The build may not write the file, so it can't be named as a typed static asset.
-	// The site is served from the domain root.
-	const MAP_URL = '/map.json';
-	// The zoom shows about 1,200 map units across, which fills a 1,320 pixel column at 1080p.
-	const FRAMING: Framing = { zoom: 1.365, loopAcross: 0.85 };
+	let { routeMap }: { routeMap: RouteMap } = $props();
 
-	let routeMap = $state<RouteMap | null>(null);
-	let width = $state(0);
-	let height = $state(0);
+	const frame = $derived(routeMap.frame);
 
-	const viewBox = $derived(
-		routeMap && width > 0 && height > 0 ? framedViewBox(routeMap, { width, height }, FRAMING) : null
-	);
-
-	onMount(() => {
-		const controller = new AbortController();
-		loadMap(controller.signal);
-		return () => controller.abort();
-	});
-
-	async function loadMap(signal: AbortSignal): Promise<void> {
-		try {
-			const response = await fetch(MAP_URL, { signal });
-			routeMap = response.ok ? parseRouteMap(await response.json()) : null;
-		} catch (error) {
-			if (!signal.aborted) {
-				console.warn('The home page map could not be loaded.', error);
-			}
-		}
+	function nameStyle(line: RailLine): string {
+		const [x, y] = namePoint(line);
+		const left = ((x - frame.left) / frame.width) * 100;
+		const top = ((y - frame.top) / frame.height) * 100;
+		return `left: ${left}%; top: ${top}%`;
 	}
 </script>
 
-<div class="frame" bind:clientWidth={width} bind:clientHeight={height}>
-	{#if routeMap && viewBox}
-		<svg class="route-map" {viewBox} preserveAspectRatio="xMidYMid slice" aria-hidden="true">
-			<path class="stops" d={routeMap.stops} />
-			<g class="buses">
-				{#each routeMap.bus as band, index (index)}
-					<path class="bus band-{index}" d={band} />
-				{/each}
-			</g>
-			<path class="rail" d={routeMap.rail} />
-		</svg>
-	{/if}
+<div class="route-map relative" style:aspect-ratio="{frame.width} / {frame.height}">
+	<svg
+		class="block size-full overflow-visible"
+		viewBox="{frame.left} {frame.top} {frame.width} {frame.height}"
+		aria-hidden="true"
+	>
+		<path class="lake" d={LAKE_MICHIGAN} />
+		<path class="stops" d={routeMap.stops} />
+		{#each routeMap.bus as band, index (index)}
+			<path class="bus band-{index}" d={band} />
+		{/each}
+		{#each routeMap.rail as line (line.routeId)}
+			<path class="rail-edge" d={line.path} transform="translate({nudge(line).join(' ')})" />
+		{/each}
+		{#each routeMap.rail as line (line.routeId)}
+			<path
+				class="rail"
+				d={line.path}
+				stroke={line.color}
+				transform="translate({nudge(line).join(' ')})"
+			/>
+		{/each}
+	</svg>
+	<ul aria-label="'L' lines" class="text-xs font-semibold sm:text-sm">
+		{#each routeMap.rail as line (line.routeId)}
+			<li class="absolute bg-surface-page px-1.5 py-0.5 whitespace-nowrap" style={nameStyle(line)}>
+				<LineName name="{line.name} Line" color={line.color} />
+			</li>
+		{/each}
+	</ul>
 </div>
 
 <style>
-	.frame {
-		width: 100%;
-		height: 100%;
+	.lake {
+		fill: var(--color-map-lake);
 	}
 
-	.route-map {
-		display: block;
-		overflow: visible;
-		width: 100%;
-		height: 100%;
-		animation: fade-in 0.8s ease-out both;
-	}
-
-	/* Widths are in rem, so lines grow with the page's type on large screens. */
-	path {
+	/* Widths are in map units, so the map keeps its look at every size. */
+	path:not(.lake) {
 		fill: none;
 		stroke-linecap: round;
 		stroke-linejoin: round;
-		vector-effect: non-scaling-stroke;
+	}
+
+	.stops,
+	.bus {
+		stroke: var(--color-ink-primary);
 	}
 
 	.stops {
-		stroke: var(--color-ink-primary);
-		stroke-opacity: 0.45;
-		stroke-width: 0.1rem;
-		opacity: 0.5;
-	}
-
-	.buses {
-		opacity: 0.7;
-	}
-
-	.bus {
-		stroke: var(--color-ink-primary);
-		stroke-width: 0.047rem;
-		stroke-opacity: 0.2;
+		stroke-opacity: 0.3;
+		stroke-width: 4;
 	}
 
 	/* Busier routes are drawn wider and darker. */
 	.band-0 {
-		stroke-width: 0.025rem;
-		stroke-opacity: 0.1;
-	}
-	.band-1 {
-		stroke-width: 0.044rem;
+		stroke-width: 1.2;
 		stroke-opacity: 0.16;
 	}
+	.band-1 {
+		stroke-width: 1.8;
+		stroke-opacity: 0.2;
+	}
 	.band-2 {
-		stroke-width: 0.069rem;
-		stroke-opacity: 0.24;
+		stroke-width: 2.6;
+		stroke-opacity: 0.26;
 	}
 	.band-3 {
-		stroke-width: 0.106rem;
-		stroke-opacity: 0.34;
+		stroke-width: 3.6;
+		stroke-opacity: 0.32;
 	}
 	.band-4 {
-		stroke-width: 0.1625rem;
-		stroke-opacity: 0.46;
+		stroke-width: 5;
+		stroke-opacity: 0.4;
 	}
 
+	/* An edge round the lines keeps the palest and darkest of them clear of the ground. */
+	.rail-edge {
+		stroke: var(--color-swatch-ring);
+		stroke-width: 14;
+	}
+
+	/* The colour is an attribute, so this only shows for a line whose schedule gives none. */
 	.rail {
-		stroke: var(--color-accent);
-		stroke-width: 0.156rem;
-		opacity: 0.65;
+		stroke-width: 9;
 	}
-
-	/* Thin grey lines fade on a dark page, so they are drawn a little stronger there. */
-	:global(:root[data-theme='dark']) .stops {
-		opacity: 0.6;
-	}
-
-	:global(:root[data-theme='dark']) .buses {
-		opacity: 0.84;
-	}
-
-	@keyframes fade-in {
-		from {
-			opacity: 0;
-		}
-	}
-
-	@media (prefers-reduced-motion: reduce) {
-		.route-map {
-			animation: none;
-		}
+	.rail:not([stroke]) {
+		stroke: var(--color-ink-secondary);
 	}
 </style>

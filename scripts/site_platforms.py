@@ -27,15 +27,13 @@ from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
-from site_map import RAIL, GtfsError, rows
+from site_map import GtfsError, read_rail_routes, rows
 
 DESCRIPTION = __doc__.split("\n\n")[0] if __doc__ else ""
 
 # A destination is kept when its trips are at least this share of the most common one's.
 DESTINATION_SHARE = 0.5
 LAST_BRACKETS = re.compile(r"\(([^()]*)\)\s*$")
-HEX_COLOUR = re.compile(r"^[0-9A-Fa-f]{6}$")
-LINE_SUFFIX = " Line"
 
 # Trips counted for one line at one platform, by stop headsign.
 HeadsignCounts = dict[tuple[str, str], Counter[str]]
@@ -93,28 +91,6 @@ def build_platform_list(gtfs: zipfile.ZipFile) -> dict[str, object]:
         "lines": {route_id: routes[route_id] for route_id in sorted(used_routes)},
         "stations": stations_of(counts, stops),
     }
-
-
-def read_rail_routes(gtfs: zipfile.ZipFile) -> dict[str, dict[str, str | None]]:
-    """Return each rail route's display name and colour."""
-    return {
-        row["route_id"]: {"name": line_name(row), "color": line_colour(row.get("route_color", ""))}
-        for row in rows(gtfs, "routes.txt")
-        if row["route_type"] == RAIL
-    }
-
-
-def line_name(route: dict[str, str]) -> str:
-    """Return a name such as Brown for "Brown Line", or the short name or ID without one."""
-    long_name = route.get("route_long_name", "").strip()
-    if long_name.endswith(LINE_SUFFIX):
-        long_name = long_name.removesuffix(LINE_SUFFIX).strip()
-    return long_name or route.get("route_short_name", "").strip() or route["route_id"]
-
-
-def line_colour(text: str) -> str | None:
-    """Return a GTFS colour as "#RRGGBB", or None when it isn't one."""
-    return f"#{text.upper()}" if HEX_COLOUR.match(text) else None
 
 
 def read_rail_trips(gtfs: zipfile.ZipFile, rail_routes: set[str]) -> dict[str, str]:

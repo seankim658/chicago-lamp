@@ -8,7 +8,7 @@
 	import ThemeButton from './ThemeButton.svelte';
 	import ThemeToggle from './ThemeToggle.svelte';
 
-	/** Whether a line divides the header from the page, which the home page's map doesn't need. */
+	/** Whether a line divides the header from the page, which the home page goes without. */
 	let { ruled = true }: { ruled?: boolean } = $props();
 </script>
 

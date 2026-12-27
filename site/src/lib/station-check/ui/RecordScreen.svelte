@@ -8,7 +8,7 @@
 		type RecordingRow
 	} from '../recording-view.ts';
 	import ClockNotice from './ClockNotice.svelte';
-	import LineName from './LineName.svelte';
+	import LineName from '#lib/ui/LineName.svelte';
 	import RecordingList from './RecordingList.svelte';
 	import StationBox from './StationBox.svelte';
 
@@ -136,7 +136,7 @@
 									onclick={() => onSetLine(latest.observationId, line.routeId)}
 									class="flex h-11 items-center justify-center border border-line-strong bg-surface-raised text-[15px] font-medium aria-pressed:border-ink-primary aria-pressed:bg-ink-primary aria-pressed:text-surface-page"
 								>
-									<LineName {line} />
+									<LineName name={line.name} color={line.color} />
 								</button>
 							{/each}
 							<button

@@ -1,10 +1,9 @@
 """Draw the website's home page map from a CTA GTFS zip.
 
-The map shows each 'L' line, each bus route weighted by how many trips it runs
-on a weekday, and every bus stop, as SVG path data in one JSON file. It also
-gives the map position of the Loop, so the home page can frame its view there. The site
-fetches the file at run time and shows no map when it is missing, so the
-repository never holds CTA's data.
+The map shows each 'L' line with its name and official colour, each bus route
+weighted by how many trips it runs on a weekday, and every bus stop, as SVG path
+data in one JSON file. The site fetches the file at run time and shows no map
+when it is missing, so the repository never holds CTA's data.
 
 Each route keeps the shape its trips use most in each direction, simplified so
 no point moves more than SIMPLIFY_METRES from the real line. Trips are counted
@@ -21,6 +20,7 @@ import datetime
 import io
 import json
 import math
+import re
 import sys
 import zipfile
 from collections import Counter, defaultdict
@@ -37,14 +37,17 @@ DAYS_TO_SEARCH = 90
 WEEKDAY_COLUMNS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
 CHICAGO = ZoneInfo("America/Chicago")
 
+HEX_COLOUR = re.compile(r"^[0-9A-Fa-f]{6}$")
+LINE_SUFFIX = " Line"
+
 SIMPLIFY_METRES = 12.0
 METRES_PER_DEGREE = 111_320.0
+# The site draws the lake and places the line names by hand in these map units, so changing
+# the unit, latitude or origin means redrawing both.
 MAP_UNIT_METRES = 20.0
 MAP_LATITUDE = 41.88
 MAP_ORIGIN = (-87.95, 42.10)
 MAP_MARGIN = 40
-# State and Madison, where Chicago's street numbering starts, in the middle of the Loop.
-LOOP = (-87.6278, 41.8819)
 # Upper bounds of each band of weekday trips in one direction, quietest first.
 TRIP_BANDS = (30, 60, 100, 150, math.inf)
 
@@ -85,14 +88,13 @@ def build_map(
     wanted = most_used_shapes(shape_uses)
     shapes = read_shapes(gtfs, set(wanted))
     rail, bus_bands = sort_lines(wanted, route_types, trips_on_day, shapes)
-    every_line = rail + [line for band in bus_bands for line in band]
+    every_line = [line for group in [*rail.values(), *bus_bands] for line in group]
     stops = sorted({project(point) for point in read_bus_stops(gtfs)})
     route_map: dict[str, object] = {
         "viewBox": view_box([point for line in every_line for point in line]),
-        "rail": path_data(rail),
+        "rail": rail_json(rail, read_rail_routes(gtfs)),
         "bus": [path_data(band) for band in bus_bands],
         "stops": "".join(f"M{x} {y}h0" for x, y in stops),
-        "loop": list(project(LOOP)),
     }
     return day, route_map
 
@@ -102,17 +104,26 @@ def sort_lines(
     route_types: dict[str, str],
     trips_on_day: Counter[Direction],
     shapes: dict[str, list[Point]],
-) -> tuple[list[list[MapPoint]], list[list[list[MapPoint]]]]:
-    """Return the rail lines, and the bus lines in one list per band of trips."""
-    rail: list[list[MapPoint]] = []
+) -> tuple[dict[str, list[list[MapPoint]]], list[list[list[MapPoint]]]]:
+    """Return the drawn lines of each rail route, and of the bus routes in each band of trips."""
+    rail: dict[str, list[list[MapPoint]]] = defaultdict(list)
     bus_bands: list[list[list[MapPoint]]] = [[] for _ in TRIP_BANDS]
     for shape_id, direction in sorted(wanted.items()):
         line = [project(point) for point in simplify(shapes[shape_id], SIMPLIFY_METRES)]
         if route_types[direction[0]] == RAIL:
-            rail.append(line)
+            rail[direction[0]].append(line)
         else:
             bus_bands[band_of(trips_on_day[direction])].append(line)
     return rail, bus_bands
+
+
+def rail_json(
+    rail: dict[str, list[list[MapPoint]]], routes: dict[str, dict[str, str | None]]
+) -> list[dict[str, str | None]]:
+    return [
+        {"routeId": route_id, **routes[route_id], "path": path_data(lines)}
+        for route_id, lines in sorted(rail.items())
+    ]
 
 
 def rows(gtfs: zipfile.ZipFile, name: str) -> Iterator[dict[str, str]]:
@@ -169,6 +180,28 @@ def read_route_types(gtfs: zipfile.ZipFile) -> dict[str, str]:
         for row in rows(gtfs, "routes.txt")
         if row["route_type"] in (RAIL, BUS)
     }
+
+
+def read_rail_routes(gtfs: zipfile.ZipFile) -> dict[str, dict[str, str | None]]:
+    """Return each rail route's display name and colour."""
+    return {
+        row["route_id"]: {"name": line_name(row), "color": line_colour(row.get("route_color", ""))}
+        for row in rows(gtfs, "routes.txt")
+        if row["route_type"] == RAIL
+    }
+
+
+def line_name(route: dict[str, str]) -> str:
+    """Return a name such as Brown for "Brown Line", or the short name or ID without one."""
+    long_name = route.get("route_long_name", "").strip()
+    if long_name.endswith(LINE_SUFFIX):
+        long_name = long_name.removesuffix(LINE_SUFFIX).strip()
+    return long_name or route.get("route_short_name", "").strip() or route["route_id"]
+
+
+def line_colour(text: str) -> str | None:
+    """Return a GTFS colour as "#RRGGBB", or None when it isn't one."""
+    return f"#{text.upper()}" if HEX_COLOUR.match(text) else None
 
 
 def count_trips(

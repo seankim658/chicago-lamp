@@ -1,78 +1,62 @@
 import { describe, expect, it } from 'vitest';
-import { framedViewBox, parseRouteMap, type RouteMap } from './route-map.ts';
+import { namePoint, nudge, parseRouteMap, type RailLine } from './route-map.ts';
 
+const RED: RailLine = {
+	routeId: 'Red',
+	name: 'Red',
+	color: '#C60C30',
+	path: 'M1148 450 1349 2102'
+};
 const MAP = {
 	viewBox: '150 -109 1648 2470',
-	rail: 'M0 0 10 10',
+	rail: [RED, { ...RED, routeId: 'New', name: 'New', color: null }],
 	bus: ['M0 0 5 5', '', 'M1 1 2 2'],
-	stops: 'M3 3h0',
-	loop: [1335, 1214]
+	stops: 'M3 3h0'
 };
 
 describe('parseRouteMap', () => {
 	it('accepts a map the build drew', () => {
-		expect(parseRouteMap(MAP)).toEqual(MAP);
+		expect(parseRouteMap(MAP)).toEqual({
+			frame: { left: 150, top: -109, width: 1648, height: 2470 },
+			rail: MAP.rail,
+			bus: MAP.bus,
+			stops: MAP.stops
+		});
 	});
 
 	it.each([
 		['nothing', null],
 		['a list', []],
 		['a view box that is not four numbers', { ...MAP, viewBox: '0 0 100' }],
-		['rail that is not path data', { ...MAP, rail: 3 }],
+		['a view box with no width', { ...MAP, viewBox: '0 0 0 100' }],
+		['rail that is not a list of lines', { ...MAP, rail: 'M0 0 5 5' }],
+		['a line without a name', { ...MAP, rail: [{ ...RED, name: undefined }] }],
+		['a colour that is not a hex colour', { ...MAP, rail: [{ ...RED, color: 'red' }] }],
+		['a line that is not path data', { ...MAP, rail: [{ ...RED, path: '' }] }],
 		['bus bands that are not a list', { ...MAP, bus: 'M0 0 5 5' }],
 		['a bus band that is not path data', { ...MAP, bus: ['M0 0 5 5', null] }],
-		['no stops', { viewBox: MAP.viewBox, rail: MAP.rail, bus: MAP.bus, loop: MAP.loop }],
-		['no Loop', { viewBox: MAP.viewBox, rail: MAP.rail, bus: MAP.bus, stops: MAP.stops }],
-		['a Loop that is not two numbers', { ...MAP, loop: [1335] }],
-		['a Loop with a coordinate that is not a number', { ...MAP, loop: [1335, '1214'] }]
+		['no stops', { ...MAP, stops: undefined }]
 	])('refuses %s', (_name, value) => {
 		expect(parseRouteMap(value)).toBeNull();
 	});
 });
 
-describe('framedViewBox', () => {
-	const routeMap = MAP as unknown as RouteMap;
-
-	function box(viewBox: string): number[] {
-		return viewBox.split(' ').map(Number);
-	}
-
-	it('shows the whole network width at zoom 1', () => {
-		const [, , width] = box(
-			framedViewBox(routeMap, { width: 100, height: 100 }, { zoom: 1, loopAcross: 0.5 })
-		);
-		expect(width).toBe(1648);
+describe('namePoint', () => {
+	it('names a line it has no place for where the line starts', () => {
+		expect(namePoint({ ...RED, routeId: 'New' })).toEqual([1148, 450]);
 	});
 
-	it('divides the network width by the zoom', () => {
-		const [, , width] = box(
-			framedViewBox(routeMap, { width: 100, height: 100 }, { zoom: 2, loopAcross: 0.5 })
-		);
-		expect(width).toBe(824);
+	it('names a known line in its own place, not where the line starts', () => {
+		expect(namePoint(RED)).not.toEqual([1148, 450]);
+	});
+});
+
+describe('nudge', () => {
+	it('moves a line aside when it would hide the line beside it', () => {
+		expect(nudge(RED)).not.toEqual([0, 0]);
 	});
 
-	it('keeps the same width of map however tall the box is', () => {
-		const framing = { zoom: 2, loopAcross: 0.8 };
-		const [left, , width] = box(framedViewBox(routeMap, { width: 1600, height: 900 }, framing));
-		const [tallLeft, , tallWidth] = box(
-			framedViewBox(routeMap, { width: 1600, height: 1400 }, framing)
-		);
-		expect([tallLeft, tallWidth]).toEqual([left, width]);
-	});
-
-	it('places the Loop halfway down and the asked share of the way across', () => {
-		const [left, top, width, height] = box(
-			framedViewBox(routeMap, { width: 1600, height: 1000 }, { zoom: 2, loopAcross: 0.8 })
-		);
-		// Each value is rounded to a whole map unit, so the Loop can move by up to one.
-		expect(Math.abs(left + 0.8 * width - 1335)).toBeLessThanOrEqual(1);
-		expect(Math.abs(top + height / 2 - 1214)).toBeLessThanOrEqual(1);
-	});
-
-	it('matches the shape of the box it fills', () => {
-		const [, , width, height] = box(
-			framedViewBox(routeMap, { width: 1600, height: 1000 }, { zoom: 2, loopAcross: 0.8 })
-		);
-		expect(width / height).toBeCloseTo(1.6, 2);
+	it('leaves any other line where the schedule puts it', () => {
+		expect(nudge({ ...RED, routeId: 'New' })).toEqual([0, 0]);
 	});
 });

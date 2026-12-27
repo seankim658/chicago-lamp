@@ -2,7 +2,7 @@
 	import { untrack } from 'svelte';
 	import type { Station } from '../platform-list.ts';
 	import { destinationsText } from '../stations.ts';
-	import LineName from './LineName.svelte';
+	import LineName from '#lib/ui/LineName.svelte';
 	import StationBox from './StationBox.svelte';
 
 	let {
@@ -59,7 +59,7 @@
 					{/if}
 					{#each platform.lines as { line, destinations } (line.routeId)}
 						<span class="text-[17px] leading-snug">
-							<span class="font-semibold"><LineName {line} /></span>
+							<span class="font-semibold"><LineName name={line.name} color={line.color} /></span>
 							{#if destinations.length > 0}
 								to {destinationsText(destinations)}
 							{/if}

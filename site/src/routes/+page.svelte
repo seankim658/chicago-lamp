@@ -1,6 +1,5 @@
 <script lang="ts">
-	import RouteMap from '#lib/home/RouteMap.svelte';
-	import SiteHeader from '#lib/ui/SiteHeader.svelte';
+	import NetworkSection from '#lib/home/NetworkSection.svelte';
 
 	const MBTA_LAMP_URL = 'https://performancedata.mbta.com/';
 </script>
@@ -13,67 +12,30 @@
 	/>
 </svelte:head>
 
-<section class="home relative flex min-h-svh flex-col overflow-hidden">
-	<!-- The map fades into the page at the top and bottom edges. -->
-	<div class="pointer-events-none absolute inset-0" aria-hidden="true">
-		<div
-			class="absolute inset-x-0 top-0 z-10 h-30 bg-linear-to-b from-surface-page to-transparent"
-		></div>
-		<div
-			class="absolute inset-x-0 bottom-0 z-10 h-40 bg-linear-to-t from-surface-page to-transparent"
-		></div>
-	</div>
-
-	<div class="relative mx-auto flex w-full max-w-[82.5rem] flex-1 flex-col px-6 sm:px-12">
-		<!-- The map is framed by the text's column, so the two keep their places at any width,
-		     and draws past the column to the window's edges. It fades behind the text. -->
-		<div class="pointer-events-none absolute inset-0" aria-hidden="true">
-			<RouteMap />
-			<div
-				class="absolute inset-0 bg-surface-page/70 md:bg-transparent md:bg-linear-to-r md:from-surface-page md:from-30% md:to-transparent md:to-62% md:opacity-60"
-			></div>
-			<div
-				class="absolute inset-y-0 right-full hidden w-screen bg-surface-page opacity-60 md:block"
-			></div>
-		</div>
-
-		<!-- The header brings its own column padding, so it steps out of this column's. -->
-		<div class="-mx-6 sm:-mx-12">
-			<SiteHeader ruled={false} />
-		</div>
-
-		<div class="relative z-20 flex max-w-[35rem] flex-1 flex-col justify-center pt-10 pb-30">
-			<p class="text-xs font-medium text-ink-muted">An open archive of CTA stop events</p>
-			<h1 class="mt-5 font-display text-7xl leading-[0.9] sm:text-8xl lg:text-[7.5rem]">
-				Chicago LAMP
-			</h1>
-			<p class="mt-9 text-2xl leading-snug font-medium text-ink-primary sm:text-3xl">
-				A daily record of CTA bus and 'L' train arrivals.
-			</p>
-			<p class="mt-6 max-w-[32.5rem] leading-relaxed text-ink-secondary sm:text-lg">
-				Chicago LAMP is modelled on the
-				<a
-					href={MBTA_LAMP_URL}
-					target="_blank"
-					rel="noopener noreferrer"
-					class="text-ink-primary underline decoration-accent decoration-1 underline-offset-3 hover:text-accent"
-				>
-					MBTA's LAMP
-				</a>
-				(Lightweight Application for Measuring Performance) project. LAMP takes real-time data from the
-				MBTA network, turns it into performance metrics, and makes the results public for anyone to use.
-				This project aims to provide similar data for Chicago transit.
-			</p>
-		</div>
+<section class="mx-auto max-w-[82.5rem] px-6 py-16 sm:px-12 sm:py-22">
+	<div class="max-w-[35rem]">
+		<p class="text-xs font-medium text-ink-muted">An open archive of CTA stop events</p>
+		<h1 class="mt-5 font-display text-7xl leading-[0.9] sm:text-8xl lg:text-[7.5rem]">
+			Chicago LAMP
+		</h1>
+		<p class="mt-9 text-2xl leading-snug font-medium text-ink-primary sm:text-3xl">
+			A daily record of CTA bus and 'L' train arrivals.
+		</p>
+		<p class="mt-6 max-w-[32.5rem] leading-relaxed text-ink-secondary sm:text-lg">
+			Chicago LAMP is modelled on the
+			<a
+				href={MBTA_LAMP_URL}
+				target="_blank"
+				rel="noopener noreferrer"
+				class="text-ink-primary underline decoration-accent decoration-1 underline-offset-3 hover:text-accent"
+			>
+				MBTA's LAMP
+			</a>
+			(Lightweight Application for Measuring Performance) project. LAMP takes real-time data from the
+			MBTA network, turns it into performance metrics, and makes the results public for anyone to use.
+			This project aims to provide similar data for Chicago transit.
+		</p>
 	</div>
 </section>
 
-<style>
-	/* Past 1920 pixels wide, the home page's type and column grow gently, to a quarter
-	   larger at 3840. Everything on it is sized in rem, and the map keeps its place against
-	   the column, so the text and the map keep their 1080p proportions while the rest of a
-	   wide screen shows more of the city. */
-	:global(html:has(.home)) {
-		font-size: clamp(100%, 100% + (100vw - 1920px) / 480, 125%);
-	}
-</style>
+<NetworkSection />
