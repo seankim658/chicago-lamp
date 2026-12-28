@@ -1,5 +1,6 @@
 <script lang="ts">
 	import NetworkSection from '#lib/home/NetworkSection.svelte';
+	import TrainSection from '#lib/home/TrainSection.svelte';
 
 	const MBTA_LAMP_URL = 'https://performancedata.mbta.com/';
 </script>
@@ -37,5 +38,7 @@
 		</p>
 	</div>
 </section>
+
+<TrainSection />
 
 <NetworkSection />

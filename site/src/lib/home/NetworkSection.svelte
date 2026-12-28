@@ -7,41 +7,16 @@
 	 * without a map the whole section goes, since its words describe the map.
 	 */
 	import { onMount } from 'svelte';
+	import { BuiltFile } from './built-file.svelte.ts';
 	import RouteMap from './RouteMap.svelte';
-	import { parseRouteMap, type RouteMap as RouteMapData } from './route-map.ts';
+	import { parseRouteMap } from './route-map.ts';
 
-	// The build may not write the file, so it can't be named as a typed static asset.
-	// The site is served from the domain root.
-	const MAP_URL = '/map.json';
+	const map = new BuiltFile('/map.json', parseRouteMap);
 
-	let routeMap = $state<RouteMapData | null>(null);
-	let missing = $state(false);
-
-	onMount(() => {
-		const controller = new AbortController();
-		showMap(controller.signal);
-		return () => controller.abort();
-	});
-
-	async function showMap(signal: AbortSignal): Promise<void> {
-		try {
-			routeMap = await fetchMap(signal);
-			missing = routeMap === null;
-		} catch (error) {
-			if (!signal.aborted) {
-				missing = true;
-				console.warn('The home page map could not be loaded.', error);
-			}
-		}
-	}
-
-	async function fetchMap(signal: AbortSignal): Promise<RouteMapData | null> {
-		const response = await fetch(MAP_URL, { signal });
-		return response.ok ? parseRouteMap(await response.json()) : null;
-	}
+	onMount(() => map.load());
 </script>
 
-{#if !missing}
+{#if !map.missing}
 	<section aria-labelledby="map-title" class="overflow-hidden bg-surface-sunken">
 		<div
 			class="mx-auto flex max-w-[82.5rem] flex-col gap-10 px-6 py-16 sm:px-12 sm:py-22 lg:flex-row lg:justify-between lg:gap-18"
@@ -59,9 +34,9 @@
 					most stations.
 				</p>
 			</div>
-			<div class={['w-full max-w-[45rem]', routeMap === null && 'aspect-2/3']}>
-				{#if routeMap}
-					<RouteMap {routeMap} />
+			<div class={['w-full max-w-[45rem]', map.content === null && 'aspect-2/3']}>
+				{#if map.content}
+					<RouteMap routeMap={map.content} />
 				{/if}
 			</div>
 		</div>
