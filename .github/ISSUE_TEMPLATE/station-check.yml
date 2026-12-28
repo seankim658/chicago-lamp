@@ -6,7 +6,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        Thanks for recording trains. We compare your times with the times our archive worked out, to see how close they are.
+        Recorded times are compared with the archive's times to measure their accuracy.
 
         This issue is public, and your GitHub account name shows on it.
   - type: textarea
@@ -19,7 +19,7 @@ body:
   - type: textarea
     id: notes
     attributes:
-      label: Anything we should know
+      label: Notes
       description: For example, a train you missed or tapped late. Leave it empty if there's nothing.
     validations:
       required: false

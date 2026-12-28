@@ -2,7 +2,7 @@
 	import CoverageFigure from '#lib/docs/figures/CoverageFigure.svelte';
 </script>
 
-# What can go missing
+# Missing data
 
 CTA's feeds only show the present, so a position that wasn't collected when CTA showed it is gone for good. This page lists every way that happens, and how each loss is noticed.
 

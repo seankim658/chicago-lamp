@@ -1,4 +1,4 @@
-# What we never guess
+# Null values
 
 Where the feeds can't support a value, it is null. A null means "not known", never "zero" or "didn't happen". Each rule below is explained where it happens, and this list gathers them in one place.
 

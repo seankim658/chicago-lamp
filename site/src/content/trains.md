@@ -4,7 +4,7 @@
 	import TrainHeadwayFigure from '#lib/docs/figures/TrainHeadwayFigure.svelte';
 </script>
 
-# Trains, step by step
+# Train arrivals
 
 Each night, one service date of train reports becomes one file of rail events, with a row for each trip at each station it arrived at. A report is one position Train Tracker gave for one train.
 

@@ -2,7 +2,7 @@ import { heading_slug } from 'mdsvex';
 import { describe, expect, it } from 'vitest';
 import { stepsIn, stepWithId } from './steps.ts';
 
-const PAGE = `# Buses, step by step
+const PAGE = `# Bus stop times
 
 Each night, pings become events.
 

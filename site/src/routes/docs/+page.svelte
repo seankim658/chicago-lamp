@@ -4,13 +4,9 @@
 	import PipelineFigure from '#lib/docs/PipelineFigure.svelte';
 </script>
 
-<p class="text-xs font-medium text-accent">Documentation</p>
-<h1 class="mt-4 max-w-[51rem] text-[2.75rem] leading-none sm:text-[4rem]">
-	How the archive is built
-</h1>
+<h1 class=" max-w-[51rem] text-[2.75rem] leading-none sm:text-[4rem]">Documentation</h1>
 <p class="mt-6 max-w-[40rem] text-lg leading-normal text-ink-secondary sm:text-[1.3125rem]">
-	How the archive is built from CTA's feeds, what each file holds, and what the data can and can't
-	tell you.
+	How the data is collected and processed, what each file contains, and its limits.
 </p>
 
 <div class="mt-16 sm:mt-18">

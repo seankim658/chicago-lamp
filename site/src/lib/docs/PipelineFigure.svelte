@@ -19,29 +19,29 @@
 		{
 			title: 'Collect',
 			when: 'Every 30 seconds',
-			body: "A collector asks CTA's feeds for the position of every vehicle. Each answer is saved exactly as CTA sent it.",
-			pageTitle: 'Where the data comes from',
+			body: "Vehicle positions are polled from CTA's feeds. Each response is saved unchanged.",
+			pageTitle: 'Data sources',
 			href: resolve('/docs/[slug]', { slug: 'data-sources' })
 		},
 		{
 			title: 'Pack',
 			when: 'Each night',
-			body: "The day's saved answers are packed into one file per feed. Only answers judged ok are packed, so an error message can never be read as valid data.",
-			pageTitle: 'What can go missing',
+			body: "The day's responses are packed into one file per feed. Only valid responses are packed.",
+			pageTitle: 'Missing data',
 			href: resolve('/docs/[slug]', { slug: 'missing-data' })
 		},
 		{
 			title: 'Find stop times',
 			when: 'Each night',
-			body: "Bus pings and train reports become one row for each trip at each stop it passed. Each time names how it was found, and is null when the reports can't support it.",
-			pageTitle: 'Buses, step by step',
+			body: "Positions are turned into one row per trip per stop. Each time records the method used, and is null when it can't be determined.",
+			pageTitle: 'Bus stop times',
 			href: resolve('/docs/[slug]', { slug: 'buses' })
 		},
 		{
 			title: 'Check',
 			when: 'Before storing',
-			body: "Every arrival must come no later than its departure, and every trip's times must keep going forward. A file that breaks a rule is not stored, and the day's earlier file is kept.",
-			pageTitle: 'Buses, step by step',
+			body: "Each file is checked before it is stored. For example, an arrival can't be later than its departure, and a trip's times can't go backwards. If a check fails, the day's earlier file is kept.",
+			pageTitle: 'Bus stop times',
 			href: resolve('/docs/[slug]', { slug: 'buses' })
 		}
 	];
@@ -51,8 +51,8 @@
 
 <section aria-labelledby="pipeline-title" class="border-t-2 border-ink-primary pt-2">
 	<div class="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2">
-		<h2 id="pipeline-title" class="text-2xl">From a feed to a file</h2>
-		<p class="text-[0.8125rem] text-ink-muted">Choose a step to see what it does.</p>
+		<h2 id="pipeline-title" class="text-2xl">Processing steps</h2>
+		<p class="text-[0.8125rem] text-ink-muted">Select a step for details.</p>
 	</div>
 
 	<ol class="mt-7 grid grid-cols-2 gap-3 lg:grid-cols-4">
@@ -81,7 +81,7 @@
 		{#each STEPS as step, index (step.title)}
 			<div
 				class={[
-					'flex flex-wrap items-end justify-between gap-x-12 gap-y-4 rounded-lg border border-line-subtle bg-surface-raised px-6 py-6 [grid-area:1/1] sm:px-7',
+					'flex flex-wrap content-start items-start justify-between gap-x-12 gap-y-4 rounded-lg border border-line-subtle bg-surface-raised px-6 py-6 [grid-area:1/1] sm:px-7',
 					selected !== index && 'invisible'
 				]}
 			>
@@ -103,7 +103,7 @@
 		{/each}
 	</div>
 	<p class="mt-3.5 text-[0.8125rem] text-ink-muted">
-		Every step after collection can be rerun from the saved answers, so a mistake found later can be
-		fixed for every day already collected.
+		Stop times can be recalculated for any date from the packed files. Packing can be rerun for 180
+		days, until the raw responses are deleted.
 	</p>
 </section>

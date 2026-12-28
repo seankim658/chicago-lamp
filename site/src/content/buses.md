@@ -5,7 +5,7 @@
 	import StopTimingFigure from '#lib/docs/figures/StopTimingFigure.svelte';
 </script>
 
-# Buses, step by step
+# Bus stop times
 
 Each night, one service date of bus pings becomes one file of bus events, with a row for each journey at each stop it passed. A ping is one position Bus Tracker reported for one bus.
 

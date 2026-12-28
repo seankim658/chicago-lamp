@@ -1,4 +1,4 @@
-# Every rule and number
+# Rules and constants
 
 Every number the rules in this guide use, in plain words, beside the file and the line of code that sets it.
 

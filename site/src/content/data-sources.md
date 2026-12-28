@@ -2,7 +2,7 @@
 	import PollFigure from '#lib/docs/figures/PollFigure.svelte';
 </script>
 
-# Where the data comes from
+# Data sources
 
 Everything comes from CTA's public developer feeds and the schedule CTA publishes. Nothing comes from rider apps, websites or any other source.
 
@@ -26,7 +26,7 @@ Polls run on the clock, at :00 and :30 of every minute. Bus Tracker answers for 
 
 <PollFigure />
 
-Each night the GTFS-Realtime vehicle positions and trip updates are packed into daily files, as Bus Tracker's and Train Tracker's answers are. The vehicle positions name the scheduled trip each bus and train is running (see [buses](buses.md#7-match-to-ctas-schedule)). The trip updates name the trips CTA cancelled (see [What can go missing](missing-data.md#how-the-archive-checks-itself)). Trip updates are packed from the polls on the quarter hour only, so the first days, when they were polled every minute, look like the rest.
+Each night the GTFS-Realtime vehicle positions and trip updates are packed into daily files, as Bus Tracker's and Train Tracker's answers are. The vehicle positions name the scheduled trip each bus and train is running (see [buses](buses.md#7-match-to-ctas-schedule)). The trip updates name the trips CTA cancelled (see [Missing data](missing-data.md#how-the-archive-checks-itself)). Trip updates are packed from the polls on the quarter hour only, so the first days, when they were polled every minute, look like the rest.
 
 ## How long answers are kept
 
