@@ -171,7 +171,7 @@
 						: 'calc(-50% - 0.5rem)'})"
 					style:--tw-ring-color={chart.line.color}
 				>
-					Then {bunch.arrivals.length} trains in {bunchMinutes} minutes
+					{bunch.arrivals.length} trains in {bunchMinutes} minutes
 				</span>
 				<span
 					class="absolute bg-ink-primary px-2 py-0.5 font-semibold whitespace-nowrap text-ink-inverse"
@@ -179,7 +179,7 @@
 					style:top={down(station.seconds)}
 					style:transform="translate(-50%, {picked === 0 ? '0.75rem' : 'calc(-100% - 0.75rem)'})"
 				>
-					{waitMinutes(shown.longest)} minutes with no train
+					{waitMinutes(shown.longest)} minutes between trains
 				</span>
 			</div>
 
@@ -202,11 +202,9 @@
 
 <p aria-live="polite" class="mt-5 text-lg leading-snug sm:text-xl">
 	<strong class="font-semibold">
-		At {station.name}, trains came between {waitMinutes(shown.shortest)} and {waitMinutes(
-			shown.longest
-		)} minutes apart.
+		{station.name}: {waitMinutes(shown.shortest)} to {waitMinutes(shown.longest)} minutes between trains.
 	</strong>
-	Each dot is a train reaching {station.name}.
+	Each dot is one arrival.
 </p>
 
 <style>

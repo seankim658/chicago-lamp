@@ -22,16 +22,15 @@
 			class="mx-auto flex max-w-[82.5rem] flex-col gap-10 px-6 py-16 sm:px-12 sm:py-22 lg:flex-row lg:justify-between lg:gap-18"
 		>
 			<div class="relative z-10 max-w-[27.5rem]">
-				<h2 id="map-title" class="text-5xl leading-[0.95] sm:text-6xl lg:text-7xl">
-					The whole city, bus and rail
-				</h2>
+				<h2 id="map-title" class="text-5xl leading-[0.95] sm:text-6xl lg:text-7xl">Network map</h2>
 				<p class="mt-6">
-					Buses and trains are asked for their positions every 30 seconds, around the clock. The
-					grey lines are bus routes, wider where more buses run, and the dots are bus stops.
+					Shows the 'L' lines, bus routes and bus stops in CTA's schedule. Grey lines are bus
+					routes, and wider lines have more weekday trips. Dots are bus stops. Bus and train
+					positions are polled every 30 seconds.
 				</p>
 				<p class="mt-4">
-					The Yellow Line has no arrivals yet, because CTA's feed drops its trains before they reach
-					most stations.
+					The Yellow Line has no arrival data. CTA's feed drops its trains before they reach most
+					stations.
 				</p>
 			</div>
 			<div class={['w-full max-w-[45rem]', map.content === null && 'aspect-2/3']}>

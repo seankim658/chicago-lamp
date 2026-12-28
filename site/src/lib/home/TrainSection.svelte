@@ -35,15 +35,15 @@
 						<span class="text-balance">{chartTitle(chart)}</span>
 					</h2>
 					<p class="max-w-[38rem]">
-						Each line is one train. It moves down the chart from station to station as time passes
-						from left to right.
+						Each line is one train. Time runs left to right and stations run top to bottom. Pick a
+						station to see its arrivals.
 					</p>
 				</div>
 				<TrainChart {chart} />
 				<p class="mt-2 max-w-[60rem] text-sm text-ink-secondary">
-					The chart runs from {chart.stations[0].name} to {chart.stations.at(-1)?.name}, since the
-					data has no arrival times for these trains at the ends of the line. Where a train has no
-					time at a station, its line runs straight to the next one.
+					Shows {chart.stations[0].name} to {chart.stations.at(-1)?.name}. The data has no arrival
+					times for these trains at the ends of the line. Where a time is missing, the line runs
+					straight to the next station. Unknown gaps between trains are not counted.
 				</p>
 			</div>
 		{/if}

@@ -18,7 +18,7 @@
 					Chicago LAMP
 				</a>
 				<p class="mt-1 text-sm text-ink-muted">
-					An open archive of observed CTA bus and 'L' train stop events.
+					An archive of observed CTA bus and 'L' train stop events.
 				</p>
 			</div>
 

@@ -25,7 +25,7 @@
 
 <div class="rounded-[10px] bg-surface-code px-6 py-5 text-[#f1f1ef]">
 	<div class="mb-3.5 flex items-center justify-between gap-4">
-		<h2 class="font-sans text-sm font-semibold">Query a file in place with DuckDB</h2>
+		<h2 class="font-sans text-sm font-semibold">Query a file with DuckDB</h2>
 		<button
 			type="button"
 			onclick={copy}
@@ -36,7 +36,8 @@
 	</div>
 	<pre class="overflow-x-auto font-mono text-[0.8125rem] leading-relaxed">{query}</pre>
 	<p class="mt-3.5 text-[0.8125rem] text-[#c4c4c0]">
-		No sign-in or key. Every file is also listed with its row count and coverage in
-		<a href={MANIFEST_URL} rel="external" class="underline hover:no-underline">index.json</a>.
+		No key needed.
+		<a href={MANIFEST_URL} rel="external" class="underline hover:no-underline">index.json</a> lists every
+		file with its row count and coverage.
 	</p>
 </div>

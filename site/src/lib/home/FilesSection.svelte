@@ -41,24 +41,22 @@
 	class="mx-auto flex max-w-[82.5rem] flex-col gap-10 px-6 py-16 sm:px-12 sm:py-26 lg:flex-row lg:gap-20"
 >
 	<div class="lg:w-[27.5rem] lg:flex-none">
-		<h2 id="files-title" class="text-5xl leading-[0.95] sm:text-6xl lg:text-7xl">
-			A new day of files each morning
-		</h2>
+		<h2 id="files-title" class="text-5xl leading-[0.95] sm:text-6xl lg:text-7xl">Daily files</h2>
 		<p class="mt-6">
-			Each day has one file for buses and one for trains, with a row for each stop seen on each
-			trip.
+			Each service date has one bus events file and one rail events file. Each row is one stop on
+			one observed trip.
 			{#if day}
-				The files for {longDate(day.date)} hold {formatCount(day.busEvents.rows)} bus rows and {formatCount(
+				The files for {longDate(day.date)} have {formatCount(day.busEvents.rows)} bus rows and {formatCount(
 					day.railEvents.rows
-				)} train rows.
+				)} rail rows.
 			{/if}
 		</p>
-		<p class="mt-4">A time the feeds can't support is left blank, never guessed.</p>
+		<p class="mt-4">Times that can't be determined from the feeds are null.</p>
 		<a
 			href={resolve('/data')}
 			class="mt-5 inline-block py-2 font-semibold underline decoration-accent underline-offset-4 hover:text-accent"
 		>
-			See every date
+			List all dates
 		</a>
 	</div>
 	<div class="min-w-0 flex-1">
