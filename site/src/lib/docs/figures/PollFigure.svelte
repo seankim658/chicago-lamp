@@ -27,7 +27,7 @@
 			Two minutes of polls
 		</span>
 		<span class="mt-1.5 block text-sm leading-normal text-ink-secondary">
-			Each bar is one call to Bus Tracker, from when it was asked to when CTA answered.
+			Each bar is one call to Bus Tracker, from request to response.
 		</span>
 	</figcaption>
 
@@ -60,15 +60,15 @@
 	>
 		<li class="flex items-center gap-1.5">
 			<span aria-hidden="true" class="block h-1 w-4 rounded-[1px] bg-ink-primary"></span>
-			An answered call
+			Successful call
 		</li>
 		<li class="flex items-center gap-1.5">
 			<span aria-hidden="true" class="block h-1 w-4 rounded-[1px] bg-accent"></span>
-			A failed call
+			Failed call
 		</li>
 		<li class="flex items-center gap-1.5">
 			<span aria-hidden="true" class="block h-3.5 w-px bg-line-default"></span>
-			A poll's time
+			Poll time
 		</li>
 	</ul>
 
@@ -107,7 +107,5 @@
 			{/each}
 		</tbody>
 	</table>
-	<p class="mt-3.5 text-xs text-ink-muted">
-		Made-up calls, drawn to show the rule. Not measured data.
-	</p>
+	<p class="mt-3.5 text-xs text-ink-muted">Example data, not measured.</p>
 </figure>

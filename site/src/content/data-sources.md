@@ -4,55 +4,61 @@
 
 # Data sources
 
-Everything comes from CTA's public developer feeds and the schedule CTA publishes. Nothing comes from rider apps, websites or any other source.
+All data comes from CTA's public developer feeds and its published GTFS schedule. No other source is used.
 
-## The live feeds
+## Live feeds
 
-A collector on one server asks CTA's feeds for the position of every vehicle, around the clock.
+One server polls these feeds around the clock.
 
-| Feed                            | What it gives                                                                                                                                   | How often it's asked                                  |
-| ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------- |
-| Bus Tracker vehicles            | Every bus in service: its route, its pattern, how far along the pattern it is, and the time Bus Tracker stamped on that position, to the second | Every 30 seconds                                      |
-| Train Tracker positions         | Every 'L' train: its line, run number, destination, the station it's heading for, and the time Train Tracker stamped on that position           | Every 30 seconds                                      |
-| Bus Tracker patterns            | The stops of one version of a route, and how far along it each stop is                                                                          | The first time a bus is seen on that version each day |
-| Bus Tracker routes              | The list of bus routes                                                                                                                          | Every 6 hours                                         |
-| GTFS-Realtime vehicle positions | Every bus and train in service, with the scheduled trip CTA says it is running. Bus positions here arrive later than Bus Tracker's              | Every minute                                          |
-| GTFS-Realtime trip updates      | Predicted arrival times for each trip, and the trips CTA has cancelled or added                                                                 | Every 15 minutes                                      |
-| GTFS-Realtime service alerts    | The service alerts CTA posts for riders                                                                                                         | Every 5 minutes                                       |
+| Feed | Contents | Polled |
+| --- | --- | --- |
+| Bus Tracker vehicles | Each bus in service: route, pattern, distance along the pattern, and the time of the position, to the second | Every 30 seconds |
+| Train Tracker positions | Each 'L' train: line, run number, destination, next station, and the time of the position | Every 30 seconds |
+| Bus Tracker patterns | The stops on a pattern and the distance along it to each stop | When a pattern is first seen each day |
+| Bus Tracker routes | The list of bus routes | Every 6 hours |
+| GTFS-Realtime vehicle positions | Each bus and train in service, with the scheduled trip it is running. Bus positions arrive later here than in Bus Tracker | Every minute |
+| GTFS-Realtime trip updates | Predicted arrival times, and cancelled or added trips | Every 15 minutes |
+| GTFS-Realtime service alerts | CTA's rider alerts | Every 5 minutes |
 
-A pattern is one version of a bus route, such as the short turn of a route or a detour. Buses report how far along their pattern they are, so the patterns are what turn those distances into stops.
+A pattern is one version of a bus route, such as a short turn or a detour. Buses report their distance along a pattern, and the pattern's stop list converts that distance into stops.
 
-Polls run on the clock, at :00 and :30 of every minute. Bus Tracker answers for at most 10 routes per call, so each bus poll is about 13 calls, made at the same time.
+Positions are polled at :00 and :30 of every minute. Bus Tracker accepts up to 10 routes per call, so each bus poll makes about 13 calls at the same time.
 
 <PollFigure />
 
-Each night the GTFS-Realtime vehicle positions and trip updates are packed into daily files, as Bus Tracker's and Train Tracker's answers are. The vehicle positions name the scheduled trip each bus and train is running (see [buses](buses.md#7-match-to-ctas-schedule)). The trip updates name the trips CTA cancelled (see [Missing data](missing-data.md#how-the-archive-checks-itself)). Trip updates are packed from the polls on the quarter hour only, so the first days, when they were polled every minute, look like the rest.
+GTFS-Realtime vehicle positions give the scheduled trip each vehicle is running (see [Bus stop times](buses.md#7-match-to-ctas-schedule)). Trip updates give the trips CTA cancelled (see [Missing data](missing-data.md#how-the-archive-checks-itself)). Only trip updates from quarter-hour polls are packed. They were polled every minute for the first few days, so this keeps every day consistent.
 
-## How long answers are kept
+## Retention
 
-Each answer is saved exactly as CTA sent it, before anything reads it, and is never changed afterwards. Each night the day's answers are packed into daily files, which are kept for good (see [What compaction keeps](missing-data.md#what-compaction-keeps)).
+| Data | Kept |
+| --- | --- |
+| Raw responses | 180 days |
+| Raw service alerts | No expiry, because they are not packed into daily files |
+| Daily packed files | No expiry |
+| Coverage log | No expiry |
+| Schedule versions | No expiry |
 
-The answers themselves are deleted after 180 days, since they take up more space than everything built from them. Service alerts are the exception. They aren't packed into daily files, so their answers are all kept.
+Raw responses are saved before processing and never changed. They are packed into daily files each night (see [Missing data](missing-data.md#what-compaction-keeps)). Packing errors can be corrected only while the raw responses are kept. Stop times are calculated from the packed files, so they can be recalculated for any date.
 
-A mistake in how the answers were packed can be fixed only while they are kept. Every later step reads the daily files, so a mistake in how times are worked out can be fixed for any day already collected.
+## Coverage log
 
-Every attempt at a call also gets a row in a coverage log, saying when it was asked, when CTA answered, and how it went.
+Every call attempt adds a row to the coverage log, with the request time, response time and outcome.
 
-| Outcome          | Meaning                                                                                                              |
-| ---------------- | -------------------------------------------------------------------------------------------------------------------- |
-| ok               | A valid answer. Bus Tracker's "no data found" for a route with no buses out counts as ok, since it is a true answer. |
-| CTA error        | CTA answered, but with an error message of its own                                                                   |
-| HTTP error       | CTA's server answered with an error code                                                                             |
-| Timeout          | CTA took more than 10 seconds to connect, or to send the next part of its answer                                     |
-| Connection error | The connection failed before any answer                                                                              |
-| Unreadable       | The answer couldn't be read as the format asked for                                                                  |
+| Outcome | Meaning |
+| --- | --- |
+| ok | Valid response. Bus Tracker's "no data found" for a route with no buses counts as ok. |
+| CTA error | CTA returned an error message |
+| HTTP error | CTA's server returned an error code |
+| Timeout | More than 10 seconds to connect or to send the next part of the response |
+| Connection error | The connection failed before a response |
+| Unreadable | The response could not be read in the requested format |
 
-A call that isn't ok is tried once more, if there is time before the next poll. A retry must start at least 10 seconds before the next poll, so on a feed polled every 30 seconds it can start up to 20 seconds after its poll time. When a poll runs past the next poll's time, that next poll is skipped rather than run late. The positions it would have seen are lost, since the feeds only ever show the present.
+A failed call is retried once, if the retry can start at least 10 seconds before the next poll. For a feed polled every 30 seconds, that is within 20 seconds of the poll time. If a poll is still running when the next one is due, the next one is skipped. Its positions are lost, because the feeds only report current positions.
 
-Answers are saved first on the server's own disk, then copied to cloud storage every 5 minutes and checked. A copy on the server is deleted only once it is safely stored and over a week old, so an outage at the storage provider loses nothing.
+Responses are saved to the server's disk, then copied to cloud storage every 5 minutes and verified. The server's copy is deleted once the upload is verified and the file is more than 7 days old.
 
-## The schedule
+## Schedule
 
-CTA's schedule, in the GTFS format, is downloaded every 6 hours, and each new version is kept for good. Each day uses the version that was in effect that day, which is not always the newest, since CTA can post a version before it starts.
+CTA's GTFS schedule is downloaded every 6 hours, and each new version is stored. Each date uses the version in effect on that date, which may not be the newest, because CTA can publish a version before it starts.
 
-The schedule turns the IDs CTA's feeds use into GTFS IDs, gives each matched trip its scheduled times, and counts how many trips were planned. It is never used to fill in a time the feeds didn't show.
+The schedule is used to convert feed IDs to GTFS IDs, add scheduled times to matched trips, and count scheduled trips. It is not used to fill in missing times.

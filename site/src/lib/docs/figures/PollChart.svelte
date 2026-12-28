@@ -93,7 +93,7 @@
 			font-size={layout.noteSize}
 			class="fill-ink-primary font-semibold"
 		>
-			CTA answers slowly
+			Slow responses
 		</text>
 		<text
 			x={x(skippedTime) + 6}

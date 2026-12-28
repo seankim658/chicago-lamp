@@ -153,7 +153,5 @@
 			{/each}
 		</tbody>
 	</table>
-	<p class="mt-3.5 text-xs text-ink-muted">
-		Made-up buses, drawn to show the rule. Not measured data.
-	</p>
+	<p class="mt-3.5 text-xs text-ink-muted">Example data, not measured.</p>
 </figure>

@@ -83,13 +83,13 @@ function notesOn(polls: readonly Poll[], index: number): string[] {
 	if (poll.calls.length === 0) {
 		const before = polls[index - 1];
 		return [
-			`The ${clock(before.time)} poll's last answer came at ${clock(lastAnswer(before))}, after the next poll's time, so the ${clock(poll.time)} poll is skipped and the positions it would have seen are lost.`
+			`The ${clock(before.time)} poll's last response came at ${clock(lastAnswer(before))}, after the next poll's time, so the ${clock(poll.time)} poll is skipped and the positions it would have seen are lost.`
 		];
 	}
 	return poll.calls
 		.filter((call) => call.retry)
 		.map(
 			(call) =>
-				`At the ${clock(poll.time)} poll one call timed out. Its retry starts at ${clock(call.asked)}, within ${RETRY_WINDOW_SECONDS} seconds of the poll time, and is answered.`
+				`At the ${clock(poll.time)} poll one call timed out. Its retry starts at ${clock(call.asked)}, within ${RETRY_WINDOW_SECONDS} seconds of the poll time, and succeeds.`
 		);
 }
