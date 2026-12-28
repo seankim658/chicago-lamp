@@ -45,7 +45,7 @@
 	<title>Data · Chicago LAMP</title>
 	<meta
 		name="description"
-		content="Download Chicago LAMP's daily Parquet files of observed CTA bus and 'L' stop events, or query them in place."
+		content="Daily Parquet files of observed CTA bus and 'L' stop events, with coverage for each date."
 	/>
 </svelte:head>
 
@@ -54,9 +54,8 @@
 		<div class="max-w-[42.5rem] flex-[1_1_32rem]">
 			<h1 class="text-[2.75rem] leading-none sm:text-[4rem]">Data</h1>
 			<p class="mt-4 text-lg leading-relaxed text-ink-secondary sm:text-xl">
-				One Parquet file of observed stop events per mode for each service date, free to download or
-				query in place. The newest three dates are rebuilt every night, so a file can change for up
-				to three days after its date.
+				Each service date has one Parquet file of stop events per mode, and one of trip coverage.
+				The newest three dates are rebuilt every night, so those files can change.
 			</p>
 		</div>
 		{#if manifest && dates.length > 0}
@@ -81,18 +80,14 @@
 		<p class="text-ink-secondary" aria-live="polite">Loading the list of files…</p>
 	{:else if !result.ok}
 		<div class="rounded-[10px] border border-line-default bg-surface-raised px-6 py-5" role="alert">
-			<p class="font-medium">The files can't be listed right now.</p>
+			<p class="font-medium">The file list could not be loaded.</p>
 			<p class="mt-1 text-sm text-ink-secondary">{result.reason}</p>
 			<p class="mt-3 text-sm">
-				The files are still at <a
-					href={DATA_URL}
-					rel="external"
-					class="text-accent hover:underline"
-				>
+				Files are served from <a href={DATA_URL} rel="external" class="text-accent hover:underline">
 					{DATA_URL}
-				</a>, and
-				<a href={MANIFEST_URL} rel="external" class="text-accent hover:underline">index.json</a> lists
-				them.
+				</a>
+				and listed in
+				<a href={MANIFEST_URL} rel="external" class="text-accent hover:underline">index.json</a>.
 			</p>
 		</div>
 	{:else if manifest}
@@ -104,11 +99,11 @@
 			{/if}
 			<div class="flex flex-[1_1_20rem] flex-col gap-4">
 				<div class="rounded-[10px] border border-line-default bg-surface-raised px-6 py-5">
-					<h2 class="mb-2 font-sans text-sm font-semibold">Whose data this is</h2>
+					<h2 class="mb-2 font-sans text-sm font-semibold">Data source</h2>
 					<p class="text-sm leading-relaxed text-ink-secondary">{manifest.notice}</p>
 				</div>
 				<div class="rounded-[10px] border border-line-default bg-surface-raised px-6 py-5">
-					<h2 class="mb-2.5 font-sans text-sm font-semibold">Read more</h2>
+					<h2 class="mb-2.5 font-sans text-sm font-semibold">Reference</h2>
 					<ul class="flex flex-col gap-2 text-sm">
 						<li>
 							<a
@@ -116,7 +111,7 @@
 								class="text-accent hover:underline"
 							>
 								Data dictionary
-							</a>, every column and time method
+							</a>: columns and time methods
 						</li>
 						<li>
 							<a
@@ -124,7 +119,7 @@
 								class="text-accent hover:underline"
 							>
 								Missing data
-							</a>, what coverage counts
+							</a>: how coverage is counted
 						</li>
 						<li>
 							<a href="{DATA_URL}/NOTICE.txt" rel="external" class="text-accent hover:underline">
@@ -141,31 +136,32 @@
 		</section>
 
 		{#if dates.length === 0}
-			<p class="text-ink-secondary">Nothing is published yet.</p>
+			<p class="text-ink-secondary">No files published.</p>
 		{:else}
 			<section class="flex flex-col gap-4">
 				<div class="flex flex-wrap items-baseline justify-between gap-3">
 					<h2 class="text-4xl">Last {RECENT_DAYS} days</h2>
 					<p class="text-sm text-ink-secondary">
-						Coverage is the share of scheduled polls that succeeded in the date's service hours.
+						Coverage is the percentage of scheduled polls that succeeded during the date's service
+						hours.
 					</p>
 				</div>
 				<div class="overflow-hidden rounded-[10px] border border-line-default bg-surface-raised">
 					<DateTable dates={split.recent} {newest} />
 				</div>
 				<p class="max-w-[47.5rem] text-[0.8125rem] leading-relaxed text-ink-muted">
-					Bus service dates run from 3 a.m. to 3 a.m. Chicago time, and rail dates from midnight to
-					midnight. A trips file counts, for each route, direction and 3-hour block, the trips CTA
-					scheduled and how many were seen or cancelled. Rail trips leave out the Yellow Line. Times
-					are UTC in the files and Chicago time on this page.
+					Bus service dates run from 3 a.m. to 3 a.m. Chicago time. Rail service dates run from
+					midnight to midnight. Trips files count scheduled, seen and cancelled trips by route,
+					direction and 3-hour block. Rail trips files exclude the Yellow Line. Times are UTC in the
+					files and Chicago time on this page.
 				</p>
 			</section>
 
 			<section class="flex flex-col gap-4">
 				<div class="flex flex-wrap items-baseline justify-between gap-3">
-					<h2 class="text-4xl">Coverage over the year</h2>
+					<h2 class="text-4xl">Coverage by date</h2>
 					<p class="text-sm text-ink-secondary">
-						Each date is shaded by the lowest coverage of the mode's feeds.
+						Shaded by the lowest coverage among the mode's feeds.
 					</p>
 				</div>
 				<div

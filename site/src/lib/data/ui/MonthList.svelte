@@ -36,7 +36,7 @@
 			</details>
 		{/each}
 		<p class="bg-surface-page px-5 py-3 text-xs text-ink-muted">
-			Each figure is the month's lowest day for that feed.
+			Percentages are the lowest daily coverage in the month.
 		</p>
 	</div>
 </div>
