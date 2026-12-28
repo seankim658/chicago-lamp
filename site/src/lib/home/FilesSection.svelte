@@ -15,6 +15,8 @@
 
 	/** A file to query until the newest is known, so the example always works. */
 	const EXAMPLE_PATH = 'bus/events/2026-12-23.parquet';
+	const TEXT_LINK =
+		'py-2 font-semibold underline decoration-accent underline-offset-4 hover:text-accent';
 
 	let day = $state.raw<PublishedDay | null>(null);
 
@@ -52,12 +54,12 @@
 			{/if}
 		</p>
 		<p class="mt-4">Times that can't be determined from the feeds are null.</p>
-		<a
-			href={resolve('/data')}
-			class="mt-5 inline-block py-2 font-semibold underline decoration-accent underline-offset-4 hover:text-accent"
-		>
-			List all dates
-		</a>
+		<p class="mt-5 flex flex-wrap gap-x-8">
+			<a href={resolve('/data')} class={TEXT_LINK}>List all dates</a>
+			<a href={resolve('/docs/[slug]', { slug: 'data-dictionary' })} class={TEXT_LINK}>
+				Data dictionary
+			</a>
+		</p>
 	</div>
 	<div class="min-w-0 flex-1">
 		<QueryExample path={day?.busEvents.path ?? EXAMPLE_PATH} />

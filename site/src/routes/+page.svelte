@@ -60,12 +60,14 @@
 			Performance). It uses LAMP's column names where CTA data allows. It is not affiliated with the
 			MBTA or CTA.
 		</p>
-		<p class="mt-4 flex flex-wrap gap-x-8">
-			<a href={MBTA_LAMP_URL} target="_blank" rel="noopener noreferrer" class={TEXT_LINK}>
+		<p class="mt-4">
+			<a
+				href={MBTA_LAMP_URL}
+				target="_blank"
+				rel="noopener noreferrer"
+				class="inline-block {TEXT_LINK}"
+			>
 				MBTA LAMP
-			</a>
-			<a href={resolve('/docs/[slug]', { slug: 'data-dictionary' })} class={TEXT_LINK}>
-				Data dictionary
 			</a>
 		</p>
 	</div>
