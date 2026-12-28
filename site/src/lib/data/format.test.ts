@@ -6,8 +6,10 @@ import {
 	dayRange,
 	duckdbQuery,
 	formatBytes,
+	formatCount,
 	formatPercent,
 	formatRows,
+	longDate,
 	monthLabel,
 	shortMonth
 } from './format.ts';
@@ -85,4 +87,12 @@ describe('duckdbQuery', () => {
 		expect(query).toMatch(/^SELECT route_id,/);
 		expect(query.trimEnd().endsWith(';')).toBe(true);
 	});
+});
+
+it('writes a count in full', () => {
+	expect(formatCount(1_072_084)).toBe('1,072,084');
+});
+
+it('writes a service date in full, without shifting it a day', () => {
+	expect(longDate('2026-12-01')).toBe('1 December 2026');
 });

@@ -1,5 +1,5 @@
 /**
- * How the data page writes sizes, counts, percentages, dates and times.
+ * How the site writes sizes, counts, percentages, dates and times.
  *
  * Service dates are calendar dates with no time zone, so they are formatted
  * in UTC to keep the reader's zone from shifting them a day. Times, such as
@@ -28,6 +28,12 @@ const dayMonth = new Intl.DateTimeFormat('en-GB', {
 const dayMonthYear = new Intl.DateTimeFormat('en-GB', {
 	day: 'numeric',
 	month: 'short',
+	year: 'numeric',
+	timeZone: 'UTC'
+});
+const dayLongMonthYear = new Intl.DateTimeFormat('en-GB', {
+	day: 'numeric',
+	month: 'long',
 	year: 'numeric',
 	timeZone: 'UTC'
 });
@@ -60,6 +66,11 @@ export function formatRows(rows: number): string {
 	return rows === 1 ? '1 row' : `${compact.format(rows)} rows`;
 }
 
+/** Write a count in full, such as "1,072,084". */
+export function formatCount(count: number): string {
+	return whole.format(count);
+}
+
 export function formatPercent(percent: number): string {
 	return `${percent.toFixed(2)}%`;
 }
@@ -67,6 +78,11 @@ export function formatPercent(percent: number): string {
 /** Label a service date, given as YYYY-MM-DD, such as "Fri 18 Dec". */
 export function dayLabel(date: string): string {
 	return weekdayDayMonth.format(utcDate(date));
+}
+
+/** Write a service date, given as YYYY-MM-DD, in full, such as "18 December 2026". */
+export function longDate(date: string): string {
+	return dayLongMonthYear.format(utcDate(date));
 }
 
 /** Name a month, given as YYYY-MM, such as "December 2026". */

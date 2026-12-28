@@ -6,6 +6,8 @@
  * negative ones, and null where the file gives none.
  */
 
+import { longDate } from '#lib/data/format.ts';
+
 export interface TrainChart {
 	readonly serviceDate: string;
 	readonly startHour: number;
@@ -68,13 +70,6 @@ const BUNCH_SIZE = 4;
 
 const COLOR = /^#[0-9A-F]{6}$/;
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
-
-const longDate = new Intl.DateTimeFormat('en-GB', {
-	day: 'numeric',
-	month: 'long',
-	year: 'numeric',
-	timeZone: 'UTC'
-});
 
 /**
  * Return the chart in `value`, or null when it isn't one, so a bad file shows no chart.
@@ -178,9 +173,8 @@ export function clockSpan(chart: TrainChart, from: number, to: number): string {
 /** Say what the chart shows, such as "Red Line trains toward 95th on 23 December 2026, 4 to 9 p.m.". */
 export function chartTitle(chart: TrainChart): string {
 	const { line, serviceDate, startHour, endHour } = chart;
-	const date = longDate.format(Date.parse(`${serviceDate}T00:00:00Z`));
 	const hours = `${clockHour(startHour)} to ${hourLabel(endHour)}`;
-	return `${line.name} Line trains toward ${line.toward} on ${date}, ${hours}`;
+	return `${line.name} Line trains toward ${line.toward} on ${longDate(serviceDate)}, ${hours}`;
 }
 
 function stationIndex(chart: TrainChart, name: string): number {
