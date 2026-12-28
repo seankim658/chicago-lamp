@@ -43,7 +43,7 @@
 	>
 		Back to your recordings
 	</button>
-	<h1 class="text-3xl leading-tight lg:text-4xl">Send us your file</h1>
+	<h1 class="text-3xl leading-tight lg:text-4xl">Send the file</h1>
 	<p
 		class="flex items-center gap-2 border border-line-default bg-surface-raised px-3 py-2.5 text-sm leading-snug text-feedback-success"
 	>
@@ -102,7 +102,8 @@
 			</div>
 		{:else}
 			<p class="text-sm leading-normal text-ink-secondary">
-				Once it's sent, you can clear these trains from this phone. Sent files aren't affected.
+				After sending, you can clear these recordings from this phone. This does not affect sent
+				files.
 			</p>
 			<button
 				type="button"

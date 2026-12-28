@@ -3,7 +3,7 @@
 	 * The version of the wording below. Change it with the wording, so everyone
 	 * who agreed to the old wording is asked again.
 	 */
-	export const CONSENT_VERSION = '2026-12-08';
+	export const CONSENT_VERSION = '2026-12-28';
 </script>
 
 <script lang="ts">
@@ -13,21 +13,22 @@
 </script>
 
 <div class="flex flex-1 flex-col gap-4 lg:max-w-xl">
-	<h1 class="text-3xl leading-tight lg:text-4xl">Help check our train times</h1>
+	<h1 class="text-3xl leading-tight lg:text-4xl">Record train arrivals</h1>
 	<p>
-		This page records the moment a train stops at your platform. We compare your times with the
-		times our archive worked out, to see how close they are.
+		This page records when a train stops at your platform. Recorded times are compared with the
+		archive's times to measure their accuracy.
 	</p>
 	<p>
-		We keep the platform, the line if you pick one, and the time of each tap. We don't keep your
-		name or where you are.
+		The file contains the platform, the line if you pick one, the time of each tap, and how far off
+		your phone's clock was. It does not contain your name or your phone's location.
 	</p>
 	<p>
-		You send us the file yourself, through a public GitHub issue. Your GitHub account name shows on
-		it. We may publish your times and what we learn from them.
+		You send the file yourself through a public GitHub issue, which shows your GitHub account name.
+		Your times and any results from them may be published.
 	</p>
 	<p class="text-sm text-ink-secondary">
-		Nothing leaves your phone until you send it. The page works without a signal once it has loaded.
+		Recordings stay on your phone until you send them. The page works without a signal once it has
+		loaded.
 	</p>
 
 	<label

@@ -37,7 +37,7 @@
 		{:else if status.kind === 'checking'}
 			Checking your phone's clock…
 		{:else if status.kind === 'offline'}
-			No signal, which is fine. Clock checked {status.ago}.
+			No signal. Clock checked {status.ago}.
 		{:else if status.kind === 'waiting'}
 			No signal yet. You can record once the clock is checked.
 		{:else}

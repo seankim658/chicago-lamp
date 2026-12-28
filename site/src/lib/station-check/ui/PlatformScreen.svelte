@@ -37,7 +37,7 @@
 <div class="flex flex-1 flex-col gap-4 lg:max-w-xl">
 	<StationBox name={station.name} changeLabel="Change station" onChange={onChangeStation} />
 	<h1 class="mt-1 text-3xl leading-tight lg:text-4xl">Which platforms can you see?</h1>
-	<p class="text-ink-secondary">Pick each platform where you can watch trains stop. One is fine.</p>
+	<p class="text-ink-secondary">Select each platform where you can see trains stop.</p>
 
 	<fieldset class="flex flex-col gap-2.5">
 		<legend class="sr-only">Platforms</legend>

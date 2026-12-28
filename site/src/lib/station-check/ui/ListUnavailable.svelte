@@ -25,11 +25,11 @@
 		},
 		missing: {
 			heading: 'No station list yet',
-			body: "This copy of the site was built without its list of stations, which happens when CTA's schedule can't be downloaded. The next build of the site should bring it back."
+			body: "This version of the site was built without a station list because CTA's schedule could not be downloaded or read."
 		},
 		invalid: {
 			heading: "The station list can't be read",
-			body: 'The list of stations on this copy of the site is damaged. The next build of the site should fix it.'
+			body: 'The station list in this version of the site is damaged.'
 		}
 	};
 
@@ -76,14 +76,13 @@
 		{retrying ? 'Trying again…' : 'Try again'}
 	</button>
 	<p class="text-center text-sm text-ink-secondary">
-		Still stuck?
 		<a
 			href={ISSUES_URL}
 			target="_blank"
 			rel="noopener noreferrer"
 			class="font-medium text-accent hover:text-accent-hover"
 		>
-			Tell us on GitHub
-		</a>.
+			Report a problem on GitHub
+		</a>
 	</p>
 </div>
