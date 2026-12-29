@@ -31,7 +31,7 @@ export const EXAMPLES: readonly Example[] = [
 		[150, 900],
 		[180, 1150]
 	]),
-	example('between', 'Worked out between pings', 'Worked out', [
+	example('between', 'Interpolated', 'Interpolated', [
 		[0, 150],
 		[30, 420],
 		[60, 760],
@@ -90,7 +90,7 @@ export function describe(item: Example): string {
 		const [from, to] = result.used;
 		return (
 			`No two pings fall within ${NEAR_FEET} feet of the stop. The bus passed it between the pings ` +
-			`at ${at(from)} and ${at(to)}, so its time is worked out in proportion to distance, ` +
+			`at ${at(from)} and ${at(to)}, so its time is interpolated by distance, ` +
 			`at ${clock(result.time)}.`
 		);
 	}

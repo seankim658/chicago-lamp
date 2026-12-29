@@ -21,7 +21,7 @@
 >
 	<figcaption>
 		<span class="block text-xl leading-snug font-semibold text-ink-primary sm:text-[1.375rem]">
-			How long since the bus before
+			Headway at one stop
 		</span>
 		<span class="mt-1.5 block text-sm leading-normal text-ink-secondary">
 			Each line is one bus on the same route and direction. The dashed line across them is one stop.
@@ -65,7 +65,7 @@
 			<svg aria-hidden="true" width="12" height="12" viewBox="0 0 12 12">
 				<circle cx="6" cy="6" r="5.5" class="fill-accent" />
 			</svg>
-			It leaves the stop
+			Departure
 		</li>
 		<li class="flex items-center gap-1.5">
 			<svg aria-hidden="true" width="18" height="10" viewBox="0 0 18 10">
@@ -79,7 +79,7 @@
 					class="fill-accent stroke-accent"
 				/>
 			</svg>
-			It passed sometime here
+			Passed at an unknown time
 		</li>
 		<li class="flex items-center gap-1.5">
 			<svg aria-hidden="true" width="16" height="10" viewBox="0 0 16 10">

@@ -58,7 +58,7 @@ group('the journey examples', () => {
 		);
 	});
 
-	it('describes the GPS error as a ping left out at step 3', () => {
-		expect(describe(exampleById('glitch'))).toContain('left out at step 3');
+	it('describes the GPS error as a ping excluded in step 3', () => {
+		expect(describe(exampleById('glitch'))).toContain('excluded in step 3');
 	});
 });

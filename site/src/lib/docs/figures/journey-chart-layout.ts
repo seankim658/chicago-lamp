@@ -45,11 +45,7 @@ export const JOURNEY_WIDE: JourneyChartLayout = {
 	noteSize: 12,
 	labelAbove: false,
 	restartNote: ['More than 2,500, and the', "next ping doesn't undo it"],
-	glitchNote: [
-		'Back past the fall 30 s later,',
-		'so no new journey. Left',
-		"out at step 3, as it's behind."
-	],
+	glitchNote: ['Back past the fall 30 s later,', 'so no new journey.', 'Excluded in step 3.'],
 	glitchNoteRaise: 0,
 	waitNote: (minutes) => [`${minutes} minutes without a ping, more than 30`],
 	turnNote: 'Its feet count from its own start'
@@ -71,7 +67,7 @@ export const JOURNEY_COMPACT: JourneyChartLayout = {
 	noteSize: 11,
 	labelAbove: true,
 	restartNote: ['More than 2,500,', 'and not undone'],
-	glitchNote: ['Undone 30 s later,', 'so no new journey.', 'Left out at step 3.'],
+	glitchNote: ['Undone 30 s later,', 'so no new journey.', 'Excluded in step 3.'],
 	glitchNoteRaise: 26,
 	waitNote: (minutes) => [`${minutes} min without a ping,`, 'more than 30'],
 	turnNote: 'Its own start is 0'

@@ -179,7 +179,7 @@
 		/>
 		<polyline points={line(from, to)} fill="none" stroke-width="2" class="stroke-accent" />
 		<text x={cx + 9} y={noteY} font-size={layout.noteSize} class="fill-accent font-semibold">
-			Worked out: {clock(result.time)}
+			Interpolated: {clock(result.time)}
 		</text>
 		<text
 			x={cx + 9}

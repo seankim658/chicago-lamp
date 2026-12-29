@@ -156,6 +156,6 @@ function describeOneJourney(example: JourneyExample): string {
 	return (
 		`One trip ID. At ${clock(glitch.ping.seconds)} a ping falls back, but the next ping is past ` +
 		'where the fall began, so it was a GPS error and the trip stays one journey. ' +
-		'The stray ping is left out at step 3.'
+		'That ping is excluded in step 3.'
 	);
 }

@@ -19,10 +19,10 @@
 >
 	<figcaption>
 		<span class="block text-xl leading-snug font-semibold text-ink-primary sm:text-[1.375rem]">
-			How one stop gets its time
+			Timing one stop
 		</span>
 		<span class="mt-1.5 block text-sm leading-normal text-ink-secondary">
-			Each dot is a ping. The shaded band reaches 100 feet either side of the stop.
+			Each dot is a ping. The shaded band is 100 feet on each side of the stop.
 		</span>
 	</figcaption>
 
@@ -63,13 +63,13 @@
 			<svg aria-hidden="true" width="12" height="12" viewBox="0 0 12 12">
 				<circle cx="6" cy="6" r="5.5" class="fill-accent" />
 			</svg>
-			A ping that sets the time
+			Ping used for the time
 		</li>
 		<li class="flex items-center gap-1.5">
 			<svg aria-hidden="true" width="12" height="12" viewBox="0 0 12 12">
 				<circle cx="6" cy="6" r="4.5" stroke-width="2" class="fill-surface-page stroke-accent" />
 			</svg>
-			A worked-out time
+			Interpolated time
 		</li>
 		<li class="flex items-center gap-1.5">
 			<span aria-hidden="true" class="block h-2.5 w-4.5 border border-line-default bg-line-subtle"

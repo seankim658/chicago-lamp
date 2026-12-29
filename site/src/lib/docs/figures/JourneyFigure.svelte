@@ -22,7 +22,7 @@
 >
 	<figcaption>
 		<span class="block text-xl leading-snug font-semibold text-ink-primary sm:text-[1.375rem]">
-			Where one journey ends and the next begins
+			Splitting a trip into journeys
 		</span>
 		<span class="mt-1.5 block text-sm leading-normal text-ink-secondary">
 			Each dot is a ping from one bus, all under one trip ID.
@@ -60,13 +60,13 @@
 			<svg aria-hidden="true" width="10" height="10" viewBox="0 0 10 10">
 				<circle cx="5" cy="5" r="4.5" class="fill-ink-primary" />
 			</svg>
-			A ping, first journey
+			First journey
 		</li>
 		<li class="flex items-center gap-1.5">
 			<svg aria-hidden="true" width="12" height="12" viewBox="0 0 12 12">
 				<circle cx="6" cy="6" r="5.5" class="fill-accent" />
 			</svg>
-			A ping, next journey
+			Next journey
 		</li>
 		<li class="flex items-center gap-1.5">
 			<svg aria-hidden="true" width="10" height="10" viewBox="0 0 10 10">
@@ -78,7 +78,7 @@
 					class="fill-surface-page stroke-ink-primary"
 				/>
 			</svg>
-			A ping left out at step 3
+			Excluded in step 3
 		</li>
 		<li class="flex items-center gap-1.5">
 			<svg aria-hidden="true" width="8" height="14" viewBox="0 0 8 14">
@@ -92,7 +92,7 @@
 					class="stroke-accent"
 				/>
 			</svg>
-			Where a new journey starts
+			New journey starts
 		</li>
 	</ul>
 
