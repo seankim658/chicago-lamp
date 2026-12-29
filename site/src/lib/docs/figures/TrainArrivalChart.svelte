@@ -165,7 +165,6 @@
 		{@const before = reports[split.before]}
 		{@const cutX = (x(before.seconds) + x(reports[split.after].seconds)) / 2}
 		{@const [bold, plain] = layout.splitNote(reports[split.after].station)}
-		{@const noteY = layout.splitNoteAtTop ? topRow - 34 : layout.bottom - 14 - layout.noteSize}
 		<line
 			x1={cutX}
 			x2={cutX}
@@ -177,7 +176,7 @@
 		/>
 		<text
 			x={cutX - 6}
-			y={noteY}
+			y={layout.splitNoteY}
 			text-anchor="end"
 			font-size={layout.noteSize}
 			class="fill-ink-primary font-semibold"
@@ -186,7 +185,7 @@
 		</text>
 		<text
 			x={cutX - 6}
-			y={noteY + layout.noteSize + 3}
+			y={layout.splitNoteY + layout.noteSize + 3}
 			text-anchor="end"
 			font-size={layout.noteSize}
 			class="fill-ink-secondary"

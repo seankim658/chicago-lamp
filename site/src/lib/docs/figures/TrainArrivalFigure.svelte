@@ -23,10 +23,10 @@
 >
 	<figcaption>
 		<span class="block text-xl leading-snug font-semibold text-ink-primary sm:text-[1.375rem]">
-			How a train's arrival is timed
+			Timing one arrival
 		</span>
 		<span class="mt-1.5 block text-sm leading-normal text-ink-secondary">
-			Each dot is a report, placed at the station Train Tracker says the train is heading for.
+			Each dot is a report, placed at the train's next station.
 		</span>
 	</figcaption>
 
@@ -67,13 +67,13 @@
 			<svg aria-hidden="true" width="12" height="12" viewBox="0 0 12 12">
 				<circle cx="6" cy="6" r="5.5" class="fill-accent" />
 			</svg>
-			Reports either side of a timed change
+			Reports used for the time
 		</li>
 		<li class="flex items-center gap-1.5">
 			<svg aria-hidden="true" width="12" height="12" viewBox="0 0 12 12">
 				<circle cx="6" cy="6" r="4.5" stroke-width="2" class="fill-surface-page stroke-accent" />
 			</svg>
-			An arrival, halfway between
+			Arrival time
 		</li>
 		<li class="flex items-center gap-1.5">
 			<svg aria-hidden="true" width="10" height="10" viewBox="0 0 10 10">
@@ -85,7 +85,7 @@
 					class="fill-surface-page stroke-ink-primary"
 				/>
 			</svg>
-			A flicker
+			Next station changes back (flicker)
 		</li>
 	</ul>
 

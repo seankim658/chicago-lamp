@@ -22,11 +22,11 @@
 >
 	<figcaption>
 		<span class="block text-xl leading-snug font-semibold text-ink-primary sm:text-[1.375rem]">
-			How long since the train before
+			Headway at one platform
 		</span>
 		<span class="mt-1.5 block text-sm leading-normal text-ink-secondary">
-			Each line is one train, placed at the station Train Tracker says it is heading for. Headways
-			are measured at one platform of station C.
+			Each line is one train, placed at its next station. Headways are measured at one platform of
+			station C.
 		</span>
 	</figcaption>
 
@@ -72,7 +72,7 @@
 			<svg aria-hidden="true" width="12" height="12" viewBox="0 0 12 12">
 				<circle cx="6" cy="6" r="5.5" class="fill-accent" />
 			</svg>
-			It reaches the platform
+			Arrival
 		</li>
 		<li class="flex items-center gap-1.5">
 			<svg aria-hidden="true" width="18" height="10" viewBox="0 0 18 10">
@@ -86,7 +86,7 @@
 					class="fill-accent stroke-accent"
 				/>
 			</svg>
-			It arrived sometime here
+			Arrived at an unknown time
 		</li>
 		<li class="flex items-center gap-1.5">
 			<svg aria-hidden="true" width="18" height="10" viewBox="0 0 18 10">
