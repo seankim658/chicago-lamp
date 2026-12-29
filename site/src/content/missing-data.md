@@ -4,55 +4,63 @@
 
 # Missing data
 
-CTA's feeds only show the present, so a position that wasn't collected when CTA showed it is gone for good. This page lists every way that happens, and how each loss is noticed.
+CTA's feeds only report current positions. A position that is not collected when it is reported cannot be recovered.
 
-## Polls that never happen
+## Missed polls
 
-- **A slow poll skips the next one.** When CTA is slow to answer, a poll can run past the next poll's time, and that next poll is skipped. This happens only while CTA is struggling, and is rare.
-- **A restart can miss a poll.** When the collector restarts, such as when new code is installed, a poll can fall in the second it is down. Each restart costs at most one poll of each feed.
+| Cause | Effect |
+| --- | --- |
+| Slow poll | If a poll is still running when the next one is due, the next one is skipped. |
+| Collector restart | At most one poll of each feed is missed per restart. |
 
-The coverage log has no row for a poll that never happened, so these show up as gaps in it.
+Missed polls have no row in the coverage log.
 
-## Calls that fail
+## Failed calls
 
-A call that fails on both attempts leaves its routes out of that poll. Bus Tracker answers for 10 routes per call, so one failed bus call leaves out the buses of those 10 routes for 30 seconds. Most failures are on CTA's side, such as refused connections, timeouts, or error messages from CTA's servers.
+If a call fails twice, its routes are missing from that poll. Each Bus Tracker call covers up to 10 routes, so one failed call loses those routes for 30 seconds. Most failures are on CTA's side, such as refused connections, timeouts and error messages.
 
-A short failure costs little, since a bus or train missed in one poll is usually seen in the next. A long one leaves a gap in every trip it touches. When CTA's servers fail a share of calls for an hour or more, every route loses positions spread across that time, even though some polls still succeed.
+A single failure usually has little effect, because the next poll sees the same vehicles. A long failure leaves gaps in every trip it covers.
 
-## Vehicles the feeds don't show
+## Vehicles not reported
 
-A vehicle CTA's feeds don't report can't be in the data. A bus that Bus Tracker doesn't report, such as one whose tracking equipment isn't working, is never seen, and Train Tracker leaves some trains out, such as Yellow Line trains heading away from Oakton-Skokie (see [Known limits](known-limits.md)).
+Vehicles missing from CTA's feeds are missing from the data. Examples are buses with faulty tracking equipment, and Yellow Line trains heading away from Oakton-Skokie (see [Known limits](known-limits.md)).
 
-## What compaction keeps
+## Packing
 
-Each night, the day's saved answers are packed into one file per feed. Only answers judged ok go in, so an error message can never be read as data. Each feed reports the same position in several polls in a row, and a position is kept once, as its first poll saw it.
+Each night, the day's valid responses are packed into one file per feed. A position that appears in several polls is kept once, from the first poll that saw it.
 
-A day's file for a feed is not written at all when one of its saved answers is missing from storage, or holds a value of a type CTA doesn't document, since that usually means CTA changed the feed. The day's earlier file is kept, and the day is redone once the cause is fixed, which must happen before its answers are deleted (see [Data sources](data-sources.md#retention)). A file built without one of its answers would look complete when it isn't.
+A feed's file is not written if a saved response is missing from storage, or if a value has a type CTA does not document. The day's earlier file is kept until the cause is fixed and the day is packed again. This must happen before the raw responses are deleted (see [Data sources](data-sources.md#retention)).
 
-## How losses are noticed
+## Alerts
 
-A health check runs on the collector's server every 2 minutes, and alerts the maintainer when:
+A health check runs every 2 minutes. It alerts the maintainer when:
 
-- a feed has had no fully successful poll for 10 minutes. A poll of bus or train positions that lists no vehicles at all doesn't count, since CTA can answer ok while its feed is down
-- over 10 percent of a feed's calls in 15 minutes failed on both attempts
-- saved answers haven't reached cloud storage within 2 hours
-- the server's disk is nearly full
-- the server stops reporting at all, such as when it is down
+- a feed has had no successful poll for 10 minutes. A poll of vehicle positions that lists no vehicles does not count as successful
+- more than 10 percent of a feed's calls have failed twice within 15 minutes
+- saved responses have not reached cloud storage within 2 hours
+- the server has less than 10 GB of free disk space
+- the server stops reporting
 
-The schedule download and the nightly steps alert the maintainer too, when they fail. An alert can't bring back what CTA's feeds showed while collection was failing. What it does is make the loss known the same day, and catch any fault on the archive's own side quickly.
+Failed schedule downloads and nightly steps also send alerts.
 
-## How the archive checks itself
+## Trip coverage
 
-Besides the rules every file must pass before it is stored (see [buses](buses.md#8-check-before-storing) and [trains](trains.md#6-check-before-storing)), each night compares the trips CTA's schedule planned with the buses and trains seen.
+Trip coverage compares the trips in CTA's schedule with the trips observed. Each observed trip is matched to the scheduled trip that GTFS-Realtime names for its vehicle (see [Bus stop times](buses.md#7-match-to-ctas-schedule) and [Train arrivals](trains.md#5-match-to-ctas-schedule)).
 
-Each bus journey and train trip is matched to the scheduled trip CTA's GTFS-Realtime feed names for its vehicle (see [buses](buses.md#7-match-to-ctas-schedule) and [trains](trains.md#5-match-to-ctas-schedule)). A scheduled trip counts as seen when a journey or train trip with a time at 5 or more stops or stations is matched to it, so a fragment doesn't count. A trip counts once however many are matched to it, so a journey that splits in two never counts twice.
+| Count | Meaning |
+| --- | --- |
+| Scheduled | Trips in the date's schedule |
+| Seen | Scheduled trips matched to an observed trip with times at 5 or more stops. Each is counted once, even if several observed trips match it. |
+| Cancelled | Trips that CTA's trip updates mark as cancelled and that were not seen |
+| Unscheduled | Trips seen that the date's schedule does not run |
 
-CTA's trip updates also mark the trips it cancels, by the trip's own ID or, for a detoured trip, through the detour. A cancelled trip that no journey ran is left out, since there was nothing to collect. A cancelled trip that a journey did run counts as seen. The day's share is its seen trips over its scheduled trips less the cancelled ones. Each route and direction is also split into blocks of 3 hours, from 3 a.m. to 3 a.m. the next day for buses and from midnight to midnight for trains, to show when in the day trips went unseen.
+A date's share is seen trips divided by scheduled trips, not counting cancelled ones. Counts are split by route, direction and 3-hour block. Blocks run from 3 a.m. to 3 a.m. for buses, and from midnight to midnight for trains.
 
 <CoverageFigure />
 
-A trip CTA didn't run but never marked cancelled still counts as not seen, since nothing tells it apart from a trip collection missed.
+Limits of these counts:
 
-Trains are counted the same way, with two differences. The Yellow Line is left out, since Train Tracker drops its trains before they arrive and nearly every one of its trips would count as not seen. And a train trip is filed under the date its train was first seen, which near midnight can differ from the date its schedule starts it. A trip due before midnight still counts as seen on its own date when its train is first seen after midnight. A trip due just after midnight, on a train first seen just before it, counts as not seen.
-
-A day when CTA reroutes trains without changing its schedule has a low share seen even when collection worked. CTA's feed can then name trips of another day's timetable, which count as unscheduled rather than seen, and a train running another line's route often matches no trip at all. Before reading a low share as lost data, check the day's `unscheduled_trips`.
+- A trip that CTA did not run or mark as cancelled counts as not seen. It cannot be told apart from a trip that collection missed.
+- The Yellow Line is excluded, because Train Tracker drops its trains before they arrive.
+- A train due before midnight but first seen after it counts on its scheduled date. A train due just after midnight but first seen before it counts as not seen.
+- When CTA reroutes trains without changing its schedule, the share is low even if collection worked. Check `unscheduled_trips` before treating a low share as missing data.

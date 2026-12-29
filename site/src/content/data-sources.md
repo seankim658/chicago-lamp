@@ -26,7 +26,7 @@ Positions are polled at :00 and :30 of every minute. Bus Tracker accepts up to 1
 
 <PollFigure />
 
-GTFS-Realtime vehicle positions give the scheduled trip each vehicle is running (see [Bus stop times](buses.md#7-match-to-ctas-schedule)). Trip updates give the trips CTA cancelled (see [Missing data](missing-data.md#how-the-archive-checks-itself)). Only trip updates from quarter-hour polls are packed. They were polled every minute for the first few days, so this keeps every day consistent.
+GTFS-Realtime vehicle positions give the scheduled trip each vehicle is running (see [Bus stop times](buses.md#7-match-to-ctas-schedule)). Trip updates give the trips CTA cancelled (see [Missing data](missing-data.md#trip-coverage)). Only trip updates from quarter-hour polls are packed. They were polled every minute for the first few days, so this keeps every day consistent.
 
 ## Retention
 
@@ -38,7 +38,7 @@ GTFS-Realtime vehicle positions give the scheduled trip each vehicle is running 
 | Coverage log | No expiry |
 | Schedule versions | No expiry |
 
-Raw responses are saved before processing and never changed. They are packed into daily files each night (see [Missing data](missing-data.md#what-compaction-keeps)). Packing errors can be corrected only while the raw responses are kept. Stop times are calculated from the packed files, so they can be recalculated for any date.
+Raw responses are saved before processing and never changed. They are packed into daily files each night (see [Missing data](missing-data.md#packing)). Packing errors can be corrected only while the raw responses are kept. Stop times are calculated from the packed files, so they can be recalculated for any date.
 
 ## Coverage log
 

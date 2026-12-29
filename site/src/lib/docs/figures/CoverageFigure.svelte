@@ -24,11 +24,11 @@
 >
 	<figcaption>
 		<span class="block text-xl leading-snug font-semibold text-ink-primary sm:text-[1.375rem]">
-			Trips seen against the schedule
+			Trips seen and scheduled
 		</span>
 		<span class="mt-1.5 block text-sm leading-normal text-ink-secondary">
-			One route and direction over one service date. Each square is a trip the schedule starts in
-			that block of 3 hours.
+			One route and direction on one service date. Each square is a trip scheduled to start in that
+			3-hour block.
 		</span>
 	</figcaption>
 
@@ -63,7 +63,7 @@
 			<svg aria-hidden="true" width="12" height="12" viewBox="0 0 12 12">
 				<rect x="0.75" y="0.75" width="10.5" height="10.5" rx="2" class="fill-accent" />
 			</svg>
-			A trip, seen
+			Seen
 		</li>
 		<li class="flex items-center gap-1.5">
 			<svg aria-hidden="true" width="12" height="12" viewBox="0 0 12 12">
@@ -78,7 +78,7 @@
 					class="stroke-ink-primary"
 				/>
 			</svg>
-			A trip, not seen
+			Not seen
 		</li>
 		<li class="flex items-center gap-1.5">
 			<svg aria-hidden="true" width="12" height="12" viewBox="0 0 12 12">
@@ -94,7 +94,7 @@
 				/>
 				<line x1="2.5" y1="9.5" x2="9.5" y2="2.5" stroke-width="1.5" class="stroke-ink-muted" />
 			</svg>
-			A trip CTA cancelled
+			Cancelled
 		</li>
 		<li class="flex items-center gap-1.5">
 			<svg aria-hidden="true" width="12" height="12" viewBox="0 0 12 12">
@@ -110,7 +110,7 @@
 					class="fill-line-strong stroke-ink-muted"
 				/>
 			</svg>
-			A second journey on a trip
+			Second match to the same trip
 		</li>
 		<li class="flex items-center gap-1.5">
 			<svg aria-hidden="true" width="12" height="12" viewBox="0 0 12 12">
@@ -122,7 +122,7 @@
 					class="fill-surface-page stroke-ink-primary"
 				/>
 			</svg>
-			A fragment
+			Fewer than 5 timed stops
 		</li>
 	</ul>
 
