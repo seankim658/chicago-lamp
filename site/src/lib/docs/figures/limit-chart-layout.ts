@@ -22,8 +22,6 @@ export interface LimitChartLayout {
 	readonly pingRadius: number;
 	/** The font size of the notes drawn on the chart. */
 	readonly noteSize: number;
-	/** Whether the line labels sit above the chart, both to the right of their lines. */
-	readonly labelsAbove: boolean;
 	readonly fileLabel: (wrong: 'arrival' | 'departure') => string;
 	readonly jumpNote: string;
 	readonly frozenNote: string;
@@ -31,11 +29,11 @@ export interface LimitChartLayout {
 
 export const LIMIT_WIDE: LimitChartLayout = {
 	width: 680,
-	height: 320,
+	height: 336,
 	left: 56,
 	right: 656,
-	top: 24,
-	bottom: 284,
+	top: 40,
+	bottom: 300,
 	maxFeet: 1200,
 	secondTicks: [0, 60, 120, 180, 240, 300],
 	feetTicks: [0, 300, 600, 900, 1200],
@@ -44,7 +42,6 @@ export const LIMIT_WIDE: LimitChartLayout = {
 	stopLabel: 'Stop, and 100 ft either side',
 	pingRadius: 5,
 	noteSize: 12,
-	labelsAbove: false,
 	fileLabel: (wrong) => (wrong === 'arrival' ? 'Arrival in the file' : 'Departure in the file'),
 	jumpNote: 'Bus Tracker jumps ahead',
 	frozenNote: 'Bus Tracker repeats the stop'
@@ -65,7 +62,6 @@ export const LIMIT_COMPACT: LimitChartLayout = {
 	stopLabel: 'Stop',
 	pingRadius: 4.5,
 	noteSize: 11,
-	labelsAbove: true,
 	fileLabel: () => 'In the file',
 	jumpNote: 'Jumps ahead',
 	frozenNote: 'Repeats the stop'

@@ -15,11 +15,11 @@
 	const fileFirst = $derived(times.inFile < times.really);
 	const early = $derived(example.wrong === 'arrival');
 	const reallyLabel = $derived(early ? 'Actual arrival' : 'Actual departure');
-	const bracketY = $derived(y(LIMIT_STOP_FEET - NEAR_FEET) + (layout.labelsAbove ? 22 : 26));
+	const bracketY = $derived(y(LIMIT_STOP_FEET - NEAR_FEET) + 22);
 	const bracketFrom = $derived(x(Math.min(times.inFile, times.really)));
 	const bracketTo = $derived(x(Math.max(times.inFile, times.really)));
-	const lineTop = $derived(layout.labelsAbove ? layout.top - 4 : layout.top);
-	const labelY = $derived(layout.labelsAbove ? layout.top - 8 : layout.top + 10);
+	const lineTop = $derived(layout.top - 4);
+	const labelY = $derived(layout.top - 8);
 
 	function x(seconds: number): number {
 		return limitX(layout, seconds);
@@ -33,10 +33,10 @@
 		return corners.map((corner) => `${x(corner.seconds)},${y(corner.feet)}`).join(' ');
 	}
 
-	/** Where each line's label sits: beside the line, on the side away from the other line. */
+	/** Return where a line's label goes, right of its line unless the other line is close by there. */
 	function labelSide(isFile: boolean): { x: number; anchor: 'start' | 'end' } {
 		const seconds = isFile ? times.inFile : times.really;
-		const right = layout.labelsAbove ? isFile || fileFirst : isFile !== fileFirst;
+		const right = isFile || fileFirst;
 		return { x: x(seconds) + (right ? 6 : -6), anchor: right ? 'start' : 'end' };
 	}
 </script>
@@ -163,7 +163,7 @@
 
 	<text
 		x={x(times.inFile) + 8}
-		y={stopY - (layout.labelsAbove ? 26 : 30)}
+		y={stopY - 26}
 		font-size={layout.noteSize}
 		class="fill-ink-primary font-semibold"
 	>
