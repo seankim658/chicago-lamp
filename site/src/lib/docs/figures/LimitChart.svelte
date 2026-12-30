@@ -14,7 +14,7 @@
 	const stopY = $derived(y(LIMIT_STOP_FEET));
 	const fileFirst = $derived(times.inFile < times.really);
 	const early = $derived(example.wrong === 'arrival');
-	const reallyLabel = $derived(early ? 'Really arrived' : 'Really left');
+	const reallyLabel = $derived(early ? 'Actual arrival' : 'Actual departure');
 	const bracketY = $derived(y(LIMIT_STOP_FEET - NEAR_FEET) + (layout.labelsAbove ? 22 : 26));
 	const bracketFrom = $derived(x(Math.min(times.inFile, times.really)));
 	const bracketTo = $derived(x(Math.max(times.inFile, times.really)));

@@ -130,7 +130,7 @@ export function limitReadout(example: LimitExample): LimitCell[] {
 	const early = example.wrong === 'arrival';
 	return [
 		{ label: 'In the file', value: clock(inFile) },
-		{ label: early ? 'Really arrived' : 'Really left', value: clock(really) },
+		{ label: early ? 'Actual arrival' : 'Actual departure', value: clock(really) },
 		{ label: 'Off by', value: `${clock(Math.abs(really - inFile))} ${early ? 'early' : 'late'}` }
 	];
 }

@@ -23,10 +23,10 @@
 >
 	<figcaption>
 		<span class="block text-xl leading-snug font-semibold text-ink-primary sm:text-[1.375rem]">
-			When Bus Tracker's position is wrong
+			Position errors at a stop
 		</span>
 		<span class="mt-1.5 block text-sm leading-normal text-ink-secondary">
-			The dots are where Bus Tracker said the bus was. The dashed line is where it really was.
+			Dots are reported positions. The dashed line is the actual position.
 		</span>
 	</figcaption>
 
@@ -81,7 +81,7 @@
 					class="stroke-line-strong"
 				/>
 			</svg>
-			Where the bus really was
+			Actual position
 		</li>
 	</ul>
 
